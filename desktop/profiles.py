@@ -8,6 +8,8 @@ import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+from integrations import INTEGRATION_TYPES
+
 HEX_COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
 ALLOWED_ACTION_TYPES = {
     "hotkey",
@@ -82,8 +84,10 @@ class ProfileStore:
         if not isinstance(action, dict):
             raise ValueError("Button action must be an object.")
         action_type = str(action.get("type", "")).strip().lower()
-        if action_type not in ALLOWED_ACTION_TYPES:
+        if action_type not in ALLOWED_ACTION_TYPES and action_type not in INTEGRATION_TYPES:
             raise ValueError(f"Unsupported action type: {action_type!r}")
+        if action_type in INTEGRATION_TYPES and not str(action.get("op", "")).strip():
+            raise ValueError(f"{action_type} action needs an 'op'")
         cleaned = dict(action)
         cleaned["type"] = action_type
         if action_type == "multi":

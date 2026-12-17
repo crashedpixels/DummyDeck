@@ -1,0 +1,290 @@
+"""Twitch via the Helix API, signed in with the device-code flow (no client secret needed).
+
+Setup: register an application at https://dev.twitch.tv/console/apps with
+Client Type "Public" and OAuth Redirect URL http://localhost, then paste its
+Client ID into DummyDeck and press "Sign in".
+"""
+
+from __future__ import annotations
+
+import asyncio
+import time
+import urllib.parse
+from typing import Any, Dict, List, Optional
+
+from actions import ActionResult
+
+from .base import MODE_PARAM, Field, Integration, IntegrationError, Op, Param, http_json, mode_target
+
+SCOPES = [
+    "clips:edit",
+    "channel:manage:broadcast",
+    "channel:edit:commercial",
+    "channel:manage:raids",
+    "user:write:chat",
+    "moderator:manage:shoutouts",
+    "moderator:manage:chat_settings",
+]
+POLL_SECONDS = 30
+CHAT_MODES = {
+    "emote_mode": "Emote-only",
+    "follower_mode": "Followers-only",
+    "slow_mode": "Slow mode",
+    "subscriber_mode": "Subscribers-only",
+    "unique_chat_mode": "Unique chat",
+}
+
+
+class TwitchIntegration(Integration):
+    name = "twitch"
+    title = "Twitch"
+    description = "Clips, markers, chat, title/category, ads, raids, shoutouts and chat modes. Needs a free Twitch app (Client ID) and a one-time sign-in."
+    fields = [
+        Field("client_id", "Client ID", "", "text", "From dev.twitch.tv/console/apps (Client Type: Public)"),
+    ]
+    required = ["client_id"]
+    ops = {
+        "clip": Op("Create clip"),
+        "marker": Op("Stream marker", [Param("description", "Description", optional=True)]),
+        "chat": Op("Send chat message", [Param("message", "Message")]),
+        "title": Op("Set stream title", [Param("title", "Title")]),
+        "category": Op("Set category", [Param("category", "Category (game name)")]),
+        "ad": Op("Run ad", [Param("length", "Length (seconds)", choices=["30", "60", "90", "120", "150", "180"], default="30")]),
+        "raid": Op("Raid", [Param("channel", "Channel to raid")]),
+        "shoutout": Op("Shoutout", [Param("channel", "Channel")]),
+        "chat_mode": Op("Chat mode", [Param("chat_mode", "Mode", choices=list(CHAT_MODES), default="emote_mode"), MODE_PARAM], stateful=True),
+        "live": Op("On-air light (shows when live)", stateful=True),
+    }
+
+    AUTH_URL = "https://id.twitch.tv/oauth2"
+    API_URL = "https://api.twitch.tv/helix"
+
+    def __init__(self, manager, settings) -> None:
+        super().__init__(manager, settings)
+        self.user_id = ""
+        self.login_name = ""
+        self.expires_at = 0.0
+        self.device: Optional[Dict[str, Any]] = None
+        self._login_task: Optional[asyncio.Task] = None
+
+    def missing_settings(self) -> List[str]:
+        missing = super().missing_settings()
+        if not self.settings.get("access_token"):
+            missing.append("Twitch sign-in (press Sign in)")
+        return missing
+
+    # ------------------------------------------------------------------ auth
+
+    async def login(self) -> Dict[str, Any]:
+        if not self.settings.get("client_id"):
+            raise IntegrationError("Enter your Twitch Client ID and save first")
+        status, data = await asyncio.to_thread(
+            http_json, "POST", f"{self.AUTH_URL}/device", None, None,
+            {"client_id": self.settings["client_id"], "scopes": " ".join(SCOPES)},
+        )
+        if status != 200 or not isinstance(data, dict):
+            raise IntegrationError(f"Twitch refused the sign-in request: {self._err(data)}")
+        self.device = {
+            "user_code": data["user_code"],
+            "verification_uri": data.get("verification_uri", "https://www.twitch.tv/activate"),
+            "expires_at": time.time() + int(data.get("expires_in", 1800)),
+        }
+        if self._login_task is not None:
+            self._login_task.cancel()
+        self._login_task = asyncio.get_running_loop().create_task(
+            self._poll_device(data["device_code"], int(data.get("interval", 5)))
+        )
+        self.set_status("waiting", f"Go to {self.device['verification_uri']} and enter {data['user_code']}")
+        return {"user_code": data["user_code"], "verification_uri": self.device["verification_uri"]}
+
+    async def _poll_device(self, device_code: str, interval: int) -> None:
+        assert self.device is not None
+        while time.time() < self.device["expires_at"]:
+            await asyncio.sleep(interval)
+            status, data = await asyncio.to_thread(
+                http_json, "POST", f"{self.AUTH_URL}/token", None, None,
+                {
+                    "client_id": self.settings["client_id"],
+                    "scopes": " ".join(SCOPES),
+                    "device_code": device_code,
+                    "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
+                },
+            )
+            if status == 200 and isinstance(data, dict) and data.get("access_token"):
+                self.device = None
+                self.save_settings(access_token=data["access_token"], refresh_token=data.get("refresh_token", ""))
+                await self.stop()
+                self.start()
+                return
+            message = self._err(data)
+            if "pending" in message.lower():
+                continue
+            if "slow" in message.lower():
+                interval += 5
+                continue
+            self.device = None
+            self.set_status("error", f"Sign-in failed: {message}")
+            return
+        self.device = None
+        self.set_status("needs setup", "Sign-in code expired; press Sign in again")
+
+    async def logout(self) -> None:
+        token = self.settings.get("access_token")
+        if token:
+            await asyncio.to_thread(
+                http_json, "POST", f"{self.AUTH_URL}/revoke", None, None,
+                {"client_id": self.settings["client_id"], "token": token},
+            )
+        self.save_settings(access_token="", refresh_token="")
+        await self.stop()
+        self.start()
+
+    @staticmethod
+    def _err(data: Any) -> str:
+        if isinstance(data, dict):
+            return str(data.get("message") or data.get("error") or data)
+        return str(data)
+
+    async def _refresh(self) -> None:
+        rt = self.settings.get("refresh_token")
+        if not rt:
+            raise IntegrationError("Twitch sign-in expired; press Sign in again")
+        status, data = await asyncio.to_thread(
+            http_json, "POST", f"{self.AUTH_URL}/token", None, None,
+            {"client_id": self.settings["client_id"], "grant_type": "refresh_token", "refresh_token": rt},
+        )
+        if status != 200 or not isinstance(data, dict) or not data.get("access_token"):
+            self.save_settings(access_token="", refresh_token="")
+            raise IntegrationError("Twitch sign-in expired; press Sign in again")
+        self.save_settings(access_token=data["access_token"], refresh_token=data.get("refresh_token", rt))
+
+    async def _validate(self) -> None:
+        for attempt in range(2):
+            status, data = await asyncio.to_thread(
+                http_json, "GET", f"{self.AUTH_URL}/validate", None,
+                {"Authorization": f"OAuth {self.settings.get('access_token', '')}"},
+            )
+            if status == 200 and isinstance(data, dict):
+                self.user_id = str(data.get("user_id", ""))
+                self.login_name = str(data.get("login", ""))
+                self.expires_at = time.time() + int(data.get("expires_in", 3600) or 3600)
+                missing = sorted(set(SCOPES) - set(data.get("scopes", [])))
+                if missing:
+                    self.log.warning("Twitch token lacks scopes: %s", ", ".join(missing))
+                return
+            if attempt == 0:
+                await self._refresh()
+        raise IntegrationError("Twitch rejected the sign-in; press Sign in again")
+
+    async def api(self, method: str, path: str, query: Optional[Dict[str, Any]] = None, body: Any = None) -> Any:
+        url = f"{self.API_URL}{path}"
+        if query:
+            url += "?" + urllib.parse.urlencode(query)
+        for attempt in range(2):
+            headers = {"Authorization": f"Bearer {self.settings.get('access_token', '')}", "Client-Id": self.settings["client_id"]}
+            status, data = await asyncio.to_thread(http_json, method, url, body, headers)
+            if status == 401 and attempt == 0:
+                await self._refresh()
+                continue
+            if status >= 400:
+                raise IntegrationError(self._err(data))
+            return data
+        raise IntegrationError("Twitch sign-in expired")
+
+    # ------------------------------------------------------------------ session
+
+    async def session(self) -> None:
+        await self._validate()
+        self.set_status("connected", f"Signed in as {self.login_name}")
+        while True:
+            if self.expires_at - time.time() < 300:
+                await self._refresh()
+                await self._validate()
+            await self._poll()
+            await asyncio.sleep(POLL_SECONDS)
+
+    async def _poll(self) -> None:
+        new: Dict[str, Any] = {}
+        streams = await self.api("GET", "/streams", {"user_id": self.user_id})
+        new["live"] = bool((streams or {}).get("data"))
+        try:
+            settings = await self.api("GET", "/chat/settings", {"broadcaster_id": self.user_id, "moderator_id": self.user_id})
+            row = ((settings or {}).get("data") or [{}])[0]
+            new["chat"] = {k: bool(row.get(k)) for k in CHAT_MODES}
+        except IntegrationError:
+            new["chat"] = {}
+        if new != self.state:
+            self.state = new
+            self.changed()
+
+    def is_active(self, action: Dict[str, Any]) -> Optional[bool]:
+        if not self.state:
+            return None
+        if action.get("op") == "live":
+            return self.state.get("live")
+        if action.get("op") == "chat_mode":
+            return self.state.get("chat", {}).get(action.get("chat_mode", "emote_mode"))
+        return None
+
+    async def _user_id(self, login: str) -> str:
+        data = await self.api("GET", "/users", {"login": login.strip().lstrip("@").lower()})
+        rows = (data or {}).get("data") or []
+        if not rows:
+            raise IntegrationError(f"no Twitch channel called '{login}'")
+        return rows[0]["id"]
+
+    async def execute_op(self, op: str, a: Dict[str, Any]) -> ActionResult:
+        me = self.user_id
+        if op == "clip":
+            data = await self.api("POST", "/clips", {"broadcaster_id": me})
+            clip = ((data or {}).get("data") or [{}])[0]
+            return ActionResult(True, f"Clip created ({clip.get('id', '?')})")
+        if op == "marker":
+            await self.api("POST", "/streams/markers", body={"user_id": me, "description": str(a.get("description", ""))[:140]})
+            return ActionResult(True, "Marker added")
+        if op == "chat":
+            data = await self.api("POST", "/chat/messages", body={"broadcaster_id": me, "sender_id": me, "message": a["message"]})
+            row = ((data or {}).get("data") or [{}])[0]
+            if row.get("is_sent") is False:
+                reason = (row.get("drop_reason") or {}).get("message", "dropped")
+                return ActionResult(False, f"Chat message not sent: {reason}")
+            return ActionResult(True, "Chat message sent")
+        if op == "title":
+            await self.api("PATCH", "/channels", {"broadcaster_id": me}, {"title": a["title"]})
+            return ActionResult(True, "Title updated")
+        if op == "category":
+            games = await self.api("GET", "/games", {"name": a["category"]})
+            rows = (games or {}).get("data") or []
+            if not rows:
+                raise IntegrationError(f"no category called '{a['category']}'")
+            await self.api("PATCH", "/channels", {"broadcaster_id": me}, {"game_id": rows[0]["id"]})
+            return ActionResult(True, f"Category: {rows[0].get('name')}")
+        if op == "ad":
+            await self.api("POST", "/channels/commercial", body={"broadcaster_id": me, "length": int(a.get("length", 30))})
+            return ActionResult(True, "Ad started")
+        if op == "raid":
+            target = await self._user_id(a["channel"])
+            await self.api("POST", "/raids", {"from_broadcaster_id": me, "to_broadcaster_id": target})
+            return ActionResult(True, f"Raiding {a['channel']}")
+        if op == "shoutout":
+            target = await self._user_id(a["channel"])
+            await self.api("POST", "/chat/shoutouts", {"from_broadcaster_id": me, "to_broadcaster_id": target, "moderator_id": me})
+            return ActionResult(True, f"Shoutout to {a['channel']}")
+        if op == "chat_mode":
+            key = a.get("chat_mode", "emote_mode")
+            if key not in CHAT_MODES:
+                raise IntegrationError(f"unknown chat mode '{key}'")
+            target = mode_target(str(a.get("mode", "toggle")), self.state.get("chat", {}).get(key))
+            await self.api("PATCH", "/chat/settings", {"broadcaster_id": me, "moderator_id": me}, {key: target})
+            self.state.setdefault("chat", {})[key] = target
+            self.changed()
+            return ActionResult(True, f"{CHAT_MODES[key]} {'on' if target else 'off'}")
+        if op == "live":
+            return ActionResult(True, "Live" if self.state.get("live") else "Offline")
+        return ActionResult(False, f"Unsupported Twitch action {op}")
+
+    def describe_extra(self) -> Dict[str, Any]:
+        extra: Dict[str, Any] = {"signed_in_as": self.login_name if self.connected else ""}
+        if self.device:
+            extra.update(user_code=self.device["user_code"], verification_uri=self.device["verification_uri"])
+        return extra

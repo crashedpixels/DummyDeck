@@ -1,0 +1,662 @@
+"""Integration tests against simulated apps that speak each app's real protocol.
+
+Run from the repository root:  python3 -m unittest discover -s desktop/tests
+"""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import hashlib
+import http.server
+import json
+import os
+import struct
+import sys
+import tempfile
+import threading
+import unittest
+import urllib.parse
+from pathlib import Path
+from typing import Any, Callable, Dict, List
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import wsproto  # noqa: E402
+from integrations import IntegrationManager  # noqa: E402
+from integrations import discord as discord_mod  # noqa: E402
+from integrations.goxlr import apply_patch  # noqa: E402
+
+
+async def wait_until(cond: Callable[[], bool], timeout: float = 5.0) -> None:
+    deadline = asyncio.get_running_loop().time() + timeout
+    while not cond():
+        if asyncio.get_running_loop().time() > deadline:
+            raise AssertionError("condition not met in time")
+        await asyncio.sleep(0.02)
+
+
+async def ws_server(handler) -> "tuple[asyncio.AbstractServer, int]":
+    async def on_client(reader, writer):
+        conn, target, _ = await wsproto.server_handshake(reader, writer)
+        if conn is None:
+            return
+        try:
+            await handler(conn, target)
+        except wsproto.WebSocketClosed:
+            pass
+
+    server = await asyncio.start_server(on_client, "127.0.0.1", 0)
+    return server, server.sockets[0].getsockname()[1]
+
+
+def sha_auth(password: str, salt: str, challenge: str) -> str:
+    secret = base64.b64encode(hashlib.sha256((password + salt).encode()).digest()).decode()
+    return base64.b64encode(hashlib.sha256((secret + challenge).encode()).digest()).decode()
+
+
+class Base(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self) -> None:
+        self.saved: Dict[str, Any] = {}
+        self.changes = 0
+        self.servers: List[Any] = []
+
+        async def on_change():
+            self.changes += 1
+
+        self.mgr = IntegrationManager({}, save=lambda d: self.saved.update(d), on_change=on_change)
+
+    async def asyncTearDown(self) -> None:
+        await self.mgr.stop_all()
+        for s in self.servers:
+            if isinstance(s, http.server.HTTPServer):
+                await asyncio.to_thread(s.shutdown)
+                s.server_close()
+            else:
+                s.close()
+
+    async def enable(self, name: str, **settings):
+        inst = await self.mgr.update(name, True, settings)
+        return inst
+
+
+# --------------------------------------------------------------------------- OBS
+
+
+class FakeOBS:
+    def __init__(self, password: str = "") -> None:
+        self.password = password
+        self.scene = "Main"
+        self.muted = {"Mic": False}
+        self.recording = False
+        self.items = {("Main", "Camera"): [7, True]}
+        self.conns: List[wsproto.WebSocketConnection] = []
+
+    async def handler(self, conn, target):
+        hello: Dict[str, Any] = {"obsWebSocketVersion": "5.5.0", "rpcVersion": 1}
+        if self.password:
+            hello["authentication"] = {"salt": "s4lt", "challenge": "ch4ll"}
+        await conn.send_json({"op": 0, "d": hello})
+        ident = await conn.recv_json()
+        if self.password and ident["d"].get("authentication") != sha_auth(self.password, "s4lt", "ch4ll"):
+            await conn.close(4009)
+            return
+        await conn.send_json({"op": 2, "d": {"negotiatedRpcVersion": 1}})
+        self.conns.append(conn)
+        while True:
+            msg = await conn.recv_json()
+            d = msg["d"]
+            rt, data = d["requestType"], d.get("requestData", {})
+            ok, resp = True, {}
+            event = None
+            if rt == "GetSceneList":
+                resp = {"currentProgramSceneName": self.scene, "scenes": [{"sceneName": "BRB"}, {"sceneName": "Main"}]}
+            elif rt == "GetInputList":
+                resp = {"inputs": [{"inputName": "Mic"}, {"inputName": "Cam"}]}
+            elif rt == "GetInputMute":
+                if data["inputName"] in self.muted:
+                    resp = {"inputMuted": self.muted[data["inputName"]]}
+                else:
+                    ok = False
+            elif rt == "GetSceneItemList":
+                resp = {"sceneItems": [{"sourceName": src, "sceneItemId": v[0], "sceneItemEnabled": v[1]}
+                                       for (sc, src), v in self.items.items() if sc == data["sceneName"]]}
+            elif rt == "GetRecordStatus":
+                resp = {"outputActive": self.recording, "outputPaused": False}
+            elif rt in {"GetStreamStatus", "GetVirtualCamStatus"}:
+                resp = {"outputActive": False}
+            elif rt == "GetReplayBufferStatus":
+                ok = False  # replay buffer not enabled
+            elif rt == "SetCurrentProgramScene":
+                self.scene = data["sceneName"]
+                event = ("CurrentProgramSceneChanged", {"sceneName": self.scene})
+            elif rt == "SetInputMute":
+                self.muted[data["inputName"]] = data["inputMuted"]
+                event = ("InputMuteStateChanged", {"inputName": data["inputName"], "inputMuted": data["inputMuted"]})
+            elif rt == "SetSceneItemEnabled":
+                self.items[(data["sceneName"], "Camera")][1] = data["sceneItemEnabled"]
+                event = ("SceneItemEnableStateChanged", {"sceneName": data["sceneName"], "sceneItemId": data["sceneItemId"], "sceneItemEnabled": data["sceneItemEnabled"]})
+            elif rt == "StartRecord":
+                self.recording = True
+                event = ("RecordStateChanged", {"outputActive": True, "outputState": "OBS_WEBSOCKET_OUTPUT_STARTED"})
+            else:
+                ok = False
+            await conn.send_json({"op": 7, "d": {"requestType": rt, "requestId": d["requestId"],
+                                                 "requestStatus": {"result": ok, "code": 100 if ok else 600},
+                                                 "responseData": resp}})
+            if event:
+                await conn.send_json({"op": 5, "d": {"eventType": event[0], "eventIntent": 4, "eventData": event[1]}})
+
+
+class OBSTests(Base):
+    async def test_connect_state_and_actions(self) -> None:
+        fake = FakeOBS(password="hunter2")
+        server, port = await ws_server(fake.handler)
+        self.servers.append(server)
+        obs = await self.enable("obs", port=port, password="hunter2")
+        await wait_until(lambda: obs.connected)
+
+        scene_main = {"type": "obs", "op": "scene", "scene": "Main"}
+        scene_brb = {"type": "obs", "op": "scene", "scene": "BRB"}
+        self.assertTrue(self.mgr.button_state(scene_main))
+        self.assertFalse(self.mgr.button_state(scene_brb))
+        self.assertEqual((await obs.options())["scenes"], ["Main", "BRB"])
+        self.assertEqual((await obs.options())["inputs"], ["Mic"])  # Cam has no audio
+
+        res = await self.mgr.execute(scene_brb)
+        self.assertTrue(res.ok, res.message)
+        await wait_until(lambda: self.mgr.button_state(scene_brb) is True)
+        self.assertFalse(self.mgr.button_state(scene_main))
+
+        mic = {"type": "obs", "op": "mute", "input": "Mic", "mode": "toggle"}
+        self.assertFalse(self.mgr.button_state(mic))
+        self.assertTrue((await self.mgr.execute(mic)).ok)
+        await wait_until(lambda: self.mgr.button_state(mic) is True)
+        self.assertTrue(fake.muted["Mic"])
+
+        cam = {"type": "obs", "op": "source", "scene": "Main", "source": "Camera", "mode": "off"}
+        self.assertTrue((await self.mgr.execute(cam)).ok)
+        await wait_until(lambda: self.mgr.button_state(cam) is False)
+
+        rec = {"type": "obs", "op": "record", "mode": "toggle"}
+        self.assertTrue((await self.mgr.execute(rec)).ok)
+        await wait_until(lambda: self.mgr.button_state(rec) is True)
+        self.assertIsNone(self.mgr.button_state({"type": "obs", "op": "replay"}))  # replay buffer off in OBS
+
+        bad = await self.mgr.execute({"type": "obs", "op": "nope"})
+        self.assertFalse(bad.ok)
+
+    async def test_wrong_password(self) -> None:
+        server, port = await ws_server(FakeOBS(password="right").handler)
+        self.servers.append(server)
+        obs = await self.enable("obs", port=port, password="wrong")
+        await wait_until(lambda: obs.status == "error")
+        self.assertIn("password", obs.status_message)
+        res = await self.mgr.execute({"type": "obs", "op": "scene", "scene": "Main"})
+        self.assertFalse(res.ok)
+        self.assertIn("not connected", res.message)
+
+    async def test_not_running(self) -> None:
+        obs = await self.enable("obs", port=1)
+        await wait_until(lambda: obs.status == "disconnected")
+        self.assertIn("refused", obs.status_message)
+
+    async def test_disabled_integration(self) -> None:
+        res = await self.mgr.execute({"type": "obs", "op": "scene", "scene": "Main"})
+        self.assertFalse(res.ok)
+        self.assertIn("turned off", res.message)
+
+
+# --------------------------------------------------------------------------- VTube Studio
+
+
+class VTSTests(Base):
+    async def test_token_flow_expressions_and_hotkeys(self) -> None:
+        triggered = []
+        active = {"Smile.exp3.json": False, "Angry.exp3.json": True}
+
+        async def handler(conn, target):
+            while True:
+                msg = await conn.recv_json()
+                mt, d = msg["messageType"], msg.get("data", {})
+                out: Dict[str, Any] = {}
+                if mt == "AuthenticationTokenRequest":
+                    out = {"authenticationToken": "tok123"}
+                elif mt == "AuthenticationRequest":
+                    out = {"authenticated": d.get("authenticationToken") == "tok123"}
+                elif mt == "CurrentModelRequest":
+                    out = {"modelName": "Dummy", "modelID": "m1"}
+                elif mt == "ExpressionStateRequest":
+                    out = {"expressions": [{"file": k, "active": v} for k, v in active.items()]}
+                elif mt == "ExpressionActivationRequest":
+                    active[d["expressionFile"]] = d["active"]
+                elif mt == "HotkeysInCurrentModelRequest":
+                    out = {"availableHotkeys": [{"name": "Wave", "hotkeyID": "hk1"}]}
+                elif mt == "HotkeyTriggerRequest":
+                    triggered.append(d["hotkeyID"])
+                elif mt == "AvailableModelsRequest":
+                    out = {"availableModels": [{"modelName": "Dummy", "modelID": "m1"}]}
+                await conn.send_json({"apiName": "VTubeStudioPublicAPI", "requestID": msg["requestID"],
+                                      "messageType": mt.replace("Request", "Response"), "data": out})
+
+        server, port = await ws_server(handler)
+        self.servers.append(server)
+        vts = await self.enable("vts", port=port)
+        await wait_until(lambda: vts.connected)
+        self.assertEqual(self.saved["vts"]["token"], "tok123")  # token persisted after Allow
+
+        smile = {"type": "vts", "op": "expression", "expression": "Smile.exp3.json", "mode": "toggle"}
+        self.assertFalse(self.mgr.button_state(smile))
+        self.assertTrue((await self.mgr.execute(smile)).ok)
+        self.assertTrue(active["Smile.exp3.json"])
+        self.assertTrue(self.mgr.button_state(smile))
+
+        self.assertTrue((await self.mgr.execute({"type": "vts", "op": "hotkey", "hotkey": "Wave"})).ok)
+        self.assertEqual(triggered, ["hk1"])  # resolved by name
+        self.assertTrue(self.mgr.button_state({"type": "vts", "op": "model", "model": "Dummy"}))
+        opts = await vts.options()
+        self.assertEqual(opts["hotkeys"], ["Wave"])
+        self.assertIn("Angry.exp3.json", opts["expressions"])
+
+
+# --------------------------------------------------------------------------- HTTP-based fakes
+
+
+class _JsonHandler(http.server.BaseHTTPRequestHandler):
+    routes: Dict[str, Callable] = {}
+
+    def _go(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        raw = self.rfile.read(n) if n else b""
+        ctype = self.headers.get("Content-Type", "")
+        if "json" in ctype and raw:
+            body = json.loads(raw)
+        elif raw:
+            body = dict(urllib.parse.parse_qsl(raw.decode()))
+        else:
+            body = None
+        parsed = urllib.parse.urlsplit(self.path)
+        query = dict(urllib.parse.parse_qsl(parsed.query))
+        fn = self.server.routes.get((self.command, parsed.path))  # type: ignore[attr-defined]
+        if fn is None:
+            status, out = 404, {"message": "not found"}
+        else:
+            status, out = fn(self, body, query)
+        data = json.dumps(out).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    do_GET = do_POST = do_PATCH = do_PUT = _go
+
+    def log_message(self, *a):
+        pass
+
+
+def http_fake(routes) -> "tuple[http.server.ThreadingHTTPServer, str]":
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _JsonHandler)
+    srv.routes = routes  # type: ignore[attr-defined]
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv, f"http://127.0.0.1:{srv.server_address[1]}"
+
+
+class DummyTuberTests(Base):
+    async def test_state_actions_and_token(self) -> None:
+        active: List[str] = []
+        calls = []
+
+        def state(h, body, q):
+            if h.headers.get("X-DummyTuber-Token") != "sekrit":
+                return 401, {"ok": False, "error": "Token required"}
+            return 200, {"ok": True, "expressions": ["happy", "sad"], "active": active, "reactions": ["bonk"],
+                         "motions": ["sway"], "params": [], "backgrounds": ["green"]}
+
+        def action(h, body, q):
+            if h.headers.get("X-DummyTuber-Token") != "sekrit":
+                return 401, {"ok": False, "error": "Token required"}
+            calls.append(body)
+            if body["type"] == "expression":
+                if body["name"] in active:
+                    active.remove(body["name"])
+                else:
+                    active.append(body["name"])
+            return 200, {"ok": True, "message": f"did {body['type']}"}
+
+        srv, url = http_fake({("GET", "/api/state"): state, ("POST", "/api/action"): action})
+        self.servers.append(srv)
+        port = srv.server_address[1]
+
+        dt = await self.enable("dummytuber", port=port, token="wrong")
+        await wait_until(lambda: dt.status == "error")
+        self.assertIn("token", dt.status_message.lower())
+
+        dt = await self.enable("dummytuber", token="sekrit")
+        await wait_until(lambda: dt.connected)
+        happy = {"type": "dummytuber", "op": "expression", "name": "happy", "mode": "toggle"}
+        self.assertFalse(self.mgr.button_state(happy))
+        res = await self.mgr.execute(happy)
+        self.assertTrue(res.ok, res.message)
+        self.assertTrue(self.mgr.button_state(happy))  # refreshed immediately
+        await self.mgr.execute({"type": "dummytuber", "op": "reaction", "name": "bonk"})
+        await self.mgr.execute({"type": "dummytuber", "op": "discord_post", "text": "hi", "snapshot": "yes"})
+        self.assertEqual(calls[1], {"type": "reaction", "name": "bonk"})
+        self.assertEqual(calls[2], {"type": "discord_post", "text": "hi", "snapshot": True})
+        self.assertEqual((await dt.options())["reactions"], ["bonk"])
+
+
+class TwitchTests(Base):
+    async def test_device_login_and_actions(self) -> None:
+        polls = {"n": 0}
+        seen: Dict[str, Any] = {}
+        chat = {"emote_mode": False}
+
+        def device(h, body, q):
+            seen["scopes"] = body["scopes"]
+            return 200, {"device_code": "dev1", "user_code": "ABCD-EFGH", "verification_uri": "https://www.twitch.tv/activate?x",
+                         "interval": 0, "expires_in": 60}
+
+        def token(h, body, q):
+            if body.get("grant_type") == "refresh_token":
+                return 200, {"access_token": "acc2", "refresh_token": "ref2"}
+            polls["n"] += 1
+            if polls["n"] < 2:
+                return 400, {"status": 400, "message": "authorization_pending"}
+            return 200, {"access_token": "acc1", "refresh_token": "ref1"}
+
+        def validate(h, body, q):
+            if h.headers.get("Authorization") == "OAuth acc1":
+                return 401, {"message": "invalid access token"}  # forces one refresh
+            return 200, {"user_id": "42", "login": "crashdummy", "expires_in": 9000, "scopes": seen["scopes"].split()}
+
+        def auth_ok(h):
+            return h.headers.get("Authorization") == "Bearer acc2" and h.headers.get("Client-Id") == "cid"
+
+        def streams(h, body, q):
+            return 200, {"data": [{"id": "s1"}] if auth_ok(h) else []}
+
+        def chat_get(h, body, q):
+            return 200, {"data": [dict(chat)]}
+
+        def chat_patch(h, body, q):
+            chat.update(body)
+            return 200, {"data": [dict(chat)]}
+
+        def clips(h, body, q):
+            seen["clip_for"] = q.get("broadcaster_id")
+            return 202, {"data": [{"id": "Clip1", "edit_url": "x"}]}
+
+        def users(h, body, q):
+            return 200, {"data": [{"id": "77", "login": q["login"]}]} if q["login"] == "friend" else {"data": []}
+
+        def raids(h, body, q):
+            seen["raid"] = q
+            return 200, {"data": [{}]}
+
+        def chat_msg(h, body, q):
+            seen["chat"] = body
+            return 200, {"data": [{"is_sent": True}]}
+
+        srv, url = http_fake({
+            ("POST", "/oauth2/device"): device, ("POST", "/oauth2/token"): token, ("GET", "/oauth2/validate"): validate,
+            ("GET", "/helix/streams"): streams, ("GET", "/helix/chat/settings"): chat_get,
+            ("PATCH", "/helix/chat/settings"): chat_patch, ("POST", "/helix/clips"): clips,
+            ("GET", "/helix/users"): users, ("POST", "/helix/raids"): raids, ("POST", "/helix/chat/messages"): chat_msg,
+        })
+        self.servers.append(srv)
+        tw = self.mgr.instances["twitch"]
+        tw.AUTH_URL, tw.API_URL = url + "/oauth2", url + "/helix"
+
+        await self.enable("twitch", client_id="cid")
+        await wait_until(lambda: tw.status == "needs setup")
+        info = await tw.login()
+        self.assertEqual(info["user_code"], "ABCD-EFGH")
+        self.assertIn("clips:edit", seen["scopes"])
+        await wait_until(lambda: tw.connected, timeout=8)
+        self.assertEqual(tw.settings["access_token"], "acc2")  # refreshed after validate said 401
+        self.assertIn("crashdummy", tw.status_message)
+
+        live = {"type": "twitch", "op": "live"}
+        self.assertTrue(self.mgr.button_state(live))
+        self.assertTrue((await self.mgr.execute({"type": "twitch", "op": "clip"})).ok)
+        self.assertEqual(seen["clip_for"], "42")
+        self.assertTrue((await self.mgr.execute({"type": "twitch", "op": "raid", "channel": "@Friend"})).ok)
+        self.assertEqual(seen["raid"], {"from_broadcaster_id": "42", "to_broadcaster_id": "77"})
+        missing = await self.mgr.execute({"type": "twitch", "op": "raid", "channel": "nobody"})
+        self.assertFalse(missing.ok)
+        self.assertIn("no Twitch channel", missing.message)
+        await self.mgr.execute({"type": "twitch", "op": "chat", "message": "hello chat"})
+        self.assertEqual(seen["chat"], {"broadcaster_id": "42", "sender_id": "42", "message": "hello chat"})
+
+        emote = {"type": "twitch", "op": "chat_mode", "chat_mode": "emote_mode", "mode": "toggle"}
+        self.assertFalse(self.mgr.button_state(emote))
+        self.assertTrue((await self.mgr.execute(emote)).ok)
+        self.assertTrue(chat["emote_mode"])
+        self.assertTrue(self.mgr.button_state(emote))
+
+
+# --------------------------------------------------------------------------- Streamer.bot
+
+
+class StreamerBotTests(Base):
+    async def test_auth_and_do_action(self) -> None:
+        done = []
+
+        async def handler(conn, target):
+            await conn.send_json({"request": "Hello", "authentication": {"salt": "na", "challenge": "cl"}})
+            while True:
+                msg = await conn.recv_json()
+                if msg["request"] == "Authenticate":
+                    ok = msg["authentication"] == sha_auth("pw", "na", "cl")
+                    await conn.send_json({"id": msg["id"], "status": "ok" if ok else "error", "error": None if ok else "bad"})
+                elif msg["request"] == "GetActions":
+                    await conn.send_json({"id": msg["id"], "status": "ok", "actions": [{"id": "g-1", "name": "Hype", "enabled": True}]})
+                elif msg["request"] == "DoAction":
+                    done.append(msg["action"])
+                    await conn.send_json({"id": msg["id"], "status": "ok"})
+
+        server, port = await ws_server(handler)
+        self.servers.append(server)
+        sb = await self.enable("streamerbot", port=port, password="pw")
+        await wait_until(lambda: sb.connected)
+        self.assertEqual((await sb.options())["actions"], ["Hype"])
+        self.assertTrue((await self.mgr.execute({"type": "streamerbot", "op": "action", "action": "Hype"})).ok)
+        self.assertEqual(done, [{"id": "g-1", "name": "Hype"}])
+
+
+# --------------------------------------------------------------------------- GoXLR
+
+
+class GoXLRTests(Base):
+    async def test_utility_status_patches_and_commands(self) -> None:
+        status = {"mixers": {"S1": {"fader_status": {"A": {"mute_state": "Unmuted"}},
+                                    "cough_button": {"state": "Unmuted"},
+                                    "effects": {"is_enabled": False, "current": {"robot": {"is_enabled": True}}},
+                                    "profile_name": "Default"}},
+                  "files": {"profiles": ["Default", "Gaming"], "mic_profiles": ["Mic"]}}
+        commands = []
+
+        async def handler(conn, target):
+            assert target == "/api/websocket"
+            while True:
+                msg = await conn.recv_json()
+                if msg["data"] == "GetStatus":
+                    await conn.send_json({"id": msg["id"], "data": {"Status": status}})
+                    continue
+                serial, cmd = msg["data"]["Command"]
+                commands.append(cmd)
+                await conn.send_json({"id": msg["id"], "data": "Ok"})
+                if "SetFaderMuteState" in cmd:
+                    fader, state = cmd["SetFaderMuteState"]
+                    await conn.send_json({"id": 2**32, "data": {"Patch": [
+                        {"op": "replace", "path": f"/mixers/{serial}/fader_status/{fader}/mute_state", "value": state}]}})
+
+        server, port = await ws_server(handler)
+        self.servers.append(server)
+        gx = await self.enable("goxlr", port=port)
+        await wait_until(lambda: gx.connected)
+        fader = {"type": "goxlr", "op": "fader_mute", "fader": "A", "behaviour": "MutedToX", "mode": "toggle"}
+        self.assertFalse(self.mgr.button_state(fader))
+        self.assertTrue((await self.mgr.execute(fader)).ok)
+        await wait_until(lambda: self.mgr.button_state(fader) is True)
+        self.assertEqual(commands[-1], {"SetFaderMuteState": ["A", "MutedToX"]})
+        self.assertTrue(self.mgr.button_state({"type": "goxlr", "op": "effect", "effect": "robot"}))
+        self.assertTrue(self.mgr.button_state({"type": "goxlr", "op": "profile", "profile": "Default"}))
+        await self.mgr.execute({"type": "goxlr", "op": "volume", "channel": "Music", "percent": 100})
+        self.assertEqual(commands[-1], {"SetVolume": ["Music", 255]})
+        self.assertEqual((await gx.options())["profiles"], ["Default", "Gaming"])
+
+    def test_apply_patch(self) -> None:
+        doc = {"a": {"b": [1, 2]}, "c": 1}
+        apply_patch(doc, [{"op": "replace", "path": "/a/b/0", "value": 9}, {"op": "add", "path": "/a/b/-", "value": 3},
+                          {"op": "remove", "path": "/c"}, {"op": "add", "path": "/d~1e", "value": True}])
+        self.assertEqual(doc, {"a": {"b": [9, 2, 3]}, "d/e": True})
+
+    async def test_official_app_bridge(self) -> None:
+        gx = await self.enable("goxlr_app", port=0)
+        await wait_until(lambda: gx.server is not None)
+        port = gx.server.sockets[0].getsockname()[1]
+        self.assertEqual(gx.status, "waiting")
+        app = await wsproto.connect(f"ws://127.0.0.1:{port}/?GOXLRApp")
+        hello = await app.recv_json()
+        self.assertEqual(hello["event"], "propertyInspectorDidAppear")
+        await app.send_json({"action": hello["action"], "event": "sendToPropertyInspector", "context": "x",
+                             "payload": {"Profiles": ["Day", "Night"]}})
+        await wait_until(lambda: gx.profiles == ["Day", "Night"])
+        self.assertTrue(gx.connected)
+        res = await self.mgr.execute({"type": "goxlr_app", "op": "profile", "profile": "Night"})
+        self.assertTrue(res.ok, res.message)
+        self.assertEqual(await app.recv_json(), {"action": "com.tchelicon.goxlr.profilechange", "event": "keyUp",
+                                                 "payload": {"settings": {"SelectedProfile": "Night"}}})
+        await self.mgr.execute({"type": "goxlr_app", "op": "routing", "input": "Music", "output": "Headphones", "mode": "off"})
+        self.assertEqual((await app.recv_json())["payload"]["settings"],
+                         {"RoutingInput": "Music", "RoutingOutput": "Headphones", "RoutingAction": "Turn Off"})
+        await app.close()
+        await wait_until(lambda: not gx.connected)
+
+
+# --------------------------------------------------------------------------- Discord
+
+
+@unittest.skipIf(sys.platform == "win32", "uses a Unix socket")
+class DiscordTests(Base):
+    async def test_authorize_and_voice_controls(self) -> None:
+        tmp = tempfile.mkdtemp()
+        sock_path = os.path.join(tmp, "discord-ipc-0")
+        voice = {"mute": False, "deaf": False, "mode": {"type": "VOICE_ACTIVITY"}}
+
+        async def send(writer, op, payload):
+            data = json.dumps(payload).encode()
+            writer.write(struct.pack("<II", op, len(data)) + data)
+            await writer.drain()
+
+        async def on_client(reader, writer):
+            try:
+                _, hs = await discord_mod.read_packet(reader)
+                assert hs == {"v": 1, "client_id": "cid"}
+                await send(writer, 1, {"cmd": "DISPATCH", "evt": "READY", "data": {"v": 1}})
+                while True:
+                    _, msg = await discord_mod.read_packet(reader)
+                    cmd, args, nonce = msg["cmd"], msg.get("args", {}), msg.get("nonce")
+                    data: Any = {}
+                    if cmd == "AUTHORIZE":
+                        assert "rpc.voice.write" in args["scopes"]
+                        data = {"code": "authcode"}
+                    elif cmd == "AUTHENTICATE":
+                        if args["access_token"] != "at1":
+                            await send(writer, 1, {"cmd": cmd, "evt": "ERROR", "nonce": nonce, "data": {"code": 4009, "message": "Invalid token"}})
+                            continue
+                        data = {"user": {"username": "crash"}}
+                    elif cmd == "GET_VOICE_SETTINGS":
+                        data = voice
+                    elif cmd == "SET_VOICE_SETTINGS":
+                        voice.update(args)
+                        data = voice
+                    elif cmd == "GET_SELECTED_VOICE_CHANNEL":
+                        data = None
+                    await send(writer, 1, {"cmd": cmd, "nonce": nonce, "data": data, "evt": msg.get("evt")})
+            except (asyncio.IncompleteReadError, ConnectionError):
+                pass
+
+        server = await asyncio.start_unix_server(on_client, sock_path)
+        self.servers.append(server)
+
+        def token(h, body, q):
+            if body.get("code") == "authcode" and body.get("client_secret") == "sec" and body.get("redirect_uri") == "http://localhost":
+                return 200, {"access_token": "at1", "refresh_token": "rt1"}
+            return 400, {"error": "invalid_grant"}
+
+        srv, url = http_fake({("POST", "/token"): token})
+        self.servers.append(srv)
+        dc = self.mgr.instances["discord"]
+        dc.paths = lambda: [sock_path]
+        dc.TOKEN_URL = url + "/token"
+
+        await self.enable("discord", client_id="cid", client_secret="sec")
+        await wait_until(lambda: dc.status == "waiting")
+        result = await dc.login()
+        self.assertEqual(result["user"], "crash")
+        await wait_until(lambda: dc.connected)
+        self.assertEqual(self.saved["discord"]["access_token"], "at1")
+
+        mute = {"type": "discord", "op": "mute", "mode": "toggle"}
+        self.assertFalse(self.mgr.button_state(mute))
+        res = await self.mgr.execute(mute)
+        self.assertTrue(res.ok, res.message)
+        self.assertTrue(voice["mute"])
+        self.assertTrue(self.mgr.button_state(mute))
+        await self.mgr.execute({"type": "discord", "op": "ptt", "mode": "on"})
+        self.assertEqual(voice["mode"], {"type": "PUSH_TO_TALK"})
+        self.assertTrue(self.mgr.button_state({"type": "discord", "op": "ptt"}))
+        await self.mgr.execute({"type": "discord", "op": "input_volume", "value": 250})
+        self.assertEqual(voice["input"], {"volume": 100})  # clamped
+
+
+# --------------------------------------------------------------------------- end to end: phone sees state
+
+
+class ButtonStatePushTests(unittest.IsolatedAsyncioTestCase):
+    async def test_phone_receives_button_states(self) -> None:
+        import dummydeck_server as srv
+        from profiles import ProfileStore
+        from test_server import WsTestClient
+
+        fake = FakeOBS()
+        obs_server, obs_port = await ws_server(fake.handler)
+        tmp = tempfile.TemporaryDirectory()
+        path = Path(tmp.name) / "profiles.json"
+        path.write_text(json.dumps([{"id": "p", "name": "P", "rows": 1, "cols": 2, "buttons": [
+            {"id": "main", "row": 0, "col": 0, "action": {"type": "obs", "op": "scene", "scene": "Main"}},
+            {"id": "brb", "row": 0, "col": 1, "action": {"type": "obs", "op": "scene", "scene": "BRB"}}]}]))
+        saved = {}
+        app = srv.DummyDeckServer("127.0.0.1", 0, {"pin": "111111", "server_name": "T"}, ProfileStore(path),
+                                  Path(srv.__file__).parent / "static", save_config=saved.update)
+        server = await asyncio.start_server(app.handle_connection, "127.0.0.1", 0)
+        port = server.sockets[0].getsockname()[1]
+        try:
+            await app.integrations.update("obs", True, {"port": obs_port})
+            obs = app.integrations.instances["obs"]
+            await wait_until(lambda: obs.connected)
+            self.assertTrue(saved["integrations"]["obs"]["enabled"])
+
+            phone, _ = await WsTestClient.connect(port)
+            await phone.send({"type": "auth", "pin": "111111"})
+            self.assertEqual((await phone.recv())["type"], "auth_ok")
+            self.assertEqual(await phone.recv(), {"type": "button_states", "states": {"p/main": True, "p/brb": False}})
+
+            await phone.send({"type": "press", "profile_id": "p", "button_id": "brb"})
+            seen = [await phone.recv(), await phone.recv()]
+            self.assertIn({"type": "button_states", "states": {"p/main": False, "p/brb": True}}, seen)
+            self.assertTrue(any(m.get("type") == "action_result" and m["ok"] for m in seen))
+            phone.close()
+        finally:
+            await app.integrations.stop_all()
+            server.close()
+            obs_server.close()
+            tmp.cleanup()
+
+
+if __name__ == "__main__":
+    unittest.main()

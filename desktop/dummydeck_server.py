@@ -10,41 +10,36 @@ from __future__ import annotations
 import argparse
 import ipaddress
 import asyncio
-import base64
-import hashlib
 import json
 import logging
 import mimetypes
+import os
 import secrets
 import socket
 import struct
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Set
 
 from actions import ActionExecutor
 from discovery import DISCOVERY_PORT, start_discovery_responder
+from integrations import IntegrationManager
 from profiles import ProfileStore
+from wsproto import OP_CLOSE, OP_CONT, OP_PING, OP_PONG, OP_TEXT
+from wsproto import accept_key as ws_accept_key
+from wsproto import encode_frame as ws_encode_frame
+from wsproto import read_frame as ws_read_frame
 
-SERVER_VERSION = "1.1.0"
+SERVER_VERSION = "1.2.0"
 
-# RFC 6455 section 1.3 magic GUID.
-WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
-OP_CONT = 0x0
-OP_TEXT = 0x1
-OP_CLOSE = 0x8
-OP_PING = 0x9
-OP_PONG = 0xA
 
 log = logging.getLogger("dummydeck.server")
 
 AUTH_TIMEOUT_S = 15
+CLIENT_FRAME_LIMIT = 4 * 1024 * 1024
 LOCAL_IPS = {"127.0.0.1", "::1", "::ffff:127.0.0.1"}
 
-
-def ws_accept_key(ws_key: str) -> str:
-    return base64.b64encode(hashlib.sha1((ws_key + WS_GUID).encode("ascii")).digest()).decode("ascii")
 
 
 class AuthRateLimiter:
@@ -138,45 +133,6 @@ def load_or_create_config(path: Path, reset_pin: bool = False) -> Dict[str, Any]
     return config
 
 
-def ws_encode_frame(payload: bytes, opcode: int = OP_TEXT) -> bytes:
-    """Encode an unmasked server-to-client RFC 6455 frame."""
-    header = bytearray([0x80 | (opcode & 0x0F)])
-    length = len(payload)
-    if length < 126:
-        header.append(length)
-    elif length < 65536:
-        header.append(126)
-        header.extend(struct.pack("!H", length))
-    else:
-        header.append(127)
-        header.extend(struct.pack("!Q", length))
-    return bytes(header) + payload
-
-
-async def ws_read_frame(reader: asyncio.StreamReader) -> Tuple[int, bytes, bool]:
-    """Read a single RFC 6455 frame. Returns (opcode, payload, fin)."""
-    head = await reader.readexactly(2)
-    fin = bool(head[0] & 0x80)
-    opcode = head[0] & 0x0F
-    masked = bool(head[1] & 0x80)
-    length = head[1] & 0x7F
-
-    if length == 126:
-        length = struct.unpack("!H", await reader.readexactly(2))[0]
-    elif length == 127:
-        length = struct.unpack("!Q", await reader.readexactly(8))[0]
-
-    if length > 4 * 1024 * 1024:
-        raise ValueError("WebSocket frame exceeds 4MB limit")
-
-    mask_key = await reader.readexactly(4) if masked else b""
-    data = await reader.readexactly(length) if length else b""
-
-    if masked:
-        data = bytes(b ^ mask_key[i % 4] for i, b in enumerate(data))
-    return opcode, data, fin
-
-
 @dataclass(eq=False)
 class WsClient:
     writer: asyncio.StreamWriter
@@ -184,6 +140,7 @@ class WsClient:
     remote_ip: str = ""
     authenticated: bool = False
     active_profile_id: str = "default"
+    button_states: Dict[str, bool] = field(default_factory=dict)
     device_name: str = "Unknown device"
     connected_at: float = field(default_factory=time.time)
 
@@ -217,6 +174,7 @@ class DummyDeckServer:
         allow_shell: bool = False,
         allowed_hosts: Iterable[str] = (),
         limiter: Optional[AuthRateLimiter] = None,
+        save_config: Optional[Callable[[Dict[str, Any]], None]] = None,
     ) -> None:
         self.host = host
         self.port = port
@@ -225,7 +183,13 @@ class DummyDeckServer:
         self.static_dir = static_dir
         self.allow_shell = allow_shell
         self.clients: Set[WsClient] = set()
-        self.executor = ActionExecutor(allow_shell=allow_shell)
+        self.save_config = save_config or (lambda _cfg: None)
+        self.integrations = IntegrationManager(
+            settings=dict(config.get("integrations") or {}),
+            save=self._save_integrations,
+            on_change=self.push_button_states,
+        )
+        self.executor = ActionExecutor(allow_shell=allow_shell, integrations=self.integrations)
         self.limiter = limiter or AuthRateLimiter()
         hostname = (socket.gethostname() or "").lower()
         self.allowed_hostnames = {"localhost", hostname, f"{hostname}.local"} | {
@@ -255,6 +219,37 @@ class DummyDeckServer:
 
     def has_profile(self, profile_id: str) -> bool:
         return any(p["id"] == profile_id for p in self.store.profiles)
+
+    def _save_integrations(self, data: Dict[str, Any]) -> None:
+        self.config["integrations"] = data
+        self.save_config(self.config)
+
+    # ------------------------------------------------------------ live button state
+
+    def compute_button_states(self) -> Dict[str, bool]:
+        """'profile/button' -> on/off for every button whose app reports state."""
+        states: Dict[str, bool] = {}
+        for profile in self.store.profiles:
+            for btn in profile.get("buttons", []):
+                state = self.integrations.button_state(btn["action"])
+                if state is not None:
+                    states[f"{profile['id']}/{btn['id']}"] = bool(state)
+        return states
+
+    async def push_button_states(self) -> None:
+        states = self.compute_button_states()
+        for client in list(self.clients):
+            if not client.authenticated:
+                continue
+            diff: Dict[str, Optional[bool]] = {k: v for k, v in states.items() if client.button_states.get(k) != v}
+            diff.update({k: None for k in client.button_states if k not in states})
+            if not diff:
+                continue
+            client.button_states = dict(states)
+            try:
+                await client.send_json({"type": "button_states", "states": diff})
+            except OSError:
+                self.clients.discard(client)
 
     async def broadcast_profiles_updated(self) -> None:
         for client in list(self.clients):
@@ -409,12 +404,12 @@ class DummyDeckServer:
         try:
             while True:
                 if client.authenticated:
-                    opcode, payload, fin = await ws_read_frame(reader)
+                    opcode, payload, fin = await ws_read_frame(reader, CLIENT_FRAME_LIMIT)
                 else:
                     remaining = AUTH_TIMEOUT_S - (time.time() - client.connected_at)
                     try:
                         opcode, payload, fin = await asyncio.wait_for(
-                            ws_read_frame(reader), timeout=max(0.1, remaining)
+                            ws_read_frame(reader, CLIENT_FRAME_LIMIT), timeout=max(0.1, remaining)
                         )
                     except asyncio.TimeoutError:
                         await client.close(4001, "Authentication timeout")
@@ -497,6 +492,9 @@ class DummyDeckServer:
                     "active_profile_id": client.active_profile_id,
                 }
             )
+            client.button_states = self.compute_button_states()
+            if client.button_states:
+                await client.send_json({"type": "button_states", "states": client.button_states})
             return True
 
         if not client.authenticated:
@@ -625,6 +623,7 @@ class DummyDeckServer:
                     profiles = data.get("profiles", data) if isinstance(data, dict) else data
                     self.store.replace_all(profiles)
                     await self.broadcast_profiles_updated()
+                    await self.push_button_states()
                     await self._send_http_json(writer, 200, {"ok": True, "profiles": self.store.profiles})
                 except (ValueError, TypeError, UnicodeDecodeError) as exc:
                     await self._send_http_json(writer, 400, {"error": str(exc)})
@@ -642,6 +641,14 @@ class DummyDeckServer:
                     )
                 except (ValueError, TypeError, AttributeError, UnicodeDecodeError) as exc:
                     await self._send_http_json(writer, 400, {"error": str(exc)})
+                return
+
+            if path.startswith("/api/integrations"):
+                await self._handle_integrations_api(writer, method, path, body)
+                return
+
+            if path == "/api/button-states" and method == "GET":
+                await self._send_http_json(writer, 200, {"states": self.compute_button_states()})
                 return
 
             if path.startswith("/api/"):
@@ -673,6 +680,48 @@ class DummyDeckServer:
             except OSError:
                 pass
 
+    async def _handle_integrations_api(
+        self, writer: asyncio.StreamWriter, method: str, path: str, body: bytes
+    ) -> None:
+        parts = [p for p in path.split("/") if p][2:]  # after "api", "integrations"
+        mgr = self.integrations
+        if not parts:
+            if method == "GET":
+                await self._send_http_json(writer, 200, {"integrations": mgr.describe()})
+            else:
+                await self._send_http_json(writer, 405, {"error": "Method not allowed"})
+            return
+        name, sub = parts[0], (parts[1] if len(parts) > 1 else "")
+        inst = mgr.instances.get(name)
+        if inst is None:
+            await self._send_http_json(writer, 404, {"error": f"Unknown integration {name!r}"})
+            return
+        try:
+            if sub == "" and method == "GET":
+                await self._send_http_json(writer, 200, inst.describe())
+            elif sub == "" and method == "PUT":
+                data = json.loads(body.decode("utf-8") or "{}")
+                enabled = data.get("enabled")
+                inst = await mgr.update(name, None if enabled is None else bool(enabled), data.get("settings") or {})
+                await self._send_http_json(writer, 200, inst.describe())
+            elif sub == "options" and method == "GET":
+                opts = await asyncio.wait_for(inst.options(), 8)
+                await self._send_http_json(writer, 200, {"options": opts})
+            elif sub == "login" and method == "POST":
+                result = await inst.login()
+                await self._send_http_json(writer, 200, {"ok": True, **result, "integration": inst.describe()})
+            elif sub == "logout" and method == "POST":
+                await inst.logout()
+                await self._send_http_json(writer, 200, {"ok": True, "integration": inst.describe()})
+            else:
+                await self._send_http_json(writer, 404, {"error": "Unknown integration endpoint"})
+        except (ValueError, TypeError, UnicodeDecodeError) as exc:
+            await self._send_http_json(writer, 400, {"error": str(exc)})
+        except asyncio.TimeoutError:
+            await self._send_http_json(writer, 504, {"error": f"{inst.title} did not answer in time"})
+        except Exception as exc:  # IntegrationError and connection problems
+            await self._send_http_json(writer, 502, {"error": str(exc) or exc.__class__.__name__})
+
     async def _send_http_json(
         self, writer: asyncio.StreamWriter, status: int, obj: Dict[str, Any], close: bool = False
     ) -> None:
@@ -698,6 +747,8 @@ class DummyDeckServer:
             415: "Unsupported Media Type",
             421: "Misdirected Request",
             429: "Too Many Requests",
+            502: "Bad Gateway",
+            504: "Gateway Timeout",
         }.get(status, "Error")
         header = (
             f"HTTP/1.1 {status} {reason}\r\n"
@@ -721,6 +772,12 @@ async def run_server(args: argparse.Namespace) -> None:
 
     config = load_or_create_config(config_path, reset_pin=args.reset_pin)
     store = ProfileStore(profiles_path)
+
+    def save_config(cfg: Dict[str, Any]) -> None:
+        tmp = config_path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+        os.replace(tmp, config_path)
+
     app = DummyDeckServer(
         host=args.host,
         port=args.port,
@@ -729,6 +786,7 @@ async def run_server(args: argparse.Namespace) -> None:
         static_dir=static_dir,
         allow_shell=args.allow_shell,
         allowed_hosts=args.allowed_host,
+        save_config=save_config,
     )
 
     server = await asyncio.start_server(app.handle_connection, host=args.host, port=args.port)
@@ -749,10 +807,15 @@ async def run_server(args: argparse.Namespace) -> None:
     print(f"  Shell Actions : {'ENABLED' if args.allow_shell else 'disabled (use --allow-shell)'}")
     print("=" * 54 + "\n")
 
+    await app.integrations.start_all()
+    enabled = [i.title for i in app.integrations.instances.values() if i.enabled]
+    if enabled:
+        print("  Integrations  : " + ", ".join(enabled) + "\n")
     try:
         async with server:
             await server.serve_forever()
     finally:
+        await app.integrations.stop_all()
         if discovery is not None:
             discovery.close()
 

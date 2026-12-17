@@ -1,0 +1,100 @@
+"""DummyTuber's local control API (Stream integrations > Control API, default port 18765)."""
+
+from __future__ import annotations
+
+import asyncio
+from typing import Any, Dict, List, Optional
+
+from actions import ActionResult
+
+from .base import MODE_PARAM, Field, Integration, IntegrationError, Op, Param, http_json
+
+POLL_SECONDS = 1.5
+
+
+class DummyTuberIntegration(Integration):
+    name = "dummytuber"
+    title = "DummyTuber"
+    description = "Expressions, reactions, motions, backgrounds and rules. In DummyTuber: Stream integrations > Control API."
+    fields = [
+        Field("host", "Host", "127.0.0.1"),
+        Field("port", "Port", 18765, "number"),
+        Field("token", "Token", "", "password", "Only if you set a token in DummyTuber's Control API settings"),
+    ]
+    ops = {
+        "expression": Op("Expression", [Param("name", "Expression", options="expressions"), MODE_PARAM], stateful=True),
+        "clear_expressions": Op("Clear expressions"),
+        "reaction": Op("Reaction", [Param("name", "Reaction", options="reactions")]),
+        "motion": Op("Motion", [Param("name", "Motion", options="motions")]),
+        "background": Op("Background", [Param("mode", "Background", options="backgrounds")]),
+        "rule": Op("Run rule", [Param("name", "Rule name")]),
+        "center": Op("Re-center"),
+        "toggle_ui": Op("Show/hide UI"),
+        "discord_post": Op("Post to Discord", [Param("text", "Message", optional=True), Param("snapshot", "Attach snapshot", choices=["no", "yes"], default="no")]),
+    }
+
+    @property
+    def base_url(self) -> str:
+        return f"http://{self.settings['host']}:{int(self.settings['port'])}"
+
+    def _headers(self) -> Dict[str, str]:
+        token = self.settings.get("token")
+        return {"X-DummyTuber-Token": token} if token else {}
+
+    async def _call(self, method: str, path: str, body: Any = None) -> Dict[str, Any]:
+        status, data = await asyncio.to_thread(http_json, method, self.base_url + path, body, self._headers(), None, 5)
+        if status == 401:
+            raise IntegrationError("DummyTuber wants a token (set the same one in DummyDeck's Integrations)")
+        if status == 403:
+            raise IntegrationError((data or {}).get("error", "DummyTuber refused the request"))
+        if not isinstance(data, dict):
+            raise IntegrationError(f"Unexpected reply from DummyTuber (HTTP {status})")
+        return data
+
+    async def session(self) -> None:
+        first = True
+        while True:
+            data = await self._call("GET", "/api/state")
+            if not data.get("ok", True):
+                raise IntegrationError(data.get("error", "DummyTuber returned an error"))
+            new = {k: data.get(k, []) for k in ("expressions", "active", "reactions", "motions", "backgrounds")}
+            if first:
+                self.set_status("connected")
+                first = False
+            if new != self.state:
+                self.state = new
+                self.changed()
+            await asyncio.sleep(POLL_SECONDS)
+
+    def is_active(self, action: Dict[str, Any]) -> Optional[bool]:
+        if action.get("op") == "expression" and self.state:
+            return action.get("name") in self.state.get("active", [])
+        return None
+
+    async def execute_op(self, op: str, a: Dict[str, Any]) -> ActionResult:
+        body: Dict[str, Any] = {"type": op}
+        if op == "expression":
+            body.update(name=a["name"], mode=a.get("mode", "toggle"))
+        elif op in {"reaction", "motion", "rule"}:
+            body["name"] = a["name"]
+        elif op == "background":
+            body["mode"] = a["mode"]
+        elif op == "discord_post":
+            body["text"] = a.get("text", "")
+            body["snapshot"] = str(a.get("snapshot", "no")).lower() in {"yes", "true", "1"}
+        data = await self._call("POST", "/api/action", body)
+        if not data.get("ok"):
+            return ActionResult(False, f"DummyTuber: {data.get('error', 'failed')}")
+        if op == "expression":
+            # Refresh right away so the button lights up without waiting for the poll.
+            try:
+                state = await self._call("GET", "/api/state")
+                self.state["active"] = state.get("active", [])
+                self.changed()
+            except Exception:
+                pass
+        return ActionResult(True, data.get("message") or f"DummyTuber: {op}")
+
+    async def options(self) -> Dict[str, List[str]]:
+        st = self.state or {}
+        return {k: list(st.get(k, [])) for k in ("expressions", "reactions", "motions", "backgrounds")}

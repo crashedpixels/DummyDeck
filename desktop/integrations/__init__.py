@@ -1,0 +1,171 @@
+"""DummyDeck integrations: persistent connections to streaming apps.
+
+Each integration adds an action type (its name), e.g.
+    {"type": "obs", "op": "scene", "scene": "Main"}
+and can report whether a button is "on" so phones can light it up.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from typing import Any, Awaitable, Callable, Dict, List, Optional, Type
+
+from actions import ActionResult
+
+from .base import SECRET_MASK, Integration, IntegrationError
+from .discord import DiscordIntegration
+from .dummytuber import DummyTuberIntegration
+from .goxlr import GoXLRAppIntegration, GoXLRUtilityIntegration
+from .obs import OBSIntegration
+from .streamerbot import StreamerBotIntegration
+from .twitch import TwitchIntegration
+from .vts import VTubeStudioIntegration
+
+log = logging.getLogger("dummydeck.integrations")
+
+REGISTRY: Dict[str, Type[Integration]] = {
+    cls.name: cls
+    for cls in (
+        OBSIntegration,
+        VTubeStudioIntegration,
+        DummyTuberIntegration,
+        TwitchIntegration,
+        DiscordIntegration,
+        GoXLRUtilityIntegration,
+        GoXLRAppIntegration,
+        StreamerBotIntegration,
+    )
+}
+
+INTEGRATION_TYPES = set(REGISTRY)
+
+
+class IntegrationManager:
+    """Owns every integration, persists their settings and fans out state changes."""
+
+    def __init__(
+        self,
+        settings: Dict[str, Dict[str, Any]],
+        save: Callable[[Dict[str, Dict[str, Any]]], None],
+        on_change: Optional[Callable[[], Awaitable[None]]] = None,
+        registry: Optional[Dict[str, Type[Integration]]] = None,
+    ) -> None:
+        self._save = save
+        self.on_change = on_change
+        self.registry = registry or REGISTRY
+        self.instances: Dict[str, Integration] = {
+            name: cls(self, dict(settings.get(name, {}))) for name, cls in self.registry.items()
+        }
+        self._notify_pending = False
+
+    # ------------------------------------------------------------------ lifecycle
+
+    async def start_all(self) -> None:
+        for inst in self.instances.values():
+            inst.start()
+
+    async def stop_all(self) -> None:
+        await asyncio.gather(*(inst.stop() for inst in self.instances.values()), return_exceptions=True)
+
+    def save(self) -> None:
+        data = {}
+        for name, inst in self.instances.items():
+            data[name] = dict(inst.settings, enabled=inst.enabled)
+        self._save(data)
+
+    async def update(self, name: str, enabled: Optional[bool], settings: Dict[str, Any]) -> Integration:
+        inst = self._get(name)
+        fields = {f.key: f for f in inst.fields}
+        clean: Dict[str, Any] = {}
+        for key, value in (settings or {}).items():
+            f = fields.get(key)
+            if f is None:
+                continue
+            if f.secret and value == SECRET_MASK:
+                continue  # unchanged
+            if f.kind == "number":
+                try:
+                    value = int(value)
+                except (TypeError, ValueError):
+                    raise ValueError(f"{f.label} must be a number") from None
+            elif f.kind == "checkbox":
+                value = bool(value)
+            else:
+                value = str(value).strip()
+            clean[key] = value
+        await inst.stop()
+        inst.settings.update(clean)
+        if enabled is not None:
+            inst.enabled = bool(enabled)
+        self.save()
+        if inst.enabled:
+            inst.start()
+        else:
+            inst.set_status("disabled")
+        return inst
+
+    def _get(self, name: str) -> Integration:
+        inst = self.instances.get(name)
+        if inst is None:
+            raise KeyError(name)
+        return inst
+
+    # ------------------------------------------------------------------ actions
+
+    def handles(self, action_type: str) -> bool:
+        return action_type in self.instances
+
+    async def execute(self, action: Dict[str, Any]) -> ActionResult:
+        inst = self.instances.get(str(action.get("type", "")))
+        if inst is None:
+            return ActionResult(False, f"Unknown integration {action.get('type')!r}")
+        res = await inst.execute(action)
+        return res
+
+    def button_state(self, action: Dict[str, Any]) -> Optional[bool]:
+        inst = self.instances.get(str(action.get("type", "")))
+        if inst is None or not inst.connected:
+            return None
+        op = inst.ops.get(str(action.get("op", "")))
+        if op is None or not op.stateful:
+            return None
+        try:
+            return inst.is_active(action)
+        except Exception:
+            log.debug("is_active failed", exc_info=True)
+            return None
+
+    # ------------------------------------------------------------------ notifications
+
+    def status_changed(self, inst: Integration) -> None:
+        self._schedule_notify()
+
+    def state_changed(self, inst: Integration) -> None:
+        self._schedule_notify()
+
+    def _schedule_notify(self) -> None:
+        """Coalesce bursts of changes into one notification per loop tick."""
+        if self.on_change is None or self._notify_pending:
+            return
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return
+        self._notify_pending = True
+
+        async def _run() -> None:
+            await asyncio.sleep(0)
+            self._notify_pending = False
+            try:
+                await self.on_change()
+            except Exception:
+                log.exception("state change handler failed")
+
+        loop.create_task(_run())
+
+    def describe(self) -> List[Dict[str, Any]]:
+        return [inst.describe() for inst in self.instances.values()]
+
+
+__all__ = ["IntegrationManager", "Integration", "IntegrationError", "REGISTRY", "INTEGRATION_TYPES"]

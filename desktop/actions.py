@@ -328,8 +328,9 @@ def _is_wayland() -> bool:
 class ActionExecutor:
     """Executes DummyDeck button actions on Windows, macOS and Linux."""
 
-    def __init__(self, allow_shell: bool = False) -> None:
+    def __init__(self, allow_shell: bool = False, integrations: Any = None) -> None:
         self.allow_shell = allow_shell
+        self.integrations = integrations  # IntegrationManager, for app action types
 
     # Separated so tests can stub out process execution.
     def _run(self, cmd: List[str], timeout: float = 5) -> subprocess.CompletedProcess:
@@ -383,6 +384,8 @@ class ActionExecutor:
                     if not res.ok:
                         return ActionResult(False, f"Step {i} failed: {res.message}", last_switch)
                 return ActionResult(True, f"Ran {len(steps)} steps", switch_profile_id=last_switch)
+            if self.integrations is not None and self.integrations.handles(action_type):
+                return await self.integrations.execute(action)
             return ActionResult(False, f"Unsupported action type: {action_type or '(none)'}")
         except ValueError as exc:  # bad configuration, e.g. an unknown key name
             log.warning("Action %s rejected: %s", action_type, exc)

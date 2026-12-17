@@ -1,4 +1,4 @@
-package org.opendeck.app.ui.screens
+package org.dummydeck.app.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -39,9 +39,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import org.opendeck.app.BuildConfig
-import org.opendeck.app.model.ConnectionState
-import org.opendeck.app.model.DiscoveredServer
+import org.dummydeck.app.BuildConfig
+import org.dummydeck.app.model.ConnectionState
+import org.dummydeck.app.model.DiscoveredServer
 
 @Composable
 fun ConnectScreen(
@@ -55,13 +55,13 @@ fun ConnectScreen(
     onConnect: (host: String, port: Int, pin: String) -> Unit
 ) {
     var host by remember { mutableStateOf(initialHost) }
-    var port by remember { mutableStateOf(initialPort.ifBlank { "8765" }) }
+    var port by remember { mutableStateOf(initialPort.ifBlank { "8790" }) }
     var pin by remember { mutableStateOf(initialPin) }
 
     val connecting = connectionState is ConnectionState.Connecting
     val canConnect = host.isNotBlank() && pin.length == 6 && !connecting
     fun submit() {
-        if (canConnect) onConnect(host, port.toIntOrNull() ?: 8765, pin)
+        if (canConnect) onConnect(host, port.toIntOrNull() ?: 8790, pin)
     }
 
     Column(
@@ -78,13 +78,13 @@ fun ConnectScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Text(
-                text = "OpenDeck",
+                text = "DummyDeck",
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground
             )
             Text(
-                text = "Connect to the OpenDeck server on your PC over local Wi-Fi.",
+                text = "Connect to the DummyDeck server on your PC over local Wi-Fi.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -186,7 +186,7 @@ fun ConnectScreen(
             }
             if (!isScanning && discoveredServers.isEmpty()) {
                 Text(
-                    text = "No servers found. Check that opendeck_server.py is running on a PC on the same Wi-Fi " +
+                    text = "No servers found. Check that dummydeck_server.py is running on a PC on the same Wi-Fi " +
                         "and that UDP port 42069 is allowed through its firewall, or type the address above.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -194,7 +194,7 @@ fun ConnectScreen(
             }
 
             Text(
-                text = "OpenDeck ${BuildConfig.VERSION_NAME}",
+                text = "DummyDeck ${BuildConfig.VERSION_NAME}",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                 modifier = Modifier.padding(top = 12.dp)

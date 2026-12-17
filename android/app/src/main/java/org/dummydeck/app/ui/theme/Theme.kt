@@ -1,4 +1,4 @@
-package org.opendeck.app.ui.theme
+package org.dummydeck.app.ui.theme
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -12,7 +12,7 @@ val DeckAccent = Color(0xFF6366F1)
 val DeckSuccess = Color(0xFF10B981)
 val DeckError = Color(0xFFEF4444)
 
-private val OpenDeckColorScheme = darkColorScheme(
+private val DummyDeckColorScheme = darkColorScheme(
     primary = DeckAccent,
     secondary = Color(0xFF8B5CF6),
     background = DeckBackground,
@@ -26,9 +26,9 @@ private val OpenDeckColorScheme = darkColorScheme(
 )
 
 @Composable
-fun OpenDeckTheme(content: @Composable () -> Unit) {
+fun DummyDeckTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = OpenDeckColorScheme,
+        colorScheme = DummyDeckColorScheme,
         content = content
     )
 }

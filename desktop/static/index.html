@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>OpenDeck — Config Studio</title>
+  <title>DummyDeck — Config Studio</title>
   <style>
     :root {
       --bg: #0b0e14;
@@ -114,7 +114,7 @@
   <header>
     <div class="brand">
       <div class="brand-badge">🎛️</div>
-      <span>OpenDeck Config Studio</span>
+      <span>DummyDeck Config Studio</span>
     </div>
     <div class="pair-bar">
       <span>WS: <span class="pill" id="ws-url">loading…</span></span>
@@ -125,7 +125,7 @@
 
   <section id="login" class="panel" hidden>
     <h2 style="margin:0 0 6px;">Enter pairing PIN</h2>
-    <div class="hint">Shown in the terminal where <code>opendeck_server.py</code> is running, or in Config Studio on that PC.</div>
+    <div class="hint">Shown in the terminal where <code>dummydeck_server.py</code> is running, or in Config Studio on that PC.</div>
     <form onsubmit="submitPin(event)">
       <input id="pin-input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="••••••" required />
       <button class="primary" type="submit" style="width:100%">Unlock</button>
@@ -238,7 +238,7 @@
   </main>
 
   <script>
-    const PIN_KEY = "opendeck_pin";
+    const PIN_KEY = "dummydeck_pin";
     const TYPE_INFO = {
       hotkey: { label: "Keys", placeholder: "ctrl+shift+m", hint: "Combine with +. Named keys: enter, escape, tab, space, f1–f24, up/down/left/right, media_play_pause, media_next, media_previous, volume_up, volume_down, volume_mute. cmd/win/super = the OS key." },
       url: { label: "URL", placeholder: "https://twitch.tv/dashboard", hint: "Opens in the PC's default browser." },
@@ -274,7 +274,7 @@
     });
 
     async function api(method, path, body) {
-      const headers = { "X-OpenDeck-Pin": pin || "" };
+      const headers = { "X-DummyDeck-Pin": pin || "" };
       const opts = { method, headers };
       if (body !== undefined) {
         headers["Content-Type"] = "application/json";
@@ -294,7 +294,7 @@
       try {
         info = await fetch("/api/info").then((r) => r.json());
       } catch (err) {
-        document.body.textContent = "Cannot reach the OpenDeck server: " + err.message;
+        document.body.textContent = "Cannot reach the DummyDeck server: " + err.message;
         return;
       }
       const ip = (info.lan_ips && info.lan_ips[0]) || location.hostname;
@@ -661,7 +661,7 @@
     async function refreshClients() {
       if ($("app").hidden) return;
       try {
-        const res = await fetch("/api/info", { headers: { "X-OpenDeck-Pin": pin || "" } });
+        const res = await fetch("/api/info", { headers: { "X-DummyDeck-Pin": pin || "" } });
         const i = await res.json();
         window.__shellEnabled = i.shell_enabled;
         const list = i.connected_clients || [];

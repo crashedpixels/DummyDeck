@@ -9,7 +9,7 @@ import socket
 from typing import Optional
 
 DISCOVERY_PORT = 42069
-log = logging.getLogger("opendeck.discovery")
+log = logging.getLogger("dummydeck.discovery")
 
 
 class _DiscoveryProtocol(asyncio.DatagramProtocol):
@@ -31,12 +31,13 @@ class _DiscoveryProtocol(asyncio.DatagramProtocol):
         except (UnicodeDecodeError, json.JSONDecodeError):
             return
 
-        if payload.get("type") != "opendeck_discover":
+        # "opendeck_discover" is the pre-rename probe, still sent by v1.1 apps.
+        if payload.get("type") not in {"dummydeck_discover", "opendeck_discover"}:
             return
 
         reply = json.dumps(
             {
-                "type": "opendeck_announce",
+                "type": "opendeck_announce" if payload.get("type") == "opendeck_discover" else "dummydeck_announce",
                 "version": 1,
                 "name": self.server_name,
                 "ws_port": self.ws_port,

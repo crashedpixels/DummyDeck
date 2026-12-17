@@ -111,7 +111,7 @@
         "label": "Config UI",
         "icon": "⚙️",
         "color": "#475569",
-        "action": { "type": "url", "value": "http://localhost:8765" }
+        "action": { "type": "url", "value": "http://localhost:8790" }
       }
     ]
   },

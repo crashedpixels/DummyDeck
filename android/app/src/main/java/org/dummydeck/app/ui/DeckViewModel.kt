@@ -1,4 +1,4 @@
-package org.opendeck.app.ui
+package org.dummydeck.app.ui
 
 import android.app.Application
 import android.content.Context
@@ -12,17 +12,17 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import org.opendeck.app.model.ConnectionState
-import org.opendeck.app.model.DeckButtonItem
-import org.opendeck.app.model.DeckProfile
-import org.opendeck.app.model.DiscoveredServer
-import org.opendeck.app.network.DeckSocketClient
-import org.opendeck.app.network.ServerDiscovery
+import org.dummydeck.app.model.ConnectionState
+import org.dummydeck.app.model.DeckButtonItem
+import org.dummydeck.app.model.DeckProfile
+import org.dummydeck.app.model.DiscoveredServer
+import org.dummydeck.app.network.DeckSocketClient
+import org.dummydeck.app.network.ServerDiscovery
 
 class DeckViewModel(application: Application) : AndroidViewModel(application), DeckSocketClient.Listener {
     private data class Target(val host: String, val port: Int, val pin: String)
 
-    private val prefs = application.getSharedPreferences("opendeck_prefs", Context.MODE_PRIVATE)
+    private val prefs = application.getSharedPreferences("dummydeck_prefs", Context.MODE_PRIVATE)
     private val socketClient = DeckSocketClient(this)
     private val connectivity = application.getSystemService(ConnectivityManager::class.java)
 
@@ -48,7 +48,7 @@ class DeckViewModel(application: Application) : AndroidViewModel(application), D
     val keepScreenOn: StateFlow<Boolean> = _keepScreenOn.asStateFlow()
 
     val savedHost: String get() = prefs.getString("host", "") ?: ""
-    val savedPort: String get() = prefs.getString("port", "8765") ?: "8765"
+    val savedPort: String get() = prefs.getString("port", "8790") ?: "8790"
     val savedPin: String get() = prefs.getString("pin", "") ?: ""
 
     // Only touched on the main thread (socket callbacks are re-posted there).

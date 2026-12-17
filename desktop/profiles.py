@@ -1,4 +1,4 @@
-"""Profile loading, validation, and atomic persistence for OpenDeck."""
+"""Profile loading, validation, and atomic persistence for DummyDeck."""
 
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ MAX_MULTI_STEPS = 50
 
 
 class ProfileStore:
-    """JSON-backed store for OpenDeck profiles (used from a single asyncio loop)."""
+    """JSON-backed store for DummyDeck profiles (used from a single asyncio loop)."""
 
     def __init__(self, path: Path) -> None:
         self.path = path

@@ -1,6 +1,6 @@
-# OpenDeck — Open-Source Stream Deck & Android Companion
+# DummyDeck — Open-Source Stream Deck & Android Companion
 
-OpenDeck turns any Android phone or tablet into a customizable macro pad and stream controller over your local Wi-Fi network. It ships with:
+DummyDeck turns any Android phone or tablet into a customizable macro pad and stream controller over your local Wi-Fi network. It ships with:
 
 1. **Desktop Server & Config Studio (`desktop/`)**: a Python 3 server that needs no extra packages. It includes a built-in web editor, UDP auto-discovery and cross-platform actions.
 2. **Android App (`android/`)**: a native Kotlin + Jetpack Compose app. The button grid fits portrait and landscape, with haptic feedback, LAN auto-discovery, auto-reconnect and a keep-screen-on mode.
@@ -13,15 +13,15 @@ Requires **Python 3.9+**. No `pip install` is needed.
 
 ```bash
 cd desktop
-python3 opendeck_server.py
+python3 dummydeck_server.py
 ```
 
 On startup the server prints:
-- The **Config Studio** URL, `http://localhost:8765`. Open it on this PC and the PIN is filled in for you.
-- The **LAN address** for your phone, e.g. `ws://192.168.1.42:8765/ws`.
+- The **Config Studio** URL, `http://localhost:8790`. Open it on this PC and the PIN is filled in for you.
+- The **LAN address** for your phone, e.g. `ws://192.168.1.42:8790/ws`.
 - The **6-digit pairing PIN**, saved in `desktop/config.json`. Run `--reset-pin` to change it.
 
-Config Studio also works from another device on your network: open `http://<pc-ip>:8765` and enter the PIN.
+Config Studio also works from another device on your network: open `http://<pc-ip>:8790` and enter the PIN.
 
 ### How keys and text are sent
 
@@ -37,7 +37,7 @@ Config Studio also works from another device on your network: open `http://<pc-i
 ### CLI Options
 
 ```bash
-python3 opendeck_server.py --host 0.0.0.0 --port 8765 --allow-shell
+python3 dummydeck_server.py --host 0.0.0.0 --port 8790 --allow-shell
 ```
 
 - `--allow-shell`: enables `shell` actions. They're disabled by default.
@@ -61,7 +61,7 @@ cd android
 
 In the app, enter the PIN, then tap your PC under **Found on your network**, or type its IP and press **Connect**. If Wi-Fi drops or the server restarts, the deck stays on screen and reconnects by itself.
 
-> **Firewall:** allow incoming **TCP 8765** (HTTP/WebSocket) and **UDP 42069** (discovery) on your private network profile.
+> **Firewall:** allow incoming **TCP 8790** (HTTP/WebSocket) and **UDP 42069** (discovery) on your private network profile.
 
 ## Supported Actions
 
@@ -80,11 +80,11 @@ Key names: modifiers are `ctrl`, `alt`, `shift` and `win`/`cmd`/`super`. Named k
 
 ## Security Model
 
-- Every API call and every phone connection needs the 6-digit **pairing PIN**. The API takes it as `X-OpenDeck-Pin` or `Authorization: Bearer <pin>`. Requests from the PC itself need it too.
+- Every API call and every phone connection needs the 6-digit **pairing PIN**. The API takes it as `X-DummyDeck-Pin` or `Authorization: Bearer <pin>`. Requests from the PC itself need it too.
 - **Other websites can't control your deck.** Cross-origin browser requests are refused, JSON is required, and an unknown `Host` header is rejected, which blocks DNS rebinding. The PIN is only shown to Config Studio opened on the PC itself.
 - **PIN guessing is rate limited** per IP address. After 5 wrong PINs, the IP is locked out for 30 s, doubling up to 15 min.
 - Shell actions are **off by default** (`--allow-shell`).
-- OpenDeck is meant for a trusted **local network**. There's no TLS. Don't expose port 8765 to the internet; use a VPN (WireGuard or Tailscale) for remote use.
+- DummyDeck is meant for a trusted **local network**. There's no TLS. Don't expose port 8790 to the internet; use a VPN (WireGuard or Tailscale) for remote use.
 
 ## Development
 
@@ -93,17 +93,17 @@ python3 -m unittest discover -s desktop/tests          # desktop: protocol, secu
 cd android && ./gradlew testDebugUnitTest              # app: parsing, URL handling, app client vs. real server, screen layout
 ```
 
-The Android tests start the real `desktop/opendeck_server.py`, so `python3` must be on your `PATH`.
+The Android tests start the real `desktop/dummydeck_server.py`, so `python3` must be on your `PATH`.
 
 ## License
 
-DummyDeck is licensed under the **GNU GPL v3** (see `LICENSE`). It started from the MIT-licensed OpenDeck suite; that original notice is kept in `LICENSE-MIT` as the MIT license requires.
+DummyDeck is licensed under the **GNU GPL v3** (see `LICENSE`). It started from the MIT-licensed DummyDeck suite; that original notice is kept in `LICENSE-MIT` as the MIT license requires.
 
 ## Repository Layout
 
 - `PROTOCOL.md`: WebSocket, REST and UDP wire protocol.
 - `STATUS.md`: current state, known limitations and roadmap.
-- `desktop/opendeck_server.py`: HTTP + RFC 6455 WebSocket server and REST API.
+- `desktop/dummydeck_server.py`: HTTP + RFC 6455 WebSocket server and REST API.
 - `desktop/actions.py`: cross-platform action executor.
 - `desktop/profiles.py`: profile validation and storage.
 - `desktop/discovery.py`: UDP LAN discovery responder.

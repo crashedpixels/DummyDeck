@@ -1,11 +1,11 @@
-package org.opendeck.app
+package org.dummydeck.app
 
 import org.json.JSONArray
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
-import org.opendeck.app.model.DeckJsonParser
-import org.opendeck.app.network.DeckSocketClient
+import org.dummydeck.app.model.DeckJsonParser
+import org.dummydeck.app.network.DeckSocketClient
 
 class DeckModelsTest {
     @Test
@@ -27,11 +27,11 @@ class DeckModelsTest {
 
     @Test
     fun buildsUrlsFromWhatPeopleType() {
-        fun url(h: String, p: Int = 8765) = DeckSocketClient.buildUrl(h, p)?.toString()
-        assertEquals("http://192.168.1.5:8765/ws", url("192.168.1.5"))
+        fun url(h: String, p: Int = 8790) = DeckSocketClient.buildUrl(h, p)?.toString()
+        assertEquals("http://192.168.1.5:8790/ws", url("192.168.1.5"))
         assertEquals("http://192.168.1.5:9000/ws", url("192.168.1.5:9000"))
-        assertEquals("http://pc.local:8765/ws", url("ws://pc.local:8765/ws"))
-        assertEquals("http://[fe80::1]:8765/ws", url("fe80::1"))
+        assertEquals("http://pc.local:8790/ws", url("ws://pc.local:8790/ws"))
+        assertEquals("http://[fe80::1]:8790/ws", url("fe80::1"))
         assertEquals("http://[fe80::1]:9001/ws", url("[fe80::1]:9001"))
         assertNull(url(""))
         assertNull(url("pc", 70000))

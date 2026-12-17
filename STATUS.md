@@ -1,4 +1,4 @@
-# OpenDeck: Project Status
+# DummyDeck: Project Status
 
 _Last updated: 2026-12-17 (v1.1.0)._ This file tracks what works, how it was checked, and what's next.
 

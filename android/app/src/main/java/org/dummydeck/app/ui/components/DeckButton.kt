@@ -1,4 +1,4 @@
-package org.opendeck.app.ui.components
+package org.dummydeck.app.ui.components
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -33,7 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import org.opendeck.app.model.DeckButtonItem
+import org.dummydeck.app.model.DeckButtonItem
 
 @Composable
 fun DeckPad(

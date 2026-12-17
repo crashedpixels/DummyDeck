@@ -1,4 +1,4 @@
-package org.opendeck.app.model
+package org.dummydeck.app.model
 
 import org.json.JSONArray
 import org.json.JSONObject

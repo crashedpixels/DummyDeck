@@ -1,10 +1,10 @@
-# OpenDeck Wire Protocol v1.1
+# DummyDeck Wire Protocol v1.1
 
-OpenDeck uses three local-network interfaces:
+DummyDeck uses three local-network interfaces:
 
-1. **UDP Discovery Beacon** (port `42069`): finds OpenDeck servers on the LAN.
-2. **WebSocket JSON Control Channel** (TCP `8765`, path `/ws`): syncs deck layouts to phones and triggers actions.
-3. **REST API** (TCP `8765`, `/api/*`): used by Config Studio.
+1. **UDP Discovery Beacon** (port `42069`): finds DummyDeck servers on the LAN.
+2. **WebSocket JSON Control Channel** (TCP `8790`, path `/ws`): syncs deck layouts to phones and triggers actions.
+3. **REST API** (TCP `8790`, `/api/*`): used by Config Studio.
 
 Changes from v1 are marked **(1.1)**.
 
@@ -15,17 +15,17 @@ Changes from v1 are marked **(1.1)**.
 The client broadcasts a UTF-8 JSON packet to `255.255.255.255:42069` and to each local subnet's broadcast address:
 
 ```json
-{ "type": "opendeck_discover", "version": 1 }
+{ "type": "dummydeck_discover", "version": 1 }
 ```
 
 The server replies to the sender's IP and port:
 
 ```json
 {
-  "type": "opendeck_announce",
+  "type": "dummydeck_announce",
   "version": 1,
   "name": "Studio-PC",
-  "ws_port": 8765,
+  "ws_port": 8790,
   "ws_path": "/ws",
   "requires_pin": true
 }
@@ -140,7 +140,7 @@ Invalid JSON or an unknown message `type` gets this reply, and the socket stays 
 
 ## 3. REST API
 
-Every `/api/*` request needs the PIN, as `X-OpenDeck-Pin: <pin>` or `Authorization: Bearer <pin>`. The one exception is `GET /api/info`. **(1.1)** v1 skipped the PIN for requests from localhost. That allowed any website to trigger actions, so it was removed.
+Every `/api/*` request needs the PIN, as `X-DummyDeck-Pin: <pin>` or `Authorization: Bearer <pin>`. The one exception is `GET /api/info`. **(1.1)** v1 skipped the PIN for requests from localhost. That allowed any website to trigger actions, so it was removed.
 
 Request rules:
 - `Host` must be an IP address, `localhost`, the PC's hostname, `<hostname>.local`, or a name given with `--allowed-host`. Otherwise the server answers `421`.

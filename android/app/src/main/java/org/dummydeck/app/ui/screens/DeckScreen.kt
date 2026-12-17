@@ -1,4 +1,4 @@
-package org.opendeck.app.ui.screens
+package org.dummydeck.app.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -28,12 +28,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import org.opendeck.app.model.ConnectionState
-import org.opendeck.app.model.DeckButtonItem
-import org.opendeck.app.model.DeckProfile
-import org.opendeck.app.ui.components.DeckPad
-import org.opendeck.app.ui.theme.DeckError
-import org.opendeck.app.ui.theme.DeckSuccess
+import org.dummydeck.app.model.ConnectionState
+import org.dummydeck.app.model.DeckButtonItem
+import org.dummydeck.app.model.DeckProfile
+import org.dummydeck.app.ui.components.DeckPad
+import org.dummydeck.app.ui.theme.DeckError
+import org.dummydeck.app.ui.theme.DeckSuccess
 
 private val PadGap = 10.dp
 

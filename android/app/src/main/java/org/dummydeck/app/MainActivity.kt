@@ -1,4 +1,4 @@
-package org.opendeck.app
+package org.dummydeck.app
 
 import android.os.Bundle
 import android.view.WindowManager
@@ -10,11 +10,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.viewmodel.compose.viewModel
-import org.opendeck.app.model.ConnectionState
-import org.opendeck.app.ui.DeckViewModel
-import org.opendeck.app.ui.screens.ConnectScreen
-import org.opendeck.app.ui.screens.DeckScreen
-import org.opendeck.app.ui.theme.OpenDeckTheme
+import org.dummydeck.app.model.ConnectionState
+import org.dummydeck.app.ui.DeckViewModel
+import org.dummydeck.app.ui.screens.ConnectScreen
+import org.dummydeck.app.ui.screens.DeckScreen
+import org.dummydeck.app.ui.theme.DummyDeckTheme
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -44,7 +44,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            OpenDeckTheme {
+            DummyDeckTheme {
                 when (val state = connState) {
                     is ConnectionState.Connected, is ConnectionState.Reconnecting -> {
                         DeckScreen(

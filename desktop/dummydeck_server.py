@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""OpenDeck Desktop Server — Zero-dependency async HTTP + RFC 6455 WebSocket server.
+"""DummyDeck Desktop Server — Zero-dependency async HTTP + RFC 6455 WebSocket server.
 
 Run:
-    python3 opendeck_server.py
+    python3 dummydeck_server.py
 """
 
 from __future__ import annotations
@@ -37,7 +37,7 @@ OP_CLOSE = 0x8
 OP_PING = 0x9
 OP_PONG = 0xA
 
-log = logging.getLogger("opendeck.server")
+log = logging.getLogger("dummydeck.server")
 
 AUTH_TIMEOUT_S = 15
 LOCAL_IPS = {"127.0.0.1", "::1", "::ffff:127.0.0.1"}
@@ -126,7 +126,7 @@ def load_or_create_config(path: Path, reset_pin: bool = False) -> Dict[str, Any]
 
     changed = False
     if "server_name" not in config:
-        config["server_name"] = socket.gethostname() or "OpenDeck-PC"
+        config["server_name"] = socket.gethostname() or "DummyDeck-PC"
         changed = True
     if reset_pin or not str(config.get("pin", "")).strip():
         config["pin"] = f"{secrets.randbelow(900000) + 100000}"
@@ -206,7 +206,7 @@ class WsClient:
             pass
 
 
-class OpenDeckServer:
+class DummyDeckServer:
     def __init__(
         self,
         host: str,
@@ -301,7 +301,7 @@ class OpenDeckServer:
 
     @staticmethod
     def supplied_pin(headers: Dict[str, str]) -> str:
-        pin = headers.get("x-opendeck-pin", "").strip()
+        pin = (headers.get("x-dummydeck-pin") or headers.get("x-opendeck-pin") or "").strip()
         if not pin:
             auth = headers.get("authorization", "").strip()
             if auth.lower().startswith("bearer "):
@@ -550,7 +550,7 @@ class OpenDeckServer:
     async def _authorize_http(
         self, writer: asyncio.StreamWriter, headers: Dict[str, str], remote_ip: str
     ) -> bool:
-        """Every API call needs the PIN (X-OpenDeck-Pin or Authorization: Bearer).
+        """Every API call needs the PIN (X-DummyDeck-Pin or Authorization: Bearer).
 
         Requiring a custom header also means browsers must send a CORS preflight,
         which this server never approves, so other websites cannot call the API.
@@ -721,7 +721,7 @@ async def run_server(args: argparse.Namespace) -> None:
 
     config = load_or_create_config(config_path, reset_pin=args.reset_pin)
     store = ProfileStore(profiles_path)
-    app = OpenDeckServer(
+    app = DummyDeckServer(
         host=args.host,
         port=args.port,
         config=config,
@@ -740,7 +740,7 @@ async def run_server(args: argparse.Namespace) -> None:
 
     lan_ips = get_lan_ips()
     print("\n" + "=" * 54)
-    print(f"  OpenDeck Server — {app.server_name}")
+    print(f"  DummyDeck Server — {app.server_name}")
     print("=" * 54)
     print(f"  Config Studio : http://localhost:{args.port}")
     for ip in lan_ips:
@@ -758,9 +758,9 @@ async def run_server(args: argparse.Namespace) -> None:
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="OpenDeck open-source Stream Deck server")
+    parser = argparse.ArgumentParser(description="DummyDeck open-source Stream Deck server")
     parser.add_argument("--host", default="0.0.0.0", help="Bind address (default: 0.0.0.0)")
-    parser.add_argument("--port", type=int, default=8765, help="HTTP & WebSocket port (default: 8765)")
+    parser.add_argument("--port", type=int, default=8790, help="HTTP & WebSocket port (default: 8790)")
     parser.add_argument(
         "--discovery-port",
         type=int,
@@ -791,4 +791,4 @@ if __name__ == "__main__":
     try:
         asyncio.run(run_server(cli_args))
     except KeyboardInterrupt:
-        print("\nOpenDeck server stopped.")
+        print("\nDummyDeck server stopped.")

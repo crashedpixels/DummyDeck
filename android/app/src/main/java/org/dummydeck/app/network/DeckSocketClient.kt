@@ -1,4 +1,4 @@
-package org.opendeck.app.network
+package org.dummydeck.app.network
 
 import android.os.Build
 import okhttp3.HttpUrl
@@ -8,9 +8,9 @@ import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import org.json.JSONObject
-import org.opendeck.app.BuildConfig
-import org.opendeck.app.model.DeckJsonParser
-import org.opendeck.app.model.DeckProfile
+import org.dummydeck.app.BuildConfig
+import org.dummydeck.app.model.DeckJsonParser
+import org.dummydeck.app.model.DeckProfile
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -126,7 +126,7 @@ class DeckSocketClient(
                 val profiles = DeckJsonParser.parseProfiles(json.optJSONArray("profiles"))
                 val active = json.optString("active_profile_id", profiles.firstOrNull()?.id ?: "default")
                 listener.onAuthenticated(
-                    serverName = json.optString("server_name", "OpenDeck PC"),
+                    serverName = json.optString("server_name", "DummyDeck PC"),
                     profiles = profiles,
                     activeProfileId = active
                 )
@@ -159,7 +159,7 @@ class DeckSocketClient(
 
     companion object {
         /**
-         * Accepts "192.168.1.5", "192.168.1.5:9000", "ws://pc.local:8765/ws", "fe80::1" or "[fe80::1]:8765".
+         * Accepts "192.168.1.5", "192.168.1.5:9000", "ws://pc.local:8790/ws", "fe80::1" or "[fe80::1]:8790".
          * A port inside [host] wins over [port]. Returns null for unusable input.
          */
         fun buildUrl(host: String, port: Int, wsPath: String = "/ws"): HttpUrl? {

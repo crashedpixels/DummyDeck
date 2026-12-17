@@ -5,11 +5,11 @@ plugins {
 }
 
 android {
-    namespace = "org.opendeck.app"
+    namespace = "org.dummydeck.app"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "org.opendeck.app"
+        applicationId = "org.dummydeck.app"
         minSdk = 26
         targetSdk = 35
         versionCode = 2

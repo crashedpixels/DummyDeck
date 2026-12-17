@@ -1,4 +1,4 @@
-"""End-to-end tests for the OpenDeck server: real sockets, standard library only.
+"""End-to-end tests for the DummyDeck server: real sockets, standard library only.
 
 Run from the repository root:  python3 -m unittest discover -s desktop/tests
 """
@@ -17,7 +17,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import opendeck_server as srv  # noqa: E402
+import dummydeck_server as srv  # noqa: E402
 from profiles import ProfileStore  # noqa: E402
 
 PIN = "123456"
@@ -95,7 +95,7 @@ class ServerTestCase(unittest.IsolatedAsyncioTestCase):
         path = Path(self.tmp.name) / "profiles.json"
         path.write_text(json.dumps(PROFILES))
         self.limiter = srv.AuthRateLimiter(free_attempts=3, base_lockout=60)
-        self.app = srv.OpenDeckServer(
+        self.app = srv.DummyDeckServer(
             host="127.0.0.1",
             port=0,
             config={"pin": PIN, "server_name": "Test-PC"},
@@ -221,7 +221,7 @@ class RateLimitTests(ServerTestCase):
         msg = await c.recv()
         self.assertEqual(msg["code"], "rate_limited")
         self.assertGreater(msg["retry_after"], 0)
-        status, _ = await self.http("GET", "/api/profiles", {"X-OpenDeck-Pin": PIN})
+        status, _ = await self.http("GET", "/api/profiles", {"X-DummyDeck-Pin": PIN})
         self.assertEqual(status, 429)
 
     def test_lockout_doubles_and_success_resets(self) -> None:
@@ -245,7 +245,7 @@ class HttpSecurityTests(ServerTestCase):
         self.assertEqual(status, 401)
 
     async def test_pin_header_and_bearer(self) -> None:
-        self.assertEqual((await self.http("GET", "/api/profiles", {"X-OpenDeck-Pin": PIN}))[0], 200)
+        self.assertEqual((await self.http("GET", "/api/profiles", {"X-DummyDeck-Pin": PIN}))[0], 200)
         self.assertEqual((await self.http("GET", "/api/profiles", {"Authorization": f"Bearer {PIN}"}))[0], 200)
 
     async def test_cross_site_simple_request_refused(self) -> None:
@@ -257,7 +257,7 @@ class HttpSecurityTests(ServerTestCase):
 
     async def test_non_json_content_type_refused(self) -> None:
         body = b'{"action":{"type":"page","value":"second"}}'
-        status, _ = await self.http("POST", "/api/test", {"X-OpenDeck-Pin": PIN, "Content-Type": "text/plain"}, body)
+        status, _ = await self.http("POST", "/api/test", {"X-DummyDeck-Pin": PIN, "Content-Type": "text/plain"}, body)
         self.assertEqual(status, 415)
 
     async def test_same_origin_studio_request_allowed(self) -> None:
@@ -265,7 +265,7 @@ class HttpSecurityTests(ServerTestCase):
         status, data = await self.http(
             "POST",
             "/api/test",
-            {"Origin": f"http://127.0.0.1:{self.port}", "X-OpenDeck-Pin": PIN, "Content-Type": "application/json"},
+            {"Origin": f"http://127.0.0.1:{self.port}", "X-DummyDeck-Pin": PIN, "Content-Type": "application/json"},
             body,
         )
         self.assertEqual((status, data["ok"]), (200, True))
@@ -283,7 +283,7 @@ class HttpSecurityTests(ServerTestCase):
         self.assertEqual(status, 200)
 
     async def test_bad_content_length(self) -> None:
-        status, _ = await self.http("PUT", "/api/profiles", {"X-OpenDeck-Pin": PIN, "Content-Length": "abc"})
+        status, _ = await self.http("PUT", "/api/profiles", {"X-DummyDeck-Pin": PIN, "Content-Length": "abc"})
         self.assertEqual(status, 400)
 
     async def test_put_profiles_validates_and_broadcasts(self) -> None:
@@ -292,7 +292,7 @@ class HttpSecurityTests(ServerTestCase):
         status, data = await self.http(
             "PUT",
             "/api/profiles",
-            {"X-OpenDeck-Pin": PIN, "Content-Type": "application/json"},
+            {"X-DummyDeck-Pin": PIN, "Content-Type": "application/json"},
             json.dumps({"profiles": new}).encode(),
         )
         self.assertEqual(status, 200, data)
@@ -302,13 +302,13 @@ class HttpSecurityTests(ServerTestCase):
         status, data = await self.http(
             "PUT",
             "/api/profiles",
-            {"X-OpenDeck-Pin": PIN, "Content-Type": "application/json"},
+            {"X-DummyDeck-Pin": PIN, "Content-Type": "application/json"},
             b'{"profiles": []}',
         )
         self.assertEqual(status, 400)
 
     async def test_static_path_traversal(self) -> None:
-        status, _ = await self.http("GET", "/../opendeck_server.py")
+        status, _ = await self.http("GET", "/../dummydeck_server.py")
         self.assertEqual(status, 404)
 
     async def test_frame_protection_headers(self) -> None:

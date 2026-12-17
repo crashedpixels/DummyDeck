@@ -1,4 +1,4 @@
-package org.opendeck.app
+package org.dummydeck.app
 
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -6,8 +6,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import org.opendeck.app.model.DeckProfile
-import org.opendeck.app.network.DeckSocketClient
+import org.dummydeck.app.model.DeckProfile
+import org.dummydeck.app.network.DeckSocketClient
 import java.io.File
 import java.net.ServerSocket
 import java.net.Socket
@@ -44,7 +44,7 @@ class ServerIntegrationTest {
 
     private fun startServer() {
         val script = listOf(File("../../desktop"), File("../desktop")).first { it.isDirectory }
-            .resolve("opendeck_server.py").canonicalFile
+            .resolve("dummydeck_server.py").canonicalFile
         server = ProcessBuilder(
             "python3", script.path, "--host", "127.0.0.1", "--port", "$port",
             "--discovery-port", "0", "--config", File(dir, "config.json").path,
@@ -59,7 +59,7 @@ class ServerIntegrationTest {
 
     @Before
     fun setUp() {
-        dir = createTempDir("opendeck")
+        dir = createTempDir("dummydeck")
         port = ServerSocket(0).use { it.localPort }
         File(dir, "config.json").writeText("""{"server_name":"Test-PC","pin":"$pin"}""")
         File(dir, "profiles.json").writeText(

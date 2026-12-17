@@ -13,5 +13,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "OpenDeck"
+rootProject.name = "DummyDeck"
 include(":app")

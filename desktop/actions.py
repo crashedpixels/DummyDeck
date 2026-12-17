@@ -1,4 +1,4 @@
-"""Cross-platform action execution engine for OpenDeck.
+"""Cross-platform action execution engine for DummyDeck.
 
 Every backend is tried in order of reliability for the current OS:
 
@@ -26,7 +26,7 @@ import webbrowser
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Sequence
 
-log = logging.getLogger("opendeck.actions")
+log = logging.getLogger("dummydeck.actions")
 
 SYSTEM = platform.system().lower()
 
@@ -326,7 +326,7 @@ def _is_wayland() -> bool:
 
 
 class ActionExecutor:
-    """Executes OpenDeck button actions on Windows, macOS and Linux."""
+    """Executes DummyDeck button actions on Windows, macOS and Linux."""
 
     def __init__(self, allow_shell: bool = False) -> None:
         self.allow_shell = allow_shell
@@ -479,7 +479,7 @@ class ActionExecutor:
         if method not in {"GET", "POST", "PUT", "PATCH", "DELETE"}:
             method = "POST"
 
-        headers = {"User-Agent": "OpenDeck/1.1"}
+        headers = {"User-Agent": "DummyDeck/1.1"}
         body_raw = action.get("body")
         data = None
         if body_raw is not None and method != "GET":

@@ -1,4 +1,4 @@
-package org.opendeck.app
+package org.dummydeck.app
 
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -11,12 +11,12 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.opendeck.app.model.ConnectionState
-import org.opendeck.app.model.DeckButtonItem
-import org.opendeck.app.model.DeckProfile
-import org.opendeck.app.ui.screens.ConnectScreen
-import org.opendeck.app.ui.screens.DeckScreen
-import org.opendeck.app.ui.theme.OpenDeckTheme
+import org.dummydeck.app.model.ConnectionState
+import org.dummydeck.app.model.DeckButtonItem
+import org.dummydeck.app.model.DeckProfile
+import org.dummydeck.app.ui.screens.ConnectScreen
+import org.dummydeck.app.ui.screens.DeckScreen
+import org.dummydeck.app.ui.theme.DummyDeckTheme
 import org.robolectric.annotation.Config
 import java.io.File
 
@@ -41,7 +41,7 @@ class DeckScreenRenderTest {
     private val profiles = listOf(profile, DeckProfile("s", "Streaming", 3, 4, emptyList()))
 
     private fun deck(state: ConnectionState) = compose.setContent {
-        OpenDeckTheme {
+        DummyDeckTheme {
             DeckScreen(
                 connectionState = state, profiles = profiles, activeProfileId = "main",
                 lastFeedback = true to "Pressed ctrl+shift+m", keepScreenOn = true,
@@ -83,7 +83,7 @@ class DeckScreenRenderTest {
     @Test
     @Config(qualifiers = "w891dp-h411dp-land-xxhdpi")
     fun deckReconnecting() {
-        deck(ConnectionState.Reconnecting("Studio-PC", 2, 2000, "Failed to connect to /192.168.1.42:8765"))
+        deck(ConnectionState.Reconnecting("Studio-PC", 2, 2000, "Failed to connect to /192.168.1.42:8790"))
         compose.onNodeWithText("Connection lost — reconnecting (attempt 2)").assertIsDisplayed()
         assertAllRowsVisible()
         save("deck_reconnecting")
@@ -93,11 +93,11 @@ class DeckScreenRenderTest {
     @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
     fun connectScreen() {
         compose.setContent {
-            OpenDeckTheme {
+            DummyDeckTheme {
                 ConnectScreen(
-                    initialHost = "", initialPort = "8765", initialPin = "",
+                    initialHost = "", initialPort = "8790", initialPin = "",
                     connectionState = ConnectionState.Error("Invalid pairing PIN"),
-                    discoveredServers = listOf(org.opendeck.app.model.DiscoveredServer("Studio-PC", "192.168.1.42", 8765)),
+                    discoveredServers = listOf(org.dummydeck.app.model.DiscoveredServer("Studio-PC", "192.168.1.42", 8790)),
                     isScanning = false, onScan = {}, onConnect = { _, _, _ -> }
                 )
             }

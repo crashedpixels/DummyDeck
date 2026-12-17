@@ -1,1 +1,112 @@
-# DummyDeck
+# OpenDeck — Open-Source Stream Deck & Android Companion
+
+OpenDeck turns any Android phone or tablet into a customizable macro pad and stream controller over your local Wi-Fi network. It ships with:
+
+1. **Desktop Server & Config Studio (`desktop/`)**: a Python 3 server that needs no extra packages. It includes a built-in web editor, UDP auto-discovery and cross-platform actions.
+2. **Android App (`android/`)**: a native Kotlin + Jetpack Compose app. The button grid fits portrait and landscape, with haptic feedback, LAN auto-discovery, auto-reconnect and a keep-screen-on mode.
+
+See [`STATUS.md`](STATUS.md) for what works today and what is planned.
+
+## Quick Start (Desktop Server)
+
+Requires **Python 3.9+**. No `pip install` is needed.
+
+```bash
+cd desktop
+python3 opendeck_server.py
+```
+
+On startup the server prints:
+- The **Config Studio** URL, `http://localhost:8765`. Open it on this PC and the PIN is filled in for you.
+- The **LAN address** for your phone, e.g. `ws://192.168.1.42:8765/ws`.
+- The **6-digit pairing PIN**, saved in `desktop/config.json`. Run `--reset-pin` to change it.
+
+Config Studio also works from another device on your network: open `http://<pc-ip>:8765` and enter the PIN.
+
+### How keys and text are sent
+
+| OS | Hotkeys and media keys | Typing text | Setup needed |
+|---|---|---|---|
+| **Windows** | Native `SendInput` | Native, full Unicode | None |
+| **macOS** | `osascript` key codes; volume via AppleScript | `osascript` | Allow your terminal in *System Settings → Privacy & Security → Accessibility*. Play/next/previous keys need `pip install pyautogui`. |
+| **Linux (X11)** | `xdotool`; media via `playerctl`, volume via `pactl`/`wpctl` | `xdotool`, full Unicode | `sudo apt install xdotool playerctl` |
+| **Linux (Wayland)** | `wtype` (wlroots compositors such as Sway or Hyprland); media and volume as above | `wtype` | `sudo apt install wtype playerctl`. GNOME and KDE don't support `wtype`. |
+
+`pyautogui` (`pip install -r desktop/requirements.txt`) is used as a fallback wherever the native tool is missing.
+
+### CLI Options
+
+```bash
+python3 opendeck_server.py --host 0.0.0.0 --port 8765 --allow-shell
+```
+
+- `--allow-shell`: enables `shell` actions. They're disabled by default.
+- `--reset-pin`: generates a new 6-digit pairing PIN.
+- `--allowed-host NAME`: lets Config Studio be opened under an extra hostname (repeatable). IP addresses, `localhost`, and this PC's hostname and `<hostname>.local` always work.
+- `--config <path>` / `--profiles <path>`: custom file locations (defaults are `desktop/config.json` and `desktop/profiles.json`).
+- `--discovery-port <n>`: UDP discovery port (default `42069`).
+- `--verbose`: debug logging.
+
+## Quick Start (Android App)
+
+**Android Studio:** open `android/`, let Gradle sync, and press **Run** with a device (Android 8.0 / API 26 or newer) on the same Wi-Fi.
+
+**Command line** (JDK 17+ and the Android SDK; set `sdk.dir` in `android/local.properties`):
+
+```bash
+cd android
+./gradlew assembleDebug          # APK in app/build/outputs/apk/debug/
+./gradlew installDebug           # install on a connected device
+```
+
+In the app, enter the PIN, then tap your PC under **Found on your network**, or type its IP and press **Connect**. If Wi-Fi drops or the server restarts, the deck stays on screen and reconnects by itself.
+
+> **Firewall:** allow incoming **TCP 8765** (HTTP/WebSocket) and **UDP 42069** (discovery) on your private network profile.
+
+## Supported Actions
+
+| Action Type | Description | Example |
+|---|---|---|
+| `hotkey` | Keyboard shortcut or media key | `ctrl+shift+m`, `f13`, `media_play_pause`, `volume_up` |
+| `url` | Open a URL in the default browser | `https://twitch.tv/dashboard` |
+| `webhook` | HTTP GET/POST/PUT/PATCH/DELETE with optional headers and body (OBS, Home Assistant, bots) | `http://127.0.0.1:8123/api/services/light/toggle` with `Authorization: Bearer …` |
+| `text` | Type a snippet | `Thanks for watching!` |
+| `shell` | Run a local shell command (requires `--allow-shell`) | `notify-send "Live!"` |
+| `page` | Switch the pressing phone to another page | `streaming` |
+| `multi` | Run a sequence of actions | Mute + wait + switch page |
+| `delay` | Wait N milliseconds, up to 30000 (inside `multi`) | `500` |
+
+Key names: modifiers are `ctrl`, `alt`, `shift` and `win`/`cmd`/`super`. Named keys are `enter`, `escape`, `tab`, `space`, `backspace`, `delete`, `insert`, `home`, `end`, `pageup`, `pagedown`, `up`, `down`, `left`, `right`, `printscreen`, `f1`–`f24`, `media_play_pause`, `media_next`, `media_previous`, `media_stop`, `volume_up`, `volume_down` and `volume_mute`. Any single character also works. Write `ctrl++` for ctrl and plus.
+
+## Security Model
+
+- Every API call and every phone connection needs the 6-digit **pairing PIN**. The API takes it as `X-OpenDeck-Pin` or `Authorization: Bearer <pin>`. Requests from the PC itself need it too.
+- **Other websites can't control your deck.** Cross-origin browser requests are refused, JSON is required, and an unknown `Host` header is rejected, which blocks DNS rebinding. The PIN is only shown to Config Studio opened on the PC itself.
+- **PIN guessing is rate limited** per IP address. After 5 wrong PINs, the IP is locked out for 30 s, doubling up to 15 min.
+- Shell actions are **off by default** (`--allow-shell`).
+- OpenDeck is meant for a trusted **local network**. There's no TLS. Don't expose port 8765 to the internet; use a VPN (WireGuard or Tailscale) for remote use.
+
+## Development
+
+```bash
+python3 -m unittest discover -s desktop/tests          # desktop: protocol, security, actions
+cd android && ./gradlew testDebugUnitTest              # app: parsing, URL handling, app client vs. real server, screen layout
+```
+
+The Android tests start the real `desktop/opendeck_server.py`, so `python3` must be on your `PATH`.
+
+## License
+
+DummyDeck is licensed under the **GNU GPL v3** (see `LICENSE`). It started from the MIT-licensed OpenDeck suite; that original notice is kept in `LICENSE-MIT` as the MIT license requires.
+
+## Repository Layout
+
+- `PROTOCOL.md`: WebSocket, REST and UDP wire protocol.
+- `STATUS.md`: current state, known limitations and roadmap.
+- `desktop/opendeck_server.py`: HTTP + RFC 6455 WebSocket server and REST API.
+- `desktop/actions.py`: cross-platform action executor.
+- `desktop/profiles.py`: profile validation and storage.
+- `desktop/discovery.py`: UDP LAN discovery responder.
+- `desktop/static/index.html`: Config Studio.
+- `desktop/tests/`: desktop test suite.
+- `android/`: Kotlin + Jetpack Compose Android app.

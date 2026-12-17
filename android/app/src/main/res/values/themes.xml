@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.OpenDeck" parent="android:Theme.Material.NoActionBar">
+        <item name="android:statusBarColor">#07090E</item>
+        <item name="android:navigationBarColor">#07090E</item>
+        <item name="android:windowBackground">#07090E</item>
+    </style>
+</resources>

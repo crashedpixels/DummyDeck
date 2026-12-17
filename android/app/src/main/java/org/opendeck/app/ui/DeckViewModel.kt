@@ -1,0 +1,198 @@
+package org.opendeck.app.ui
+
+import android.app.Application
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import org.opendeck.app.model.ConnectionState
+import org.opendeck.app.model.DeckButtonItem
+import org.opendeck.app.model.DeckProfile
+import org.opendeck.app.model.DiscoveredServer
+import org.opendeck.app.network.DeckSocketClient
+import org.opendeck.app.network.ServerDiscovery
+
+class DeckViewModel(application: Application) : AndroidViewModel(application), DeckSocketClient.Listener {
+    private data class Target(val host: String, val port: Int, val pin: String)
+
+    private val prefs = application.getSharedPreferences("opendeck_prefs", Context.MODE_PRIVATE)
+    private val socketClient = DeckSocketClient(this)
+    private val connectivity = application.getSystemService(ConnectivityManager::class.java)
+
+    private val _connectionState = MutableStateFlow<ConnectionState>(ConnectionState.Disconnected)
+    val connectionState: StateFlow<ConnectionState> = _connectionState.asStateFlow()
+
+    private val _discoveredServers = MutableStateFlow<List<DiscoveredServer>>(emptyList())
+    val discoveredServers: StateFlow<List<DiscoveredServer>> = _discoveredServers.asStateFlow()
+
+    private val _isScanning = MutableStateFlow(false)
+    val isScanning: StateFlow<Boolean> = _isScanning.asStateFlow()
+
+    private val _profiles = MutableStateFlow<List<DeckProfile>>(emptyList())
+    val profiles: StateFlow<List<DeckProfile>> = _profiles.asStateFlow()
+
+    private val _activeProfileId = MutableStateFlow("default")
+    val activeProfileId: StateFlow<String> = _activeProfileId.asStateFlow()
+
+    private val _lastFeedback = MutableStateFlow<Pair<Boolean, String>?>(null)
+    val lastFeedback: StateFlow<Pair<Boolean, String>?> = _lastFeedback.asStateFlow()
+
+    private val _keepScreenOn = MutableStateFlow(prefs.getBoolean("keep_screen_on", true))
+    val keepScreenOn: StateFlow<Boolean> = _keepScreenOn.asStateFlow()
+
+    val savedHost: String get() = prefs.getString("host", "") ?: ""
+    val savedPort: String get() = prefs.getString("port", "8765") ?: "8765"
+    val savedPin: String get() = prefs.getString("pin", "") ?: ""
+
+    // Only touched on the main thread (socket callbacks are re-posted there).
+    private var target: Target? = null
+    private var sessionServerName: String? = null
+    private var reconnectAttempt = 0
+    private var reconnectJob: Job? = null
+    private var scanJob: Job? = null
+
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            onMain { if (_connectionState.value is ConnectionState.Reconnecting) retryNow() }
+        }
+    }
+
+    init {
+        runCatching { connectivity?.registerDefaultNetworkCallback(networkCallback) }
+        scanForServers()
+    }
+
+    private fun onMain(block: () -> Unit) {
+        viewModelScope.launch { block() }
+    }
+
+    fun scanForServers() {
+        if (scanJob?.isActive == true) return
+        scanJob = viewModelScope.launch {
+            _isScanning.value = true
+            _discoveredServers.value = ServerDiscovery.discover()
+            _isScanning.value = false
+        }
+    }
+
+    fun connect(host: String, port: Int, pin: String) {
+        prefs.edit()
+            .putString("host", host.trim())
+            .putString("port", port.toString())
+            .putString("pin", pin.trim())
+            .apply()
+        reconnectJob?.cancel()
+        reconnectAttempt = 0
+        sessionServerName = null
+        target = Target(host.trim(), port, pin.trim())
+        _lastFeedback.value = null
+        _connectionState.value = ConnectionState.Connecting
+        socketClient.connect(host, port, pin)
+    }
+
+    fun disconnect() {
+        target = null
+        sessionServerName = null
+        reconnectJob?.cancel()
+        socketClient.disconnect()
+        _connectionState.value = ConnectionState.Disconnected
+        _lastFeedback.value = null
+        scanForServers()
+    }
+
+    fun retryNow() {
+        val t = target ?: return
+        reconnectJob?.cancel()
+        socketClient.connect(t.host, t.port, t.pin, _activeProfileId.value)
+    }
+
+    fun selectProfile(profileId: String) {
+        _activeProfileId.value = profileId
+        socketClient.sendSetProfile(profileId)
+    }
+
+    fun pressButton(item: DeckButtonItem) {
+        if (_connectionState.value !is ConnectionState.Connected) return
+        if (!socketClient.sendPress(_activeProfileId.value, item.id)) {
+            _lastFeedback.value = false to "Not sent: connection lost"
+        }
+    }
+
+    fun toggleKeepScreenOn() {
+        _keepScreenOn.value = !_keepScreenOn.value
+        prefs.edit().putBoolean("keep_screen_on", _keepScreenOn.value).apply()
+    }
+
+    private fun scheduleReconnect(reason: String) {
+        val t = target ?: return
+        val name = sessionServerName ?: return
+        reconnectAttempt++
+        val waitMs = (1000L shl (reconnectAttempt - 1).coerceAtMost(4)).coerceAtMost(15_000L)
+        _connectionState.value = ConnectionState.Reconnecting(name, reconnectAttempt, waitMs, reason)
+        reconnectJob?.cancel()
+        reconnectJob = viewModelScope.launch {
+            delay(waitMs)
+            socketClient.connect(t.host, t.port, t.pin, _activeProfileId.value)
+        }
+    }
+
+    // ---------------------------------------------------------------- socket callbacks
+
+    override fun onAuthenticated(serverName: String, profiles: List<DeckProfile>, activeProfileId: String) = onMain {
+        if (target == null) return@onMain
+        reconnectJob?.cancel()
+        reconnectAttempt = 0
+        sessionServerName = serverName
+        _profiles.value = profiles
+        _activeProfileId.value = activeProfileId
+        _connectionState.value = ConnectionState.Connected(serverName)
+    }
+
+    override fun onProfilesUpdated(profiles: List<DeckProfile>, activeProfileId: String) = onMain {
+        _profiles.value = profiles
+        if (profiles.none { it.id == _activeProfileId.value }) {
+            _activeProfileId.value = activeProfileId
+        }
+    }
+
+    override fun onSetProfile(profileId: String) = onMain {
+        if (_profiles.value.any { it.id == profileId }) {
+            _activeProfileId.value = profileId
+        }
+    }
+
+    override fun onActionResult(buttonId: String, ok: Boolean, message: String) = onMain {
+        _lastFeedback.value = ok to message
+    }
+
+    override fun onAuthRejected(message: String) = onMain {
+        reconnectJob?.cancel()
+        target = null
+        sessionServerName = null
+        _connectionState.value = ConnectionState.Error(message)
+    }
+
+    override fun onConnectionLost(message: String) = onMain {
+        if (target == null) return@onMain
+        if (sessionServerName == null) {
+            // Never got in: report it instead of retrying a wrong address forever.
+            target = null
+            _connectionState.value = ConnectionState.Error(message)
+        } else {
+            scheduleReconnect(message)
+        }
+    }
+
+    override fun onCleared() {
+        runCatching { connectivity?.unregisterNetworkCallback(networkCallback) }
+        socketClient.disconnect()
+        super.onCleared()
+    }
+}

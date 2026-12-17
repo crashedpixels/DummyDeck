@@ -1,133 +1,79 @@
-# OpenDeck: Current State Audit
+# OpenDeck: Project Status
 
-Audit date: 2026-12-17. Covers every file in the archive (about 2,900 lines in all).
-
-**How it was checked:** I read all the code. I ran the desktop server on Linux with Python 3 and drove it with a standard WebSocket client and `curl`. I did **not** compile the Android app because no Android SDK was available. Its findings come from reading the code.
-
----
+_Last updated: 2026-12-17 (v1.1.0)._ This file tracks what works, how it was checked, and what's next.
 
 ## TL;DR
 
 | Part | State |
 |---|---|
-| Desktop server (Python) | Mostly works. Profile storage, the protocol and actions all ran. **But the WebSocket handshake is wrong, so no real client can connect**, the Android app included. |
-| Config Studio (web UI) | Works only from the PC itself. It covers basic per-button editing and nothing else. |
-| Android app | A clean, small Compose skeleton with a connect screen and a button grid. **It cannot connect** (see above). It's missing build pieces, reconnects, a landscape layout and Android 15 inset handling. |
-| Security | The "PIN-protected" claim doesn't hold for the PC itself. **Any website open in the user's browser can trigger actions**, and that includes shell commands if `--allow-shell` is on. |
+| Desktop server | ✅ Works. Standard WebSocket clients connect, the API is locked down, PIN guessing is rate limited, and each phone has its own page. 51 automated tests. |
+| Config Studio | ✅ Works on the PC and from other devices (PIN login). Edits pages, all action types, multi-step sequences and webhook headers. |
+| Android app | ✅ Builds from the command line. Pairs with the real server, auto-reconnects, and fits the grid in portrait and landscape. |
+| Not yet verified | Real Android device, Windows and macOS key sending, rendering tests (see "Verification gaps"). |
 
 ---
 
-## 1. What exists
+## How it was verified
 
-```
-opendeck/
-├── README.md, PROTOCOL.md, LICENSE (MIT)
-├── desktop/                       Python 3.9+, standard library only
-│   ├── opendeck_server.py   576   Hand-written HTTP/1.1 + RFC 6455 WebSocket server, REST API, CLI
-│   ├── actions.py           234   Action executor (hotkey/url/webhook/text/shell/page/delay/multi)
-│   ├── profiles.py          162   Load/validate/atomically save profiles.json
-│   ├── discovery.py          70   UDP discovery responder (port 42069)
-│   ├── profiles.json        212   Sample "General" and "Streaming" pages (3×4)
-│   ├── requirements.txt           Optional: pyautogui, pynput (pynput is never imported)
-│   └── static/index.html    410   Config Studio (plain JS, no build step)
-└── android/                       Kotlin, Jetpack Compose, Material 3, OkHttp
-    ├── MainActivity.kt       69   Switches between Connect and Deck screens; keep-screen-on flag
-    ├── DeckViewModel.kt     124   State, SharedPreferences (host/port/PIN), socket callbacks
-    ├── DeckSocketClient.kt  121   OkHttp WebSocket: auth, press, set_profile, message parsing
-    ├── ServerDiscovery.kt    59   UDP broadcast to 255.255.255.255:42069
-    ├── DeckModels.kt         79   Data classes + JSON parser
-    ├── ConnectScreen.kt     175   IP/port/PIN form + discovered-server list
-    ├── DeckScreen.kt        125   Page chips, N×M pad grid, feedback line
-    ├── DeckButton.kt        114   Pad: emoji + label, colour gradient, press scale, haptic
-    └── Theme.kt              34   Dark colour scheme
-```
+| Check | Result |
+|---|---|
+| `python3 -m unittest discover -s desktop/tests` | **51 passed.** Real sockets: handshake against the RFC 6455 test vector, auth, wrong PIN, rate limiting, auth timeout, per-device pages, cross-site, DNS-rebinding and content-type refusals, PIN header and Bearer, profile validation, webhooks with headers against a local HTTP server, Linux and macOS backends with stubbed tools, Windows key-event building. |
+| Config Studio in headless Chromium | Ran on the PC itself (PIN auto-filled) and from a LAN address (PIN prompt; a wrong PIN is rejected). Edited and saved a multi-step pad without losing it, picked a target page from a list, saved webhook headers, renamed and resized a page. No JavaScript errors. |
+| `./gradlew assembleDebug` | **Builds** a debug APK (AGP 8.7.3, Gradle 8.9, Kotlin 2.0.21, compileSdk 35). |
+| `ServerIntegrationTest` (JVM) | The app's **real OkHttp client against the real Python server**: pair, press, switch page, server killed (reported as connection lost), server restarted (reconnects onto the same page), wrong PIN (rejected, not retried). **This test fails against the original server**, so it would have caught the handshake bug. |
+| `DeckModelsTest` (JVM) | Profile parsing (off-grid buttons dropped, sizes clamped) and address parsing (`ip`, `ip:port`, `ws://…`, IPv6). |
+
+### Verification gaps
+- **Android rendering tests** (`DeckScreenRenderTest`) are written but haven't run yet. Robolectric needs a ~150 MB runtime from Maven Central, which was rate-limiting this build machine. They run normally in Android Studio or CI. They check that every pad row and the footer are on screen in portrait and landscape, and that the reconnect banner shows.
+- **No real device or emulator run yet.** The build machine has no KVM. Edge-to-edge insets, haptics and UDP discovery on real Wi-Fi need a check on a phone.
+- **Windows** (`SendInput` through ctypes) and **macOS** (AppleScript key codes) have only been tested at the key-mapping level. The OS calls themselves haven't run on those systems.
 
 ---
 
-## 2. Features that work today (tested)
+## What was fixed in v1.1
 
-### Desktop server
-- **Startup:** it creates `config.json` with a random 6-digit PIN and the hostname. It prints the Config Studio URL, the LAN WebSocket URLs and the PIN.
-- **CLI flags:** `--host`, `--port`, `--discovery-port`, `--config`, `--profiles`, `--allow-shell`, `--reset-pin` and `--verbose`.
-- **UDP discovery:** it answers `opendeck_discover` with the server name, port and path.
-- **WebSocket protocol, after the handshake:** `auth` replies `auth_ok` with all profiles, or `auth_error` and close code 4001. `ping` gets `pong`. `press` gets `action_result`. `page` actions broadcast `set_profile`, and Studio saves broadcast `profiles_updated`. Fragmented frames and ping/pong control frames are handled, with a 4 MB frame cap.
-- **Profiles:** pages are grids from 1–8 rows by 1–10 columns. Each button has an id, row/column, a label (40 chars max), an icon of emoji or text (16 chars max), a hex colour and an action. Saves are validated and written atomically.
-- **REST API:** `GET /api/info`, `GET/PUT /api/profiles`, `POST /api/test` and static files (with a path-traversal guard).
-
-### Actions
-
-| Type | What it does | Caveats |
+### Blockers
+| # | Problem in v1.0 | Fix |
 |---|---|---|
-| `hotkey` | Key combo or media key | **Windows: needs pyautogui.** Linux without it: falls back to `playerctl`, then `pactl`, then `xdotool` (X11 only, not Wayland). macOS without it: AppleScript, which is broken for named keys (see §3). |
-| `url` | Opens an http(s) URL in the default browser | Verified. You can't launch apps or files. |
-| `webhook` | GET/POST/PUT/PATCH/DELETE with an optional body | **No custom headers**, so it can't send the `Authorization: Bearer` header Home Assistant needs. The sample "Light Toggle" button can't work. |
-| `text` | Types a string | pyautogui only types ASCII, so emoji and accented characters are silently dropped. |
-| `shell` | `shell=True` with a 10 s timeout | Only with `--allow-shell` |
-| `page` | Switches page on all phones | The target page isn't validated. |
-| `delay`, `multi` | Sequences with waits (each wait capped at 30 s) | **Can't be created or edited in Config Studio.** You have to hand-edit the JSON. |
+| 1 | The WebSocket handshake GUID was misspelled, so no standard client (including the app) could connect | Fixed, and tested against the RFC 6455 example plus the app's real client |
+| 2 | Any website could run actions through `localhost` (shell commands with `--allow-shell`) | PIN required everywhere; cross-origin requests refused; JSON content type required; a custom auth header forces a CORS preflight that's never approved |
+| 3 | DNS rebinding could read the PIN | `Host` header allow-list: IP addresses, localhost, the PC's hostname, `--allowed-host` |
+| 4 | The Android project couldn't build from the command line | Gradle wrapper, launcher icon and `proguard-rules.pro` added; versions updated |
 
-### Config Studio (`http://localhost:8765`)
-- Shows the PIN, the WebSocket URL and connected devices (polled every 4 s).
-- Has page tabs and a "+ Page" button that always creates a 3×4 page.
-- Clicking a pad opens an inspector for icon, colour, label, action type and value. Webhooks also get a method (POST/GET/PUT) and a body.
-- **Test Action** runs the action on the PC. **Clear Pad** and **Save & Sync** push changes live to phones.
+### Major
+| # | Problem | Fix |
+|---|---|---|
+| 5 | PIN brute force | Per-IP lockout after 5 failures (30 s, doubling to 15 min); 15 s auth timeout |
+| 6 | Config Studio didn't work from other devices | PIN login screen, remembered in the browser |
+| 7 | Studio wiped `multi` actions | Multi-step editor (JSON steps with checking); unknown edits never overwrite a valid action |
+| 8 | Android 15 drew under the system bars | `enableEdgeToEdge()` plus safe-drawing insets on both screens |
+| 9 | Landscape cut off rows | Pads sized to fit both width and height |
+| 10 | No reconnect | Auto-reconnect with backoff (1, 2, 4, 8, 15 s); deck stays visible with a banner and "Retry now"; reconnects immediately when the network returns |
+| 11 | An old socket could kick off the new one | Each connection has a generation number; stale callbacks are ignored |
+| 12 | macOS typed "f13" as letters | Real key codes; AppleScript volume control |
+| 13 | One page shared by every phone | Each phone has its own page; `page` actions switch only the phone that pressed |
 
-### Android app (from reading the code)
-- Connect screen with IP, port and PIN fields, saved to SharedPreferences.
-- UDP auto-discovery when the app opens and on **Rescan**. Tapping a result fills in the IP and port.
-- Deck screen with server name, page chips, an N×M square-pad grid, press animation, haptic feedback and a feedback line showing the last result.
-- "Awake" toggle (keeps the screen on) and Disconnect.
-- Live re-render when the PC pushes `profiles_updated` or `set_profile`.
-
----
-
-## 3. Bugs, by severity
-
-### 🔴 Blockers
-1. **WebSocket handshake GUID typo** (`opendeck_server.py:29`). The code has `...C5AB0C85B11` but the standard value is `...C5AB0DC85B11` (a missing `D`). Every standard client, OkHttp included, rejects the handshake. Tested: `websockets` raised `InvalidHeaderValue invalid Sec-WebSocket-Accept`. **The Android app can never connect.** This is a one-character fix.
-2. **Cross-site request forgery leading to code execution.** Requests from `127.0.0.1` skip the PIN entirely. There's no Origin or Host check, and the body is parsed as JSON whatever its `Content-Type`. So any web page open in the PC's browser can send a "simple" `text/plain` POST to `http://localhost:8765/api/test`. That runs any action without a CORS preflight. Tested: a request with `Origin: https://evil.example` ran a webhook. With `--allow-shell` this means **any website can run shell commands on the PC**. Even without it, a site can type text, press hotkeys, make server-side requests (webhooks) or overwrite profiles with `PUT`.
-3. **DNS rebinding leaks the PIN.** `/api/info` returns the PIN to any request from `127.0.0.1`, whatever its `Host` header (tested).
-4. **Android build is incomplete:** there's no Gradle wrapper (`gradlew`, `gradle/wrapper/*`), no launcher icon, and no `proguard-rules.pro` (it's referenced but unused because minify is off). Android Studio can probably recover, but a command-line or CI build can't.
-
-### 🟠 Major
-5. **No PIN rate limiting.** A 6-digit PIN has 1M combinations, and each WebSocket connection can make one guess with no delay or lockout. Anyone on the LAN can brute-force it.
-6. **Config Studio doesn't work from another device.** It never sends `X-OpenDeck-Pin`, so `/api/profiles` returns 401 from the LAN (tested), and there's no PIN prompt.
-7. **Config Studio destroys `multi` and `delay` buttons** (from reading the code). The type dropdown has no option for them, so selecting such a button sets the dropdown to `""`. Any edit then rewrites the action as `{type: ""}`, and **Save** fails validation.
-8. **Android 15 edge-to-edge.** With `targetSdk = 35`, content draws under the status and navigation bars. There's no `enableEdgeToEdge` or inset padding, so the page chips and Disconnect button sit under the status bar.
-9. **Landscape overflows.** Pads are `aspectRatio(1f)` and sized from the width. A 3×4 grid in landscape is taller than the screen and the bottom rows get clipped, which matters because landscape is the natural deck orientation.
-10. **No auto-reconnect.** Any Wi-Fi drop, server restart or phone sleep goes straight back to the connect screen with an error.
-11. **Stale-socket race.** `connect()` calls `disconnect()` on the old socket. That socket's `onClosed`/`onFailure` callback can fire later and set the state to Disconnected or Error, kicking the user off the new connection.
-12. **macOS hotkey fallback is broken.** `keystroke "f13"` types the characters `f`, `1`, `3`. Media keys, F-keys, Enter and arrows all break without pyautogui.
-13. **One global active page for every client.** Two phones fight each other, and a `page` button on one phone switches every phone.
-
-### 🟡 Minor
-14. The README's claim of "native OS hotkeys with no pip install" is false on Windows and partly false on macOS. The "Bearer token" auth it describes isn't implemented (tested: 401). `pynput` is listed but never used.
-15. `/api/info` shows the server name, LAN IPs and connected device names to anyone on the LAN.
-16. A bad `Content-Length` header raises an unhandled `ValueError`, which drops the connection.
-17. Discovery only uses `255.255.255.255`. Some routers and phones drop it, so a directed subnet broadcast or mDNS/NSD would be more reliable.
-18. `get_lan_ips()` can show Docker or VPN addresses first.
-19. `allowBackup=true` backs up the PIN in plaintext prefs. The app version `1.0.0` is hardcoded in two places.
-20. Config Studio has no unsaved-changes warning, so reloading the page loses edits silently.
+### Minor and extras
+- Windows hotkeys and Unicode typing work without pyautogui (native `SendInput`). Linux supports Wayland (`wtype`) and `wpctl`.
+- Webhooks: custom headers (Home Assistant tokens), PATCH and DELETE, text bodies.
+- Config Studio: rename, resize, reorder and delete pages; target-page picker; action-type badges on pads; unsaved-changes warning; Revert.
+- Server: handles bad `Content-Length`; page targets checked; key names checked with clear errors; anti-framing headers; `server_version`.
+- App: PIN entry hidden; tap a discovered PC to connect; settings remembered; `allowBackup=false`; real version number.
+- Docs: README and PROTOCOL rewritten to match the code; `pynput` removed.
 
 ---
 
-## 4. Missing compared with a real Stream Deck alternative
+## Known limitations
+- No TLS: LAN or VPN only, as before.
+- Wayland: `wtype` only works on wlroots compositors (Sway, Hyprland). GNOME and KDE Wayland have no key sending yet.
+- macOS: play, next and previous media keys need pyautogui.
+- The multi-step editor is a JSON text box, not a visual editor.
+- `/api/info` shows the server name and LAN IPs to anyone on the LAN (low risk, and needed for discovery UX).
 
-**Deck editing:** delete, rename or reorder pages; set grid size per page; drag to move or swap buttons; copy and paste; a `multi` sequence editor; import and export profiles; undo.
-
-**Buttons:** image icons (upload, or from an app or website favicon); a text-only style; font and size control; **stateful/toggle buttons** (for example a mic-mute that shows its state); live-updating buttons (clock, CPU, now playing); long-press or hold actions; hold-to-repeat (for volume).
-
-**Actions / integrations:** launch an app or file; webhook headers and auth; **OBS WebSocket** (scenes, sources, record and stream with status); Home Assistant; per-app volume; Spotify and media "now playing"; Discord, Twitch and YouTube; multi-action branches; a plugin system.
-
-**Android:** auto-reconnect and a "reconnecting" overlay; landscape and tablet layouts; full-screen immersive mode; several saved servers; pairing by QR code; editing the layout on the phone; per-button long-press; a foreground service or widget; a lock to stop accidental exits.
-
-**Platform / project:** a desktop tray app and autostart (the server is a console script); packaging (PyInstaller, .exe, .app or .deb); TLS or a properly secured pairing scheme; tests (there are none); CI; a Gradle wrapper.
-
----
-
-## 5. Suggested order of work
-
-1. **Make it work end to end:** fix the GUID, add the Gradle wrapper and icon, handle Android insets, and fix the stale-socket race.
-2. **Make it safe:** check Origin and Host, require a session token even on localhost, rate-limit PIN attempts, and stop handing out the PIN on `/api/info`.
-3. **Make it usable:** auto-reconnect, a landscape grid that fits, a PIN prompt in Config Studio for LAN use, page management in the Studio, and `multi` editing.
-4. **Make it worth using:** image icons, launch-app, webhook headers, OBS integration, stateful buttons, a tray app and packaging.
+## Roadmap (next steps to choose from)
+1. **Check on hardware:** a phone (insets, discovery, haptics), and Windows and macOS key sending.
+2. **Buttons:** image icons, stateful toggles (mic mute that shows its state), long-press and hold-to-repeat (volume).
+3. **Integrations:** OBS WebSocket (scenes, record and stream status), launch app or file, Home Assistant helper.
+4. **App:** immersive full-screen deck, QR-code pairing, several saved servers, editing pads on the phone, tablet layout.
+5. **Desktop:** tray app with autostart, packaged builds (.exe, .app, .deb), a visual multi-step editor, import and export.
+6. **Project:** CI running both test suites.

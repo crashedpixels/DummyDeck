@@ -1,4 +1,4 @@
-# Optional dependencies for enhanced OS hotkey/media automation.
-# The OpenDeck server runs with zero external packages using Python 3 stdlib fallbacks.
+# Optional. The OpenDeck server runs on the Python 3 standard library alone.
+# pyautogui is used as a fallback when no native key tool is available
+# (macOS media transport keys; Linux without xdotool/wtype).
 pyautogui>=0.9.54
-pynput>=1.7.7

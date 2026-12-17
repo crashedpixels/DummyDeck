@@ -10,7 +10,7 @@ data class DiscoveredServer(
     val wsPath: String = "/ws",
     val requiresPin: Boolean = true
 ) {
-    val wsUrl: String get() = "ws://$host:$wsPort$wsPath"
+    val displayAddress: String get() = "$host:$wsPort"
 }
 
 data class DeckButtonItem(
@@ -38,6 +38,15 @@ sealed interface ConnectionState {
     data object Disconnected : ConnectionState
     data object Connecting : ConnectionState
     data class Connected(val serverName: String) : ConnectionState
+
+    /** The link dropped after a successful session; the deck stays visible while we retry. */
+    data class Reconnecting(
+        val serverName: String,
+        val attempt: Int,
+        val retryInMs: Long,
+        val lastError: String
+    ) : ConnectionState
+
     data class Error(val message: String) : ConnectionState
 }
 
@@ -47,16 +56,21 @@ object DeckJsonParser {
         val result = mutableListOf<DeckProfile>()
         for (i in 0 until array.length()) {
             val obj = array.optJSONObject(i) ?: continue
+            val rows = obj.optInt("rows", 3).coerceIn(1, 8)
+            val cols = obj.optInt("cols", 4).coerceIn(1, 10)
             val buttonsJson = obj.optJSONArray("buttons") ?: JSONArray()
             val buttons = mutableListOf<DeckButtonItem>()
             for (j in 0 until buttonsJson.length()) {
                 val b = buttonsJson.optJSONObject(j) ?: continue
                 val actionObj = b.optJSONObject("action") ?: JSONObject()
+                val row = b.optInt("row", 0)
+                val col = b.optInt("col", 0)
+                if (row !in 0 until rows || col !in 0 until cols) continue
                 buttons.add(
                     DeckButtonItem(
                         id = b.optString("id", "btn_$j"),
-                        row = b.optInt("row", 0),
-                        col = b.optInt("col", 0),
+                        row = row,
+                        col = col,
                         label = b.optString("label", ""),
                         icon = b.optString("icon", ""),
                         colorHex = b.optString("color", "#334155"),
@@ -68,8 +82,8 @@ object DeckJsonParser {
                 DeckProfile(
                     id = obj.optString("id", "default"),
                     name = obj.optString("name", "Deck"),
-                    rows = obj.optInt("rows", 3).coerceIn(1, 8),
-                    cols = obj.optInt("cols", 4).coerceIn(1, 10),
+                    rows = rows,
+                    cols = cols,
                     buttons = buttons
                 )
             )

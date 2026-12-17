@@ -3,7 +3,9 @@ package org.opendeck.app
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -16,6 +18,11 @@ import org.opendeck.app.ui.theme.OpenDeckTheme
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Android 15 forces edge-to-edge; opt in on every version so layouts behave the same.
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        )
         super.onCreate(savedInstanceState)
         setContent {
             val vm: DeckViewModel = viewModel()
@@ -27,8 +34,10 @@ class MainActivity : ComponentActivity() {
             val feedback by vm.lastFeedback.collectAsState()
             val keepScreenOn by vm.keepScreenOn.collectAsState()
 
-            LaunchedEffect(keepScreenOn, connState) {
-                if (keepScreenOn && connState is ConnectionState.Connected) {
+            val onDeck = connState is ConnectionState.Connected || connState is ConnectionState.Reconnecting
+
+            LaunchedEffect(keepScreenOn, onDeck) {
+                if (keepScreenOn && onDeck) {
                     window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 } else {
                     window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -37,9 +46,9 @@ class MainActivity : ComponentActivity() {
 
             OpenDeckTheme {
                 when (val state = connState) {
-                    is ConnectionState.Connected -> {
+                    is ConnectionState.Connected, is ConnectionState.Reconnecting -> {
                         DeckScreen(
-                            serverName = state.serverName,
+                            connectionState = state,
                             profiles = profiles,
                             activeProfileId = activeProfileId,
                             lastFeedback = feedback,
@@ -47,6 +56,7 @@ class MainActivity : ComponentActivity() {
                             onSelectProfile = vm::selectProfile,
                             onPressButton = vm::pressButton,
                             onToggleKeepScreenOn = vm::toggleKeepScreenOn,
+                            onRetryNow = vm::retryNow,
                             onDisconnect = vm::disconnect
                         )
                     }

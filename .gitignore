@@ -2,3 +2,4 @@ __pycache__/
 *.pyc
 desktop/config.json
 desktop/*.tmp
+dist/

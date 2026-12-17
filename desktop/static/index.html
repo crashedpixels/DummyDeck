@@ -108,6 +108,26 @@
     }
     #login input { text-align: center; font-size: 1.4rem; letter-spacing: 0.3em; margin: 14px 0; }
     [hidden] { display: none !important; }
+    .nav { display: flex; gap: 6px; }
+    .nav button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .pad.on { box-shadow: 0 0 0 3px #fde047, 0 0 22px rgba(253, 224, 71, 0.55); }
+    .pad .on-badge {
+      position: absolute; top: 6px; left: 8px; font-size: 0.6rem; font-weight: 800; letter-spacing: 0.06em;
+      background: #fde047; color: #1a1a1a; border-radius: 6px; padding: 1px 5px;
+    }
+    #integrations-view { max-width: 1280px; margin: 0 auto; padding: 20px 24px; }
+    .int-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 16px; }
+    .int-card h3 { margin: 0; font-size: 1rem; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .int-card .desc { font-size: 0.8rem; color: var(--muted); margin: 6px 0 0; }
+    .badge { font-size: 0.7rem; font-weight: 700; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--border); white-space: nowrap; }
+    .badge.connected { color: #052e16; background: var(--ok); border-color: var(--ok); }
+    .badge.waiting, .badge.connecting { color: #1a1300; background: var(--warn); border-color: var(--warn); }
+    .badge.error, .badge.disconnected { color: #fee2e2; background: #7f1d1d; border-color: #7f1d1d; }
+    .int-msg { font-size: 0.8rem; margin-top: 8px; color: var(--muted); overflow-wrap: anywhere; }
+    .int-msg.warn { color: var(--warn); }
+    .int-code { font-family: ui-monospace, monospace; font-size: 1.2rem; letter-spacing: 0.15em; color: #fff; }
+    .check { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 0.85rem; color: var(--text); }
+    .check input { width: auto; }
   </style>
 </head>
 <body>
@@ -118,6 +138,10 @@
     </div>
     <div class="pair-bar">
       <span>WS: <span class="pill" id="ws-url">loading…</span></span>
+      <span class="nav" id="nav" hidden>
+        <button id="nav-deck" class="active" onclick="showView('deck')">Deck</button>
+        <button id="nav-int" onclick="showView('integrations')">Integrations</button>
+      </span>
       <span id="pin-wrap" hidden>PIN: <span class="pill pin" id="pair-pin">------</span></span>
       <button id="logout-btn" hidden onclick="logout()">Lock</button>
     </div>
@@ -197,6 +221,7 @@
           <option value="page">Switch Deck Page</option>
           <option value="multi">Multi-Action Sequence</option>
           <option value="shell">Shell Command</option>
+          <optgroup label="Apps" id="app-types"></optgroup>
         </select>
 
         <div id="value-wrap">
@@ -215,6 +240,13 @@
           <textarea id="f-headers" rows="2" placeholder="Authorization: Bearer YOUR_TOKEN" oninput="updateSelected()"></textarea>
           <label for="f-body">Body (optional, JSON or text)</label>
           <textarea id="f-body" rows="3" placeholder='{"entity_id":"light.studio"}' oninput="updateSelected()"></textarea>
+        </div>
+
+        <div id="app-extra" hidden>
+          <label for="f-op">Action</label>
+          <select id="f-op" onchange="onOpChange()"></select>
+          <div id="app-params"></div>
+          <div class="hint" id="app-hint"></div>
         </div>
 
         <div id="multi-extra" hidden>
@@ -236,6 +268,14 @@
       <div class="clients" id="clients-box">Connected phones: 0</div>
     </aside>
   </main>
+
+  <section id="integrations-view" hidden>
+    <p class="hint" style="margin:0 0 14px;">
+      Connect DummyDeck to your streaming apps. Their actions then appear under <b>Action Type</b> in the Deck editor,
+      and buttons such as scenes, mutes and expressions light up on your phone when they are on.
+    </p>
+    <div class="int-grid" id="int-grid"></div>
+  </section>
 
   <script>
     const PIN_KEY = "dummydeck_pin";
@@ -312,6 +352,8 @@
 
     function showLogin(msg) {
       $("app").hidden = true;
+      $("integrations-view").hidden = true;
+      $("nav").hidden = true;
       $("login").hidden = false;
       $("logout-btn").hidden = true;
       setStatus("login-status", msg, msg ? "err" : "");
@@ -346,8 +388,11 @@
       $("login").hidden = true;
       $("app").hidden = false;
       $("logout-btn").hidden = !!info.pin;
+      $("nav").hidden = false;
+      await loadIntegrations();
       render();
       refreshClients();
+      refreshButtonStates();
     }
 
     async function reloadProfiles() {
@@ -411,7 +456,15 @@
           if (btn) {
             el.style.background = `linear-gradient(155deg, ${btn.color}dd, ${btn.color}66)`;
             el.innerHTML = `<div class="pad-type"></div><div class="pad-icon"></div><div class="pad-label"></div>`;
-            el.querySelector(".pad-type").textContent = btn.action.type;
+            el.querySelector(".pad-type").textContent = (integrationsByName[btn.action.type] || {}).title || btn.action.type;
+            const st = buttonStates[`${p.id}/${btn.id}`];
+            if (st === true) {
+              el.classList.add("on");
+              const b = document.createElement("div");
+              b.className = "on-badge";
+              b.textContent = "ON";
+              el.appendChild(b);
+            }
             el.querySelector(".pad-icon").textContent = btn.icon || "⬡";
             el.querySelector(".pad-label").textContent = btn.label || "";
           } else {
@@ -469,6 +522,14 @@
     }
 
     function showTypeFields(type) {
+      const isApp = !!integrationsByName[type];
+      $("app-extra").hidden = !isApp;
+      if (isApp) {
+        $("webhook-extra").hidden = true;
+        $("multi-extra").hidden = true;
+        $("value-wrap").hidden = true;
+        return;
+      }
       const info = TYPE_INFO[type] || TYPE_INFO.hotkey;
       $("webhook-extra").hidden = type !== "webhook";
       $("multi-extra").hidden = type !== "multi";
@@ -503,14 +564,16 @@
       $("f-body").value = a.body == null ? "" : (typeof a.body === "string" ? a.body : JSON.stringify(a.body));
       $("f-steps").value = JSON.stringify(a.steps || [], null, 2);
       fillPageSelect(a.type === "page" ? a.value : "");
+      if (integrationsByName[a.type]) renderAppFields(a.type, a);
       showTypeFields(a.type);
       setStatus("inspector-status", "");
     }
 
     // ------------------------------------------------------------------ editing
 
-    function onTypeChange() {
+    async function onTypeChange() {
       const type = $("f-type").value;
+      if (integrationsByName[type]) await renderAppFields(type, { type });
       if (type === "page") fillPageSelect(profiles[0] && profiles[0].id);
       if (type === "multi" && !$("f-steps").value.trim().startsWith("[")) $("f-steps").value = "[]";
       showTypeFields(type);
@@ -519,6 +582,13 @@
 
     function buildAction() {
       const type = $("f-type").value;
+      if (integrationsByName[type]) {
+        const a = { type, op: $("f-op").value };
+        for (const el of document.querySelectorAll("#app-params [data-param]")) {
+          if (el.value !== "") a[el.dataset.param] = el.dataset.kind === "number" ? Number(el.value) : el.value;
+        }
+        return a;
+      }
       const val = $("f-value").value;
       if (type === "webhook") {
         const a = { type, url: val, method: $("f-method").value };
@@ -673,6 +743,277 @@
     }
 
     setInterval(refreshClients, 4000);
+    setInterval(refreshButtonStates, 1500);
+    setInterval(() => { if (!$("integrations-view").hidden) loadIntegrations(true); }, 2500);
+
+    // ------------------------------------------------------------------ integrations
+
+    let integrations = [];
+    let integrationsByName = {};
+    let buttonStates = {};
+    const optionCache = {};
+
+    async function loadIntegrations(renderCards = false) {
+      try {
+        const data = await api("GET", "/api/integrations");
+        integrations = data.integrations || [];
+        integrationsByName = Object.fromEntries(integrations.map((i) => [i.name, i]));
+        const group = $("app-types");
+        const current = $("f-type").value;
+        group.innerHTML = "";
+        for (const i of integrations) {
+          const o = document.createElement("option");
+          o.value = i.name;
+          o.textContent = i.title + (i.enabled ? "" : " (off)");
+          group.appendChild(o);
+        }
+        if (current) $("f-type").value = current;
+        if (renderCards || !$("integrations-view").hidden) renderIntegrations();
+      } catch (_) {}
+    }
+
+    async function refreshButtonStates() {
+      if ($("app").hidden || !pin) return;
+      try {
+        const data = await api("GET", "/api/button-states");
+        const next = data.states || {};
+        if (JSON.stringify(next) !== JSON.stringify(buttonStates)) {
+          buttonStates = next;
+          renderGrid();
+        }
+      } catch (_) {}
+    }
+
+    function showView(view) {
+      $("app").hidden = view !== "deck";
+      $("integrations-view").hidden = view !== "integrations";
+      $("nav-deck").classList.toggle("active", view === "deck");
+      $("nav-int").classList.toggle("active", view === "integrations");
+      if (view === "integrations") loadIntegrations(true);
+    }
+
+    function statusText(i) {
+      return { connected: "Connected", connecting: "Connecting…", waiting: "Waiting", error: "Error",
+               disconnected: "Not connected", disabled: "Off", stopped: "Off", "needs setup": "Needs setup" }[i.status] || i.status;
+    }
+
+    // Cards are rebuilt on each poll; keep what the user is typing.
+    function renderIntegrations() {
+      const grid = $("int-grid");
+      const focused = document.activeElement && document.activeElement.closest(".int-card");
+      if (focused) {
+        // Only refresh status lines while someone is editing a card.
+        for (const i of integrations) updateCardStatus(i);
+        return;
+      }
+      grid.innerHTML = "";
+      for (const i of integrations) grid.appendChild(buildCard(i));
+    }
+
+    function updateCardStatus(i) {
+      const card = document.querySelector(`.int-card[data-name="${i.name}"]`);
+      if (!card) return;
+      const badge = card.querySelector(".badge");
+      badge.className = "badge " + i.status;
+      badge.textContent = statusText(i);
+      fillCardMessage(card.querySelector(".int-msg"), i);
+    }
+
+    function fillCardMessage(el, i) {
+      el.innerHTML = "";
+      el.className = "int-msg" + (["error", "disconnected", "needs setup", "waiting"].includes(i.status) ? " warn" : "");
+      const x = i.extra || {};
+      if (x.user_code) {
+        el.append("Open ");
+        const a = document.createElement("a");
+        a.href = x.verification_uri;
+        a.target = "_blank";
+        a.rel = "noopener";
+        a.textContent = x.verification_uri.replace(/^https?:\/\//, "").split("?")[0];
+        el.append(a, " and enter ");
+        const c = document.createElement("span");
+        c.className = "int-code";
+        c.textContent = x.user_code;
+        el.append(c);
+        return;
+      }
+      el.textContent = i.status_message || (i.status === "connected" ? "Ready." : "");
+    }
+
+    function buildCard(i) {
+      const card = document.createElement("div");
+      card.className = "panel int-card";
+      card.dataset.name = i.name;
+      const h = document.createElement("h3");
+      const t = document.createElement("span");
+      t.textContent = i.title;
+      const badge = document.createElement("span");
+      badge.className = "badge " + i.status;
+      badge.textContent = statusText(i);
+      h.append(t, badge);
+      const d = document.createElement("p");
+      d.className = "desc";
+      d.textContent = i.description;
+      card.append(h, d);
+
+      const en = document.createElement("label");
+      en.className = "check";
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.checked = i.enabled;
+      cb.dataset.enabled = "1";
+      en.append(cb, "Enabled");
+      card.append(en);
+
+      for (const f of i.fields) {
+        const l = document.createElement("label");
+        l.textContent = f.label;
+        const inp = document.createElement("input");
+        inp.dataset.field = f.key;
+        inp.type = f.secret ? "password" : f.kind === "number" ? "number" : "text";
+        inp.value = i.settings[f.key] ?? "";
+        if (f.secret) inp.placeholder = i.settings[f.key] ? "(saved)" : "";
+        if (f.help) inp.title = f.help;
+        card.append(l, inp);
+        if (f.help) {
+          const hint = document.createElement("div");
+          hint.className = "hint";
+          hint.textContent = f.help;
+          card.append(hint);
+        }
+      }
+
+      const row = document.createElement("div");
+      row.className = "actions-row";
+      const save = document.createElement("button");
+      save.className = "primary";
+      save.textContent = "Save & Connect";
+      save.onclick = () => saveIntegration(card, i);
+      row.append(save);
+      if (i.has_login) {
+        const login = document.createElement("button");
+        login.textContent = "Sign in";
+        login.onclick = () => integrationLogin(card, i, "login");
+        const out = document.createElement("button");
+        out.className = "danger";
+        out.textContent = "Sign out";
+        out.onclick = () => integrationLogin(card, i, "logout");
+        row.append(login, out);
+      }
+      card.append(row);
+      const msg = document.createElement("div");
+      fillCardMessage(msg, i);
+      card.append(msg);
+      return card;
+    }
+
+    async function saveIntegration(card, i) {
+      const settings = {};
+      for (const inp of card.querySelectorAll("[data-field]")) settings[inp.dataset.field] = inp.value;
+      const enabled = card.querySelector("[data-enabled]").checked;
+      try {
+        await api("PUT", `/api/integrations/${i.name}`, { enabled, settings });
+        document.activeElement && document.activeElement.blur();
+        await loadIntegrations(true);
+      } catch (err) {
+        card.querySelector(".int-msg").textContent = "Not saved: " + err.message;
+      }
+    }
+
+    async function integrationLogin(card, i, which) {
+      const msg = card.querySelector(".int-msg");
+      msg.textContent = which === "login" ? "Starting sign-in… (check the app for a prompt)" : "Signing out…";
+      try {
+        await api("POST", `/api/integrations/${i.name}/${which}`, {});
+        document.activeElement && document.activeElement.blur();
+        await loadIntegrations(true);
+      } catch (err) {
+        msg.textContent = err.message;
+        msg.className = "int-msg warn";
+      }
+    }
+
+    async function appOptions(name) {
+      const c = optionCache[name];
+      if (c && Date.now() - c.at < 10000) return c.options;
+      try {
+        const data = await api("GET", `/api/integrations/${name}/options`);
+        optionCache[name] = { at: Date.now(), options: data.options || {} };
+      } catch (_) {
+        optionCache[name] = { at: Date.now(), options: {} };
+      }
+      return optionCache[name].options;
+    }
+
+    async function renderAppFields(name, action) {
+      const integ = integrationsByName[name];
+      const opSel = $("f-op");
+      opSel.innerHTML = "";
+      for (const [key, op] of Object.entries(integ.ops)) {
+        const o = document.createElement("option");
+        o.value = key;
+        o.textContent = op.label + (op.stateful ? " ●" : "");
+        opSel.appendChild(o);
+      }
+      opSel.value = action.op && integ.ops[action.op] ? action.op : Object.keys(integ.ops)[0];
+      await renderAppParams(name, action);
+    }
+
+    async function onOpChange() {
+      const name = $("f-type").value;
+      await renderAppParams(name, { type: name, op: $("f-op").value });
+      updateSelected();
+    }
+
+    async function renderAppParams(name, action) {
+      const integ = integrationsByName[name];
+      const op = integ.ops[$("f-op").value];
+      const box = $("app-params");
+      box.innerHTML = "";
+      let hint = op.stateful ? "● This button lights up on your phone while it is on." : "";
+      if (!integ.enabled) hint = `${integ.title} is off. Turn it on under Integrations.`;
+      else if (integ.status !== "connected") hint = `${integ.title}: ${statusText(integ)}${integ.status_message ? " — " + integ.status_message : ""}`;
+      $("app-hint").textContent = hint;
+      const needsOptions = op.params.some((p) => p.options);
+      const options = needsOptions ? await appOptions(name) : {};
+      for (const p of op.params) {
+        const l = document.createElement("label");
+        l.textContent = p.label + (p.optional ? " (optional)" : "");
+        let el;
+        if (p.choices && p.choices.length) {
+          el = document.createElement("select");
+          for (const c of p.choices) {
+            const o = document.createElement("option");
+            o.value = c;
+            o.textContent = c;
+            el.appendChild(o);
+          }
+          el.onchange = updateSelected;
+        } else {
+          el = document.createElement("input");
+          if (p.kind === "number") el.type = "number";
+          el.oninput = updateSelected;
+          const list = options[p.options] || [];
+          if (list.length) {
+            const dl = document.createElement("datalist");
+            dl.id = `dl-${name}-${p.key}`;
+            for (const v of list) {
+              const o = document.createElement("option");
+              o.value = v;
+              dl.appendChild(o);
+            }
+            box.appendChild(dl);
+            el.setAttribute("list", dl.id);
+            el.placeholder = "Pick or type…";
+          }
+        }
+        el.dataset.param = p.key;
+        el.dataset.kind = p.kind;
+        const v = action[p.key] ?? p.default ?? "";
+        el.value = v;
+        box.append(l, el);
+      }
+    }
     boot();
   </script>
 </body>

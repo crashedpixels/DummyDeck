@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OpenDeck — Config Studio</title>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --surface: #131823;
+      --surface-2: #1b2231;
+      --border: #263044;
+      --text: #eef2f7;
+      --muted: #8b9bb4;
+      --accent: #6366f1;
+      --accent-hover: #818cf8;
+      --ok: #10b981;
+      --err: #ef4444;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 16px 24px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.15rem; }
+    .brand-badge {
+      width: 30px; height: 30px; border-radius: 8px;
+      background: linear-gradient(135deg, #6366f1, #8b5cf6);
+      display: grid; place-items: center; font-size: 1rem;
+    }
+    .pair-bar {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 12px; font-size: 0.85rem; color: var(--muted);
+    }
+    .pill {
+      background: var(--surface-2); border: 1px solid var(--border);
+      padding: 6px 12px; border-radius: 999px; color: var(--text); font-family: monospace;
+    }
+    .pill.pin { border-color: var(--accent); color: #c7d2fe; font-weight: 700; letter-spacing: 0.12em; }
+    main {
+      display: grid;
+      grid-template-columns: 1fr 340px;
+      gap: 20px;
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 20px 24px;
+    }
+    @media (max-width: 920px) {
+      main { grid-template-columns: 1fr; }
+    }
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+    }
+    .toolbar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      margin-bottom: 16px;
+    }
+    .tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+    button {
+      font: inherit; cursor: pointer; border-radius: 9px; border: 1px solid var(--border);
+      background: var(--surface-2); color: var(--text); padding: 7px 14px; font-size: 0.88rem;
+      transition: background 0.15s, border-color 0.15s, transform 0.08s;
+    }
+    button:hover { border-color: var(--muted); }
+    button:active { transform: scale(0.97); }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+    button.primary:hover { background: var(--accent-hover); }
+    button.tab.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button.danger { border-color: #7f1d1d; color: #fca5a5; }
+    .deck-grid {
+      display: grid;
+      gap: 12px;
+      padding: 14px;
+      background: #07090e;
+      border-radius: 16px;
+      border: 1px solid var(--border);
+    }
+    .pad {
+      aspect-ratio: 1 / 1;
+      border-radius: 16px;
+      border: 1px solid rgba(255,255,255,0.08);
+      background: var(--surface-2);
+      color: var(--text);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 6px; padding: 8px; text-align: center; cursor: pointer; user-select: none;
+      position: relative;
+      transition: transform 0.1s, box-shadow 0.15s, border-color 0.15s;
+    }
+    .pad:hover { border-color: rgba(255,255,255,0.35); transform: translateY(-1px); }
+    .pad.selected { outline: 2px solid #fff; outline-offset: 2px; }
+    .pad.empty { border-style: dashed; opacity: 0.45; }
+    .pad-icon { font-size: 1.9rem; line-height: 1; }
+    .pad-label { font-size: 0.78rem; font-weight: 600; text-shadow: 0 1px 2px rgba(0,0,0,0.6); }
+    label { display: block; font-size: 0.8rem; color: var(--muted); margin: 12px 0 4px; }
+    input, select, textarea {
+      width: 100%; background: var(--surface-2); color: var(--text);
+      border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font: inherit; font-size: 0.88rem;
+    }
+    input[type="color"] { height: 38px; padding: 3px; cursor: pointer; }
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .actions-row { display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
+    .status {
+      margin-top: 12px; font-size: 0.82rem; min-height: 1.2em; color: var(--muted);
+    }
+    .status.ok { color: var(--ok); }
+    .status.err { color: var(--err); }
+    .clients { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); font-size: 0.82rem; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="brand-badge">🎛️</div>
+      <span>OpenDeck Config Studio</span>
+    </div>
+    <div class="pair-bar">
+      <span>WS: <span class="pill" id="ws-url">loading…</span></span>
+      <span>PIN: <span class="pill pin" id="pair-pin">------</span></span>
+    </div>
+  </header>
+
+  <main>
+    <section class="panel">
+      <div class="toolbar">
+        <div class="tabs" id="profile-tabs"></div>
+        <div style="display:flex; gap:8px;">
+          <button onclick="addProfile()">+ Page</button>
+          <button class="primary" onclick="saveProfiles()">Save &amp; Sync</button>
+        </div>
+      </div>
+      <div class="deck-grid" id="deck-grid"></div>
+      <div class="status" id="grid-status">Click any pad to edit or test it. Changes push live to connected Android devices.</div>
+    </section>
+
+    <aside class="panel">
+      <h3 style="margin:0 0 8px; font-size:1rem;">Pad Inspector</h3>
+      <div id="inspector-empty" style="color:var(--muted); font-size:0.86rem;">
+        Select a pad in the grid to configure its label, icon, color, and action.
+      </div>
+      <div id="inspector-form" style="display:none;">
+        <div class="row-2">
+          <div>
+            <label for="f-icon">Icon / Emoji</label>
+            <input id="f-icon" maxlength="16" placeholder="🎙️" oninput="updateSelected()" />
+          </div>
+          <div>
+            <label for="f-color">Accent Color</label>
+            <input id="f-color" type="color" value="#6366f1" oninput="updateSelected()" />
+          </div>
+        </div>
+        <label for="f-label">Label</label>
+        <input id="f-label" maxlength="40" placeholder="Mute Mic" oninput="updateSelected()" />
+
+        <label for="f-type">Action Type</label>
+        <select id="f-type" onchange="onTypeChange()">
+          <option value="hotkey">Hotkey / Media Key</option>
+          <option value="url">Open URL</option>
+          <option value="webhook">HTTP Webhook</option>
+          <option value="text">Type Text Snippet</option>
+          <option value="page">Switch Deck Page</option>
+          <option value="shell">Shell Command (--allow-shell)</option>
+        </select>
+
+        <label for="f-value" id="f-value-label">Value</label>
+        <input id="f-value" placeholder="ctrl+shift+m" oninput="updateSelected()" />
+
+        <div id="webhook-extra" style="display:none;">
+          <label for="f-method">HTTP Method</label>
+          <select id="f-method" onchange="updateSelected()">
+            <option value="POST">POST</option>
+            <option value="GET">GET</option>
+            <option value="PUT">PUT</option>
+          </select>
+          <label for="f-body">JSON Body (optional)</label>
+          <textarea id="f-body" rows="3" placeholder='{"entity_id":"light.studio"}' oninput="updateSelected()"></textarea>
+        </div>
+
+        <div class="actions-row">
+          <button class="primary" onclick="testSelected()">Test Action</button>
+          <button class="danger" onclick="clearSelected()">Clear Pad</button>
+        </div>
+        <div class="status" id="inspector-status"></div>
+      </div>
+
+      <div class="clients" id="clients-box">Connected Android devices: 0</div>
+    </aside>
+  </main>
+
+  <script>
+    let profiles = [];
+    let activeProfileIdx = 0;
+    let selectedSlot = null; // {row, col}
+
+    function setStatus(id, msg, kind = "") {
+      const el = document.getElementById(id);
+      el.textContent = msg;
+      el.className = "status " + kind;
+    }
+
+    async function loadAll() {
+      try {
+        const info = await fetch("/api/info").then(r => r.json());
+        const ip = (info.lan_ips && info.lan_ips[0]) || "localhost";
+        document.getElementById("ws-url").textContent = `ws://${ip}:${info.port}/ws`;
+        if (info.pin) document.getElementById("pair-pin").textContent = info.pin;
+        const count = (info.connected_clients || []).length;
+        const names = (info.connected_clients || []).map(c => c.device_name).join(", ");
+        document.getElementById("clients-box").textContent =
+          `Connected Android devices: ${count}` + (names ? ` (${names})` : "");
+
+        const data = await fetch("/api/profiles").then(r => r.json());
+        profiles = data.profiles || [];
+        render();
+      } catch (err) {
+        setStatus("grid-status", "Failed to reach server: " + err.message, "err");
+      }
+    }
+
+    function render() {
+      const tabs = document.getElementById("profile-tabs");
+      tabs.innerHTML = "";
+      profiles.forEach((p, idx) => {
+        const b = document.createElement("button");
+        b.className = "tab" + (idx === activeProfileIdx ? " active" : "");
+        b.textContent = p.name;
+        b.onclick = () => { activeProfileIdx = idx; selectedSlot = null; render(); };
+        tabs.appendChild(b);
+      });
+
+      const p = profiles[activeProfileIdx];
+      if (!p) return;
+
+      const grid = document.getElementById("deck-grid");
+      grid.style.gridTemplateColumns = `repeat(${p.cols}, minmax(0, 1fr))`;
+      grid.innerHTML = "";
+
+      for (let r = 0; r < p.rows; r++) {
+        for (let c = 0; c < p.cols; c++) {
+          const btn = p.buttons.find(b => b.row === r && b.col === c);
+          const el = document.createElement("div");
+          const isSel = selectedSlot && selectedSlot.row === r && selectedSlot.col === c;
+          el.className = "pad" + (btn ? "" : " empty") + (isSel ? " selected" : "");
+          if (btn) {
+            el.style.background = `linear-gradient(155deg, ${btn.color}dd, ${btn.color}66)`;
+            el.innerHTML = `<div class="pad-icon"></div><div class="pad-label"></div>`;
+            el.querySelector(".pad-icon").textContent = btn.icon || "⬡";
+            el.querySelector(".pad-label").textContent = btn.label || "";
+          } else {
+            el.innerHTML = `<div class="pad-label" style="color:var(--muted)">+</div>`;
+          }
+          el.onclick = () => selectSlot(r, c);
+          grid.appendChild(el);
+        }
+      }
+      renderInspector();
+    }
+
+    function selectSlot(row, col) {
+      selectedSlot = { row, col };
+      render();
+    }
+
+    function getSelectedButton(create = false) {
+      if (!selectedSlot) return null;
+      const p = profiles[activeProfileIdx];
+      let btn = p.buttons.find(b => b.row === selectedSlot.row && b.col === selectedSlot.col);
+      if (!btn && create) {
+        btn = {
+          id: `${p.id}_${selectedSlot.row}_${selectedSlot.col}`,
+          row: selectedSlot.row,
+          col: selectedSlot.col,
+          label: "New Pad",
+          icon: "⚡",
+          color: "#6366f1",
+          action: { type: "hotkey", value: "" }
+        };
+        p.buttons.push(btn);
+      }
+      return btn;
+    }
+
+    function renderInspector() {
+      const empty = document.getElementById("inspector-empty");
+      const form = document.getElementById("inspector-form");
+      if (!selectedSlot) {
+        empty.style.display = "block";
+        form.style.display = "none";
+        return;
+      }
+      empty.style.display = "none";
+      form.style.display = "block";
+
+      const btn = getSelectedButton(false);
+      document.getElementById("f-icon").value = btn ? (btn.icon || "") : "";
+      document.getElementById("f-color").value = btn ? (btn.color || "#6366f1") : "#6366f1";
+      document.getElementById("f-label").value = btn ? (btn.label || "") : "";
+      const type = btn ? (btn.action.type || "hotkey") : "hotkey";
+      document.getElementById("f-type").value = type;
+      document.getElementById("f-value").value = btn ? (btn.action.url || btn.action.value || "") : "";
+      document.getElementById("f-method").value = btn ? (btn.action.method || "POST") : "POST";
+      document.getElementById("f-body").value = btn && btn.action.body ? (typeof btn.action.body === "string" ? btn.action.body : JSON.stringify(btn.action.body)) : "";
+      document.getElementById("webhook-extra").style.display = type === "webhook" ? "block" : "none";
+      setStatus("inspector-status", "");
+    }
+
+    function onTypeChange() {
+      const type = document.getElementById("f-type").value;
+      document.getElementById("webhook-extra").style.display = type === "webhook" ? "block" : "none";
+      updateSelected();
+    }
+
+    function updateSelected() {
+      const btn = getSelectedButton(true);
+      if (!btn) return;
+      btn.icon = document.getElementById("f-icon").value;
+      btn.color = document.getElementById("f-color").value;
+      btn.label = document.getElementById("f-label").value;
+      const type = document.getElementById("f-type").value;
+      const val = document.getElementById("f-value").value;
+      if (type === "webhook") {
+        btn.action = {
+          type,
+          url: val,
+          method: document.getElementById("f-method").value,
+          body: document.getElementById("f-body").value
+        };
+      } else {
+        btn.action = { type, value: val };
+      }
+      render();
+    }
+
+    function clearSelected() {
+      if (!selectedSlot) return;
+      const p = profiles[activeProfileIdx];
+      p.buttons = p.buttons.filter(b => !(b.row === selectedSlot.row && b.col === selectedSlot.col));
+      selectedSlot = null;
+      render();
+    }
+
+    function addProfile() {
+      const name = prompt("New page name:", "Apps");
+      if (!name) return;
+      const id = name.toLowerCase().replace(/[^a-z0-9]+/g, "_") + "_" + (profiles.length + 1);
+      profiles.push({ id, name, rows: 3, cols: 4, buttons: [] });
+      activeProfileIdx = profiles.length - 1;
+      selectedSlot = null;
+      render();
+    }
+
+    async function saveProfiles() {
+      try {
+        const res = await fetch("/api/profiles", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ profiles })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Save failed");
+        profiles = data.profiles;
+        setStatus("grid-status", "Saved and synced to all connected Android devices.", "ok");
+      } catch (err) {
+        setStatus("grid-status", "Error: " + err.message, "err");
+      }
+    }
+
+    async function testSelected() {
+      const btn = getSelectedButton(false);
+      if (!btn) return;
+      try {
+        const res = await fetch("/api/test", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: btn.action })
+        });
+        const data = await res.json();
+        setStatus("inspector-status", data.message || "Done", data.ok ? "ok" : "err");
+      } catch (err) {
+        setStatus("inspector-status", err.message, "err");
+      }
+    }
+
+    loadAll();
+    setInterval(() => {
+      fetch("/api/info").then(r => r.json()).then(info => {
+        const count = (info.connected_clients || []).length;
+        const names = (info.connected_clients || []).map(c => c.device_name).join(", ");
+        document.getElementById("clients-box").textContent =
+          `Connected Android devices: ${count}` + (names ? ` (${names})` : "");
+      }).catch(() => {});
+    }, 4000);
+  </script>
+</body>
+</html>

@@ -1,0 +1,69 @@
+package org.opendeck.app
+
+import android.os.Bundle
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.viewmodel.compose.viewModel
+import org.opendeck.app.model.ConnectionState
+import org.opendeck.app.ui.DeckViewModel
+import org.opendeck.app.ui.screens.ConnectScreen
+import org.opendeck.app.ui.screens.DeckScreen
+import org.opendeck.app.ui.theme.OpenDeckTheme
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent {
+            val vm: DeckViewModel = viewModel()
+            val connState by vm.connectionState.collectAsState()
+            val servers by vm.discoveredServers.collectAsState()
+            val isScanning by vm.isScanning.collectAsState()
+            val profiles by vm.profiles.collectAsState()
+            val activeProfileId by vm.activeProfileId.collectAsState()
+            val feedback by vm.lastFeedback.collectAsState()
+            val keepScreenOn by vm.keepScreenOn.collectAsState()
+
+            LaunchedEffect(keepScreenOn, connState) {
+                if (keepScreenOn && connState is ConnectionState.Connected) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
+            }
+
+            OpenDeckTheme {
+                when (val state = connState) {
+                    is ConnectionState.Connected -> {
+                        DeckScreen(
+                            serverName = state.serverName,
+                            profiles = profiles,
+                            activeProfileId = activeProfileId,
+                            lastFeedback = feedback,
+                            keepScreenOn = keepScreenOn,
+                            onSelectProfile = vm::selectProfile,
+                            onPressButton = vm::pressButton,
+                            onToggleKeepScreenOn = vm::toggleKeepScreenOn,
+                            onDisconnect = vm::disconnect
+                        )
+                    }
+                    else -> {
+                        ConnectScreen(
+                            initialHost = vm.savedHost,
+                            initialPort = vm.savedPort,
+                            initialPin = vm.savedPin,
+                            connectionState = state,
+                            discoveredServers = servers,
+                            isScanning = isScanning,
+                            onScan = vm::scanForServers,
+                            onConnect = vm::connect
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

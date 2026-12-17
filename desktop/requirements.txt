@@ -1,0 +1,4 @@
+# Optional dependencies for enhanced OS hotkey/media automation.
+# The OpenDeck server runs with zero external packages using Python 3 stdlib fallbacks.
+pyautogui>=0.9.54
+pynput>=1.7.7

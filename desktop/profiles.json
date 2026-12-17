@@ -1,0 +1,212 @@
+[
+  {
+    "id": "default",
+    "name": "General",
+    "rows": 3,
+    "cols": 4,
+    "buttons": [
+      {
+        "id": "btn_0_0",
+        "row": 0,
+        "col": 0,
+        "label": "Mute Mic",
+        "icon": "🎙️",
+        "color": "#EF4444",
+        "action": { "type": "hotkey", "value": "ctrl+shift+m" }
+      },
+      {
+        "id": "btn_0_1",
+        "row": 0,
+        "col": 1,
+        "label": "Play / Pause",
+        "icon": "⏯️",
+        "color": "#10B981",
+        "action": { "type": "hotkey", "value": "media_play_pause" }
+      },
+      {
+        "id": "btn_0_2",
+        "row": 0,
+        "col": 2,
+        "label": "Vol Down",
+        "icon": "🔉",
+        "color": "#3B82F6",
+        "action": { "type": "hotkey", "value": "volume_down" }
+      },
+      {
+        "id": "btn_0_3",
+        "row": 0,
+        "col": 3,
+        "label": "Vol Up",
+        "icon": "🔊",
+        "color": "#2563EB",
+        "action": { "type": "hotkey", "value": "volume_up" }
+      },
+      {
+        "id": "btn_1_0",
+        "row": 1,
+        "col": 0,
+        "label": "Prev Track",
+        "icon": "⏮️",
+        "color": "#6366F1",
+        "action": { "type": "hotkey", "value": "media_previous" }
+      },
+      {
+        "id": "btn_1_1",
+        "row": 1,
+        "col": 1,
+        "label": "Next Track",
+        "icon": "⏭️",
+        "color": "#6366F1",
+        "action": { "type": "hotkey", "value": "media_next" }
+      },
+      {
+        "id": "btn_1_2",
+        "row": 1,
+        "col": 2,
+        "label": "Screenshot",
+        "icon": "📸",
+        "color": "#F59E0B",
+        "action": { "type": "hotkey", "value": "ctrl+shift+s" }
+      },
+      {
+        "id": "btn_1_3",
+        "row": 1,
+        "col": 3,
+        "label": "Mute Audio",
+        "icon": "🔇",
+        "color": "#EC4899",
+        "action": { "type": "hotkey", "value": "volume_mute" }
+      },
+      {
+        "id": "btn_2_0",
+        "row": 2,
+        "col": 0,
+        "label": "Stream Deck",
+        "icon": "🎬",
+        "color": "#8B5CF6",
+        "action": { "type": "page", "value": "streaming" }
+      },
+      {
+        "id": "btn_2_1",
+        "row": 2,
+        "col": 1,
+        "label": "Quick Thanks",
+        "icon": "💬",
+        "color": "#14B8A6",
+        "action": { "type": "text", "value": "Thanks for tuning in!" }
+      },
+      {
+        "id": "btn_2_2",
+        "row": 2,
+        "col": 2,
+        "label": "Open YouTube",
+        "icon": "📺",
+        "color": "#DC2626",
+        "action": { "type": "url", "value": "https://studio.youtube.com" }
+      },
+      {
+        "id": "btn_2_3",
+        "row": 2,
+        "col": 3,
+        "label": "Config UI",
+        "icon": "⚙️",
+        "color": "#475569",
+        "action": { "type": "url", "value": "http://localhost:8765" }
+      }
+    ]
+  },
+  {
+    "id": "streaming",
+    "name": "Streaming",
+    "rows": 3,
+    "cols": 4,
+    "buttons": [
+      {
+        "id": "str_0_0",
+        "row": 0,
+        "col": 0,
+        "label": "Main Scene",
+        "icon": "🎥",
+        "color": "#7C3AED",
+        "action": { "type": "hotkey", "value": "f13" }
+      },
+      {
+        "id": "str_0_1",
+        "row": 0,
+        "col": 1,
+        "label": "BRB Scene",
+        "icon": "☕",
+        "color": "#D97706",
+        "action": { "type": "hotkey", "value": "f14" }
+      },
+      {
+        "id": "str_0_2",
+        "row": 0,
+        "col": 2,
+        "label": "Camera Only",
+        "icon": "🧑‍💻",
+        "color": "#0EA5E9",
+        "action": { "type": "hotkey", "value": "f15" }
+      },
+      {
+        "id": "str_0_3",
+        "row": 0,
+        "col": 3,
+        "label": "Clip Moment",
+        "icon": "✂️",
+        "color": "#E11D48",
+        "action": { "type": "hotkey", "value": "alt+f10" }
+      },
+      {
+        "id": "str_1_0",
+        "row": 1,
+        "col": 0,
+        "label": "Start / Stop",
+        "icon": "🔴",
+        "color": "#DC2626",
+        "action": { "type": "hotkey", "value": "ctrl+alt+r" }
+      },
+      {
+        "id": "str_1_1",
+        "row": 1,
+        "col": 1,
+        "label": "Toggle Cam",
+        "icon": "📷",
+        "color": "#059669",
+        "action": { "type": "hotkey", "value": "ctrl+shift+v" }
+      },
+      {
+        "id": "str_1_2",
+        "row": 1,
+        "col": 2,
+        "label": "Mute Mic",
+        "icon": "🎙️",
+        "color": "#EF4444",
+        "action": { "type": "hotkey", "value": "ctrl+shift+m" }
+      },
+      {
+        "id": "str_1_3",
+        "row": 1,
+        "col": 3,
+        "label": "Light Toggle",
+        "icon": "💡",
+        "color": "#F59E0B",
+        "action": {
+          "type": "webhook",
+          "url": "http://127.0.0.1:8123/api/services/light/toggle",
+          "method": "POST",
+          "body": "{\"entity_id\": \"light.studio\"}"
+        }
+      },
+      {
+        "id": "str_2_0",
+        "row": 2,
+        "col": 0,
+        "label": "Back",
+        "icon": "⬅️",
+        "color": "#475569",
+        "action": { "type": "page", "value": "default" }
+      }
+    ]
+  }
+]

@@ -41,6 +41,9 @@ class DeckViewModel(application: Application) : AndroidViewModel(application), D
     private val _activeProfileId = MutableStateFlow("default")
     val activeProfileId: StateFlow<String> = _activeProfileId.asStateFlow()
 
+    private val _buttonStates = MutableStateFlow<Map<String, Boolean>>(emptyMap())
+    val buttonStates: StateFlow<Map<String, Boolean>> = _buttonStates.asStateFlow()
+
     private val _lastFeedback = MutableStateFlow<Pair<Boolean, String>?>(null)
     val lastFeedback: StateFlow<Pair<Boolean, String>?> = _lastFeedback.asStateFlow()
 
@@ -150,6 +153,7 @@ class DeckViewModel(application: Application) : AndroidViewModel(application), D
         reconnectJob?.cancel()
         reconnectAttempt = 0
         sessionServerName = serverName
+        _buttonStates.value = emptyMap() // the server re-sends current states after auth
         _profiles.value = profiles
         _activeProfileId.value = activeProfileId
         _connectionState.value = ConnectionState.Connected(serverName)
@@ -166,6 +170,14 @@ class DeckViewModel(application: Application) : AndroidViewModel(application), D
         if (_profiles.value.any { it.id == profileId }) {
             _activeProfileId.value = profileId
         }
+    }
+
+    override fun onButtonStates(states: Map<String, Boolean?>) = onMain {
+        val next = _buttonStates.value.toMutableMap()
+        for ((key, value) in states) {
+            if (value == null) next.remove(key) else next[key] = value
+        }
+        _buttonStates.value = next
     }
 
     override fun onActionResult(buttonId: String, ok: Boolean, message: String) = onMain {

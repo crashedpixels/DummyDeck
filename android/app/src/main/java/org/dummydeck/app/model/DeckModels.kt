@@ -51,6 +51,16 @@ sealed interface ConnectionState {
 }
 
 object DeckJsonParser {
+    /** {"p/b": true, "p/c": null} -> map; JSON null means the state is no longer known. */
+    fun parseStates(obj: JSONObject?): Map<String, Boolean?> {
+        if (obj == null) return emptyMap()
+        val out = mutableMapOf<String, Boolean?>()
+        for (key in obj.keys()) {
+            out[key] = if (obj.isNull(key)) null else obj.optBoolean(key)
+        }
+        return out
+    }
+
     fun parseProfiles(array: JSONArray?): List<DeckProfile> {
         if (array == null) return emptyList()
         val result = mutableListOf<DeckProfile>()

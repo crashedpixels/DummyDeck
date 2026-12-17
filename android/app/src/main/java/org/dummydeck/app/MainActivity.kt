@@ -33,6 +33,7 @@ class MainActivity : ComponentActivity() {
             val activeProfileId by vm.activeProfileId.collectAsState()
             val feedback by vm.lastFeedback.collectAsState()
             val keepScreenOn by vm.keepScreenOn.collectAsState()
+            val buttonStates by vm.buttonStates.collectAsState()
 
             val onDeck = connState is ConnectionState.Connected || connState is ConnectionState.Reconnecting
 
@@ -51,6 +52,7 @@ class MainActivity : ComponentActivity() {
                             connectionState = state,
                             profiles = profiles,
                             activeProfileId = activeProfileId,
+                            buttonStates = buttonStates,
                             lastFeedback = feedback,
                             keepScreenOn = keepScreenOn,
                             onSelectProfile = vm::selectProfile,

@@ -27,6 +27,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -35,9 +37,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.dummydeck.app.model.DeckButtonItem
 
+private val OnColor = Color(0xFFFDE047)
+
 @Composable
 fun DeckPad(
     item: DeckButtonItem?,
+    isOn: Boolean = false,
     size: Dp,
     enabled: Boolean,
     onPress: (DeckButtonItem) -> Unit,
@@ -79,8 +84,12 @@ fun DeckPad(
                 )
             )
             .border(
-                width = if (isPressed) 2.dp else 1.dp,
-                color = if (isPressed) Color.White else Color.White.copy(alpha = 0.16f),
+                width = if (isOn) 3.dp else if (isPressed) 2.dp else 1.dp,
+                color = when {
+                    isOn -> OnColor
+                    isPressed -> Color.White
+                    else -> Color.White.copy(alpha = 0.16f)
+                },
                 shape = shape
             )
             .clickable(
@@ -96,6 +105,19 @@ fun DeckPad(
             .padding((size.value * 0.06f).coerceIn(3f, 10f).dp),
         contentAlignment = Alignment.Center
     ) {
+        if (isOn) {
+            Text(
+                text = "ON",
+                color = Color(0xFF1A1A1A),
+                fontSize = (size.value * 0.09f).coerceIn(8f, 12f).sp,
+                fontWeight = FontWeight.ExtraBold,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .background(OnColor, RoundedCornerShape(5.dp))
+                    .padding(horizontal = 4.dp)
+                    .semantics { contentDescription = "on" }
+            )
+        }
         Column(
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.Center,

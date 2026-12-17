@@ -26,6 +26,13 @@ class DeckModelsTest {
     }
 
     @Test
+    fun parsesButtonStates() {
+        val states = DeckJsonParser.parseStates(org.json.JSONObject("""{"p/a": true, "p/b": false, "p/c": null}"""))
+        assertEquals(mapOf("p/a" to true, "p/b" to false, "p/c" to null), states)
+        assertEquals(emptyMap<String, Boolean?>(), DeckJsonParser.parseStates(null))
+    }
+
+    @Test
     fun buildsUrlsFromWhatPeopleType() {
         fun url(h: String, p: Int = 8790) = DeckSocketClient.buildUrl(h, p)?.toString()
         assertEquals("http://192.168.1.5:8790/ws", url("192.168.1.5"))

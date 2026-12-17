@@ -5,6 +5,8 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -44,6 +46,7 @@ class DeckScreenRenderTest {
         DummyDeckTheme {
             DeckScreen(
                 connectionState = state, profiles = profiles, activeProfileId = "main",
+                buttonStates = mapOf("main/b0" to true, "main/b1" to false),
                 lastFeedback = true to "Pressed ctrl+shift+m", keepScreenOn = true,
                 onSelectProfile = {}, onPressButton = {}, onToggleKeepScreenOn = {}, onRetryNow = {}, onDisconnect = {}
             )
@@ -78,6 +81,13 @@ class DeckScreenRenderTest {
         deck(ConnectionState.Connected("Studio-PC"))
         assertAllRowsVisible()
         save("deck_landscape")
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
+    fun onLightShowsOnlyForActiveButtons() {
+        deck(ConnectionState.Connected("Studio-PC"))
+        compose.onAllNodesWithContentDescription("on").assertCountEquals(1)
     }
 
     @Test

@@ -33,6 +33,7 @@ class ServerIntegrationTest {
             events.add("profiles:${profiles.map { it.id }}")
         }
         override fun onSetProfile(profileId: String) { events.add("page:$profileId") }
+        override fun onButtonStates(states: Map<String, Boolean?>) { events.add("states:$states") }
         override fun onActionResult(buttonId: String, ok: Boolean, message: String) {
             events.add("result:$buttonId:$ok:$message")
         }

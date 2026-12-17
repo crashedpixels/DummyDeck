@@ -30,6 +30,9 @@ class DeckSocketClient(
         fun onSetProfile(profileId: String)
         fun onActionResult(buttonId: String, ok: Boolean, message: String)
 
+        /** Live on/off state of app-linked buttons, keyed "profileId/buttonId"; null = unknown. */
+        fun onButtonStates(states: Map<String, Boolean?>)
+
         /** Wrong PIN or locked out. Retrying automatically would only make it worse. */
         fun onAuthRejected(message: String)
 
@@ -147,6 +150,7 @@ class DeckSocketClient(
                 val pid = json.optString("profile_id")
                 if (pid.isNotBlank()) listener.onSetProfile(pid)
             }
+            "button_states" -> listener.onButtonStates(DeckJsonParser.parseStates(json.optJSONObject("states")))
             "action_result" -> {
                 listener.onActionResult(
                     buttonId = json.optString("button_id"),

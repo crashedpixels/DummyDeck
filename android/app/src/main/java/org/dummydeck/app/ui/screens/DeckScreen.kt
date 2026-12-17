@@ -42,6 +42,7 @@ fun DeckScreen(
     connectionState: ConnectionState,
     profiles: List<DeckProfile>,
     activeProfileId: String,
+    buttonStates: Map<String, Boolean>,
     lastFeedback: Pair<Boolean, String>?,
     keepScreenOn: Boolean,
     onSelectProfile: (String) -> Unit,
@@ -128,8 +129,10 @@ fun DeckScreen(
                 for (row in 0 until rows) {
                     Row(horizontalArrangement = Arrangement.spacedBy(PadGap)) {
                         for (col in 0 until cols) {
+                            val item = activeProfile.buttonAt(row, col)
                             DeckPad(
-                                item = activeProfile.buttonAt(row, col),
+                                item = item,
+                                isOn = item != null && buttonStates["${activeProfile.id}/${item.id}"] == true,
                                 size = cell,
                                 enabled = reconnecting == null,
                                 onPress = onPressButton

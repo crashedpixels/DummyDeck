@@ -8,6 +8,7 @@ Run:
 from __future__ import annotations
 
 import argparse
+import ipaddress
 import asyncio
 import base64
 import hashlib
@@ -20,13 +21,16 @@ import struct
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
 
 from actions import ActionExecutor
 from discovery import DISCOVERY_PORT, start_discovery_responder
 from profiles import ProfileStore
 
-WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0C85B11"
+SERVER_VERSION = "1.1.0"
+
+# RFC 6455 section 1.3 magic GUID.
+WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 OP_CONT = 0x0
 OP_TEXT = 0x1
 OP_CLOSE = 0x8
@@ -34,6 +38,61 @@ OP_PING = 0x9
 OP_PONG = 0xA
 
 log = logging.getLogger("opendeck.server")
+
+AUTH_TIMEOUT_S = 15
+LOCAL_IPS = {"127.0.0.1", "::1", "::ffff:127.0.0.1"}
+
+
+def ws_accept_key(ws_key: str) -> str:
+    return base64.b64encode(hashlib.sha1((ws_key + WS_GUID).encode("ascii")).digest()).decode("ascii")
+
+
+class AuthRateLimiter:
+    """Per-IP PIN guessing limiter.
+
+    The first ``free_attempts`` failures are free; each further failure locks the IP
+    out for ``base_lockout`` seconds, doubling up to ``max_lockout``. A success resets.
+    """
+
+    def __init__(
+        self,
+        free_attempts: int = 5,
+        base_lockout: float = 30.0,
+        max_lockout: float = 900.0,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self.free_attempts = free_attempts
+        self.base_lockout = base_lockout
+        self.max_lockout = max_lockout
+        self.clock = clock
+        self._fails: Dict[str, int] = {}
+        self._locked_until: Dict[str, float] = {}
+
+    def retry_after(self, ip: str) -> float:
+        """Seconds until ``ip`` may try again (0 when it may try now)."""
+        return max(0.0, self._locked_until.get(ip, 0.0) - self.clock())
+
+    def failure(self, ip: str) -> None:
+        n = self._fails.get(ip, 0) + 1
+        self._fails[ip] = n
+        if n >= self.free_attempts:
+            lock = min(self.max_lockout, self.base_lockout * 2 ** (n - self.free_attempts))
+            self._locked_until[ip] = self.clock() + lock
+            log.warning("PIN failure #%d from %s; locked out for %ds", n, ip, lock)
+
+    def success(self, ip: str) -> None:
+        self._fails.pop(ip, None)
+        self._locked_until.pop(ip, None)
+
+
+def _host_only(host_header: str) -> str:
+    """Strip the port from a Host header value, handling [IPv6]:port."""
+    h = host_header.strip().lower()
+    if h.startswith("["):
+        return h[1:h.find("]")] if "]" in h else h
+    if h.count(":") == 1:
+        return h.split(":", 1)[0]
+    return h
 
 
 def get_lan_ips() -> List[str]:
@@ -122,7 +181,9 @@ async def ws_read_frame(reader: asyncio.StreamReader) -> Tuple[int, bytes, bool]
 class WsClient:
     writer: asyncio.StreamWriter
     remote: str
+    remote_ip: str = ""
     authenticated: bool = False
+    active_profile_id: str = "default"
     device_name: str = "Unknown device"
     connected_at: float = field(default_factory=time.time)
 
@@ -154,6 +215,8 @@ class OpenDeckServer:
         store: ProfileStore,
         static_dir: Path,
         allow_shell: bool = False,
+        allowed_hosts: Iterable[str] = (),
+        limiter: Optional[AuthRateLimiter] = None,
     ) -> None:
         self.host = host
         self.port = port
@@ -161,12 +224,14 @@ class OpenDeckServer:
         self.store = store
         self.static_dir = static_dir
         self.allow_shell = allow_shell
-        self.active_profile_id = store.first_profile_id()
         self.clients: Set[WsClient] = set()
-        self.executor = ActionExecutor(
-            allow_shell=allow_shell,
-            on_switch_profile=self.broadcast_profile_switch,
-        )
+        self.executor = ActionExecutor(allow_shell=allow_shell)
+        self.limiter = limiter or AuthRateLimiter()
+        hostname = (socket.gethostname() or "").lower()
+        self.allowed_hostnames = {"localhost", hostname, f"{hostname}.local"} | {
+            h.strip().lower() for h in allowed_hosts if h.strip()
+        }
+        self.allowed_hostnames.discard("")
 
     @property
     def pin(self) -> str:
@@ -188,21 +253,60 @@ class OpenDeckServer:
         for client in dead:
             self.clients.discard(client)
 
-    async def broadcast_profile_switch(self, profile_id: str) -> None:
-        self.active_profile_id = profile_id
-        await self.broadcast({"type": "set_profile", "profile_id": profile_id})
+    def has_profile(self, profile_id: str) -> bool:
+        return any(p["id"] == profile_id for p in self.store.profiles)
 
     async def broadcast_profiles_updated(self) -> None:
-        valid_ids = {p["id"] for p in self.store.profiles}
-        if self.active_profile_id not in valid_ids:
-            self.active_profile_id = self.store.first_profile_id()
-        await self.broadcast(
-            {
-                "type": "profiles_updated",
-                "profiles": self.store.profiles,
-                "active_profile_id": self.active_profile_id,
-            }
-        )
+        for client in list(self.clients):
+            if not client.authenticated:
+                continue
+            if not self.has_profile(client.active_profile_id):
+                client.active_profile_id = self.store.first_profile_id()
+            try:
+                await client.send_json(
+                    {
+                        "type": "profiles_updated",
+                        "profiles": self.store.profiles,
+                        "active_profile_id": client.active_profile_id,
+                    }
+                )
+            except OSError:
+                self.clients.discard(client)
+
+    # ------------------------------------------------------------ request checks
+
+    def host_allowed(self, headers: Dict[str, str]) -> bool:
+        """Reject DNS-rebinding: the Host must be an IP literal or a known name of this PC."""
+        raw = headers.get("host", "")
+        if not raw:
+            return False
+        host = _host_only(raw)
+        try:
+            ipaddress.ip_address(host)
+            return True
+        except ValueError:
+            return host in self.allowed_hostnames
+
+    @staticmethod
+    def origin_allowed(headers: Dict[str, str]) -> bool:
+        """Reject cross-site browser requests. Native clients (Android) send no Origin."""
+        origin = headers.get("origin")
+        if origin is None:
+            return True
+        host = headers.get("host", "").strip().lower()
+        return origin.strip().lower() in {f"http://{host}", f"https://{host}"}
+
+    def pin_matches(self, supplied: str) -> bool:
+        return bool(supplied) and secrets.compare_digest(supplied.encode(), self.pin.encode())
+
+    @staticmethod
+    def supplied_pin(headers: Dict[str, str]) -> str:
+        pin = headers.get("x-opendeck-pin", "").strip()
+        if not pin:
+            auth = headers.get("authorization", "").strip()
+            if auth.lower().startswith("bearer "):
+                pin = auth[7:].strip()
+        return pin
 
     async def handle_connection(
         self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
@@ -234,17 +338,36 @@ class OpenDeckServer:
                 k, v = line.split(":", 1)
                 headers[k.strip().lower()] = v.strip()
 
+        if not self.host_allowed(headers):
+            log.warning("Rejected request from %s with Host %r", remote, headers.get("host"))
+            await self._send_http_json(writer, 421, {"error": "Unrecognised Host header"}, close=True)
+            return
+        if not self.origin_allowed(headers):
+            log.warning("Rejected cross-origin request from %s (Origin %r)", remote, headers.get("origin"))
+            await self._send_http_json(writer, 403, {"error": "Cross-origin request refused"}, close=True)
+            return
+
         if headers.get("upgrade", "").lower() == "websocket" and path == "/ws":
-            await self._handle_websocket(reader, writer, headers, remote)
+            await self._handle_websocket(reader, writer, headers, remote, remote_ip)
             return
 
         body = b""
-        content_len = int(headers.get("content-length", "0") or "0")
+        try:
+            content_len = int(headers.get("content-length", "0") or "0")
+            if content_len < 0:
+                raise ValueError
+        except ValueError:
+            await self._send_http_json(writer, 400, {"error": "Bad Content-Length"}, close=True)
+            return
         if content_len > 0:
             if content_len > 2 * 1024 * 1024:
-                await self._send_http_json(writer, 413, {"error": "Payload too large"})
+                await self._send_http_json(writer, 413, {"error": "Payload too large"}, close=True)
                 return
-            body = await asyncio.wait_for(reader.readexactly(content_len), timeout=10)
+            try:
+                body = await asyncio.wait_for(reader.readexactly(content_len), timeout=10)
+            except (asyncio.TimeoutError, asyncio.IncompleteReadError):
+                writer.close()
+                return
 
         await self._handle_http(writer, method, path, headers, body, remote_ip)
 
@@ -254,6 +377,7 @@ class OpenDeckServer:
         writer: asyncio.StreamWriter,
         headers: Dict[str, str],
         remote: str,
+        remote_ip: str,
     ) -> None:
         ws_key = headers.get("sec-websocket-key", "")
         if not ws_key:
@@ -262,9 +386,7 @@ class OpenDeckServer:
             writer.close()
             return
 
-        accept = base64.b64encode(
-            hashlib.sha1((ws_key + WS_GUID).encode("ascii")).digest()
-        ).decode("ascii")
+        accept = ws_accept_key(ws_key)
         handshake = (
             "HTTP/1.1 101 Switching Protocols\r\n"
             "Upgrade: websocket\r\n"
@@ -274,14 +396,29 @@ class OpenDeckServer:
         writer.write(handshake.encode("ascii"))
         await writer.drain()
 
-        client = WsClient(writer=writer, remote=remote)
+        client = WsClient(
+            writer=writer,
+            remote=remote,
+            remote_ip=remote_ip,
+            active_profile_id=self.store.first_profile_id(),
+        )
         self.clients.add(client)
         log.info("WebSocket connected: %s", remote)
 
         frag_chunks: List[bytes] = []
         try:
             while True:
-                opcode, payload, fin = await ws_read_frame(reader)
+                if client.authenticated:
+                    opcode, payload, fin = await ws_read_frame(reader)
+                else:
+                    remaining = AUTH_TIMEOUT_S - (time.time() - client.connected_at)
+                    try:
+                        opcode, payload, fin = await asyncio.wait_for(
+                            ws_read_frame(reader), timeout=max(0.1, remaining)
+                        )
+                    except asyncio.TimeoutError:
+                        await client.close(4001, "Authentication timeout")
+                        break
                 if opcode == OP_CLOSE:
                     await client.close(1000)
                     break
@@ -305,7 +442,7 @@ class OpenDeckServer:
                     keep_open = await self._handle_ws_message(client, data)
                     if not keep_open:
                         break
-        except (asyncio.IncompleteReadError, ConnectionResetError, OSError, ValueError) as exc:
+        except (asyncio.IncompleteReadError, OSError, ValueError) as exc:
             log.debug("WebSocket %s disconnected: %s", remote, exc)
         finally:
             self.clients.discard(client)
@@ -323,22 +460,41 @@ class OpenDeckServer:
             return True
 
         if mtype == "auth":
-            supplied_pin = str(msg.get("pin", "")).strip()
-            if not secrets.compare_digest(supplied_pin, self.pin):
-                await client.send_json({"type": "auth_error", "message": "Invalid pairing PIN"})
+            wait = self.limiter.retry_after(client.remote_ip)
+            if wait > 0:
+                await client.send_json(
+                    {
+                        "type": "auth_error",
+                        "code": "rate_limited",
+                        "retry_after": int(wait) + 1,
+                        "message": f"Too many wrong PINs. Try again in {int(wait) + 1}s.",
+                    }
+                )
+                await client.close(4029, "Rate limited")
+                return False
+            if not self.pin_matches(str(msg.get("pin", "")).strip()):
+                self.limiter.failure(client.remote_ip)
+                await client.send_json(
+                    {"type": "auth_error", "code": "invalid_pin", "message": "Invalid pairing PIN"}
+                )
                 await client.close(4001, "Invalid PIN")
                 return False
 
+            self.limiter.success(client.remote_ip)
             client.authenticated = True
             client.device_name = str(msg.get("device_name", "Android Device"))[:64]
+            requested = str(msg.get("active_profile_id", ""))
+            if self.has_profile(requested):
+                client.active_profile_id = requested
             log.info("Authenticated client %s (%s)", client.device_name, client.remote)
             await client.send_json(
                 {
                     "type": "auth_ok",
                     "server_name": self.server_name,
+                    "server_version": SERVER_VERSION,
                     "shell_enabled": self.allow_shell,
                     "profiles": self.store.profiles,
-                    "active_profile_id": self.active_profile_id,
+                    "active_profile_id": client.active_profile_id,
                 }
             )
             return True
@@ -349,7 +505,7 @@ class OpenDeckServer:
             return False
 
         if mtype == "press":
-            profile_id = str(msg.get("profile_id", self.active_profile_id))
+            profile_id = str(msg.get("profile_id", client.active_profile_id))
             button_id = str(msg.get("button_id", ""))
             _, btn = self.store.find_button(profile_id, button_id)
             if btn is None:
@@ -365,6 +521,13 @@ class OpenDeckServer:
 
             log.info("[%s] Press %s/%s (%s)", client.device_name, profile_id, button_id, btn["label"])
             res = await self.executor.execute(btn["action"])
+            if res.switch_profile_id:
+                if self.has_profile(res.switch_profile_id):
+                    client.active_profile_id = res.switch_profile_id
+                    await client.send_json({"type": "set_profile", "profile_id": res.switch_profile_id})
+                else:
+                    res.ok = False
+                    res.message = f"Page '{res.switch_profile_id}' does not exist"
             await client.send_json(
                 {
                     "type": "action_result",
@@ -377,17 +540,39 @@ class OpenDeckServer:
 
         if mtype == "set_profile":
             target = str(msg.get("profile_id", ""))
-            if any(p["id"] == target for p in self.store.profiles):
-                self.active_profile_id = target
+            if self.has_profile(target):
+                client.active_profile_id = target
             return True
 
+        await client.send_json({"type": "error", "message": f"Unknown message type: {mtype!r}"})
         return True
 
-    def _is_authorized_http(self, headers: Dict[str, str], remote_ip: str) -> bool:
-        if remote_ip in {"127.0.0.1", "::1"}:
+    async def _authorize_http(
+        self, writer: asyncio.StreamWriter, headers: Dict[str, str], remote_ip: str
+    ) -> bool:
+        """Every API call needs the PIN (X-OpenDeck-Pin or Authorization: Bearer).
+
+        Requiring a custom header also means browsers must send a CORS preflight,
+        which this server never approves, so other websites cannot call the API.
+        """
+        wait = self.limiter.retry_after(remote_ip)
+        if wait > 0:
+            await self._send_http_json(
+                writer, 429, {"error": f"Too many wrong PINs. Try again in {int(wait) + 1}s."}
+            )
+            return False
+        supplied = self.supplied_pin(headers)
+        if self.pin_matches(supplied):
+            self.limiter.success(remote_ip)
             return True
-        supplied = headers.get("x-opendeck-pin", "").strip()
-        return bool(supplied) and secrets.compare_digest(supplied, self.pin)
+        if supplied:
+            self.limiter.failure(remote_ip)
+        await self._send_http_json(writer, 401, {"error": "PIN required"})
+        return False
+
+    @staticmethod
+    def _is_json(headers: Dict[str, str]) -> bool:
+        return headers.get("content-type", "").split(";")[0].strip().lower() == "application/json"
 
     async def _handle_http(
         self,
@@ -400,56 +585,67 @@ class OpenDeckServer:
     ) -> None:
         try:
             if path == "/api/info" and method == "GET":
-                is_local = remote_ip in {"127.0.0.1", "::1"}
+                # Public, read-only. The PIN is only revealed to a browser on this PC
+                # (Host/Origin checks above stop other sites and DNS rebinding).
+                is_local = remote_ip in LOCAL_IPS
+                authed = is_local or self.pin_matches(self.supplied_pin(headers))
                 payload: Dict[str, Any] = {
                     "server_name": self.server_name,
+                    "server_version": SERVER_VERSION,
                     "port": self.port,
                     "lan_ips": get_lan_ips(),
                     "shell_enabled": self.allow_shell,
-                    "connected_clients": [
+                    "is_local": is_local,
+                }
+                if authed:
+                    payload["connected_clients"] = [
                         {"device_name": c.device_name, "remote": c.remote}
                         for c in self.clients
                         if c.authenticated
-                    ],
-                }
+                    ]
                 if is_local:
                     payload["pin"] = self.pin
                 await self._send_http_json(writer, 200, payload)
                 return
 
+            if path.startswith("/api/") and not await self._authorize_http(writer, headers, remote_ip):
+                return
+
+            if method in {"PUT", "POST"} and path.startswith("/api/") and not self._is_json(headers):
+                await self._send_http_json(writer, 415, {"error": "Content-Type must be application/json"})
+                return
+
             if path == "/api/profiles" and method == "GET":
-                if not self._is_authorized_http(headers, remote_ip):
-                    await self._send_http_json(writer, 401, {"error": "PIN required"})
-                    return
                 await self._send_http_json(writer, 200, {"profiles": self.store.profiles})
                 return
 
             if path == "/api/profiles" and method == "PUT":
-                if not self._is_authorized_http(headers, remote_ip):
-                    await self._send_http_json(writer, 401, {"error": "PIN required"})
-                    return
                 try:
                     data = json.loads(body.decode("utf-8"))
                     profiles = data.get("profiles", data) if isinstance(data, dict) else data
                     self.store.replace_all(profiles)
                     await self.broadcast_profiles_updated()
                     await self._send_http_json(writer, 200, {"ok": True, "profiles": self.store.profiles})
-                except (ValueError, json.JSONDecodeError) as exc:
+                except (ValueError, TypeError, UnicodeDecodeError) as exc:
                     await self._send_http_json(writer, 400, {"error": str(exc)})
                 return
 
             if path == "/api/test" and method == "POST":
-                if not self._is_authorized_http(headers, remote_ip):
-                    await self._send_http_json(writer, 401, {"error": "PIN required"})
-                    return
                 try:
                     data = json.loads(body.decode("utf-8"))
-                    res = await self.executor.execute(data.get("action", {}))
+                    action = self.store._validate_action(data.get("action", {}))
+                    res = await self.executor.execute(action)
+                    if res.switch_profile_id and not self.has_profile(res.switch_profile_id):
+                        res.ok, res.message = False, f"Page '{res.switch_profile_id}' does not exist"
                     await self._send_http_json(
                         writer, 200, {"ok": res.ok, "message": res.message}
                     )
-                except (ValueError, json.JSONDecodeError) as exc:
+                except (ValueError, TypeError, AttributeError, UnicodeDecodeError) as exc:
                     await self._send_http_json(writer, 400, {"error": str(exc)})
+                return
+
+            if path.startswith("/api/"):
+                await self._send_http_json(writer, 404, {"error": "Unknown API endpoint"})
                 return
 
             if method == "GET":
@@ -468,6 +664,8 @@ class OpenDeckServer:
                 return
 
             await self._send_http_json(writer, 405, {"error": "Method not allowed"})
+        except (OSError, asyncio.IncompleteReadError):
+            pass
         finally:
             try:
                 writer.close()
@@ -476,10 +674,15 @@ class OpenDeckServer:
                 pass
 
     async def _send_http_json(
-        self, writer: asyncio.StreamWriter, status: int, obj: Dict[str, Any]
+        self, writer: asyncio.StreamWriter, status: int, obj: Dict[str, Any], close: bool = False
     ) -> None:
         raw = json.dumps(obj, ensure_ascii=False).encode("utf-8")
         await self._send_http_bytes(writer, status, raw, "application/json; charset=utf-8")
+        if close:
+            try:
+                writer.close()
+            except OSError:
+                pass
 
     async def _send_http_bytes(
         self, writer: asyncio.StreamWriter, status: int, body: bytes, content_type: str
@@ -490,13 +693,20 @@ class OpenDeckServer:
             401: "Unauthorized",
             404: "Not Found",
             405: "Method Not Allowed",
+            403: "Forbidden",
             413: "Payload Too Large",
-        }.get(status, "OK")
+            415: "Unsupported Media Type",
+            421: "Misdirected Request",
+            429: "Too Many Requests",
+        }.get(status, "Error")
         header = (
             f"HTTP/1.1 {status} {reason}\r\n"
             f"Content-Type: {content_type}\r\n"
             f"Content-Length: {len(body)}\r\n"
             "Cache-Control: no-store\r\n"
+            "X-Content-Type-Options: nosniff\r\n"
+            "X-Frame-Options: DENY\r\n"
+            "Content-Security-Policy: frame-ancestors 'none'\r\n"
             "Connection: close\r\n\r\n"
         ).encode("ascii")
         writer.write(header + body)
@@ -518,6 +728,7 @@ async def run_server(args: argparse.Namespace) -> None:
         store=store,
         static_dir=static_dir,
         allow_shell=args.allow_shell,
+        allowed_hosts=args.allowed_host,
     )
 
     server = await asyncio.start_server(app.handle_connection, host=args.host, port=args.port)
@@ -559,6 +770,13 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--config", default=None, help="Path to config.json")
     parser.add_argument("--profiles", default=None, help="Path to profiles.json")
     parser.add_argument("--allow-shell", action="store_true", help="Enable shell command actions")
+    parser.add_argument(
+        "--allowed-host",
+        action="append",
+        default=[],
+        metavar="NAME",
+        help="Extra hostname the Config Studio may be opened under (repeatable)",
+    )
     parser.add_argument("--reset-pin", action="store_true", help="Regenerate pairing PIN on start")
     parser.add_argument("--verbose", action="store_true", help="Enable debug logging")
     return parser.parse_args()

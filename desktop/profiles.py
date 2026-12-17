@@ -19,10 +19,12 @@ ALLOWED_ACTION_TYPES = {
     "delay",
     "multi",
 }
+MAX_MULTI_DEPTH = 4
+MAX_MULTI_STEPS = 50
 
 
 class ProfileStore:
-    """Thread-safe JSON-backed store for OpenDeck profiles."""
+    """JSON-backed store for OpenDeck profiles (used from a single asyncio loop)."""
 
     def __init__(self, path: Path) -> None:
         self.path = path
@@ -76,7 +78,7 @@ class ProfileStore:
         return self.profiles[0]["id"] if self.profiles else "default"
 
     @staticmethod
-    def _validate_action(action: Any) -> Dict[str, Any]:
+    def _validate_action(action: Any, depth: int = 0) -> Dict[str, Any]:
         if not isinstance(action, dict):
             raise ValueError("Button action must be an object.")
         action_type = str(action.get("type", "")).strip().lower()
@@ -85,10 +87,29 @@ class ProfileStore:
         cleaned = dict(action)
         cleaned["type"] = action_type
         if action_type == "multi":
+            if depth >= MAX_MULTI_DEPTH:
+                raise ValueError("Multi actions may be nested at most 4 levels deep.")
             steps = cleaned.get("steps", [])
             if not isinstance(steps, list):
                 raise ValueError("Multi action requires a list of steps.")
-            cleaned["steps"] = [ProfileStore._validate_action(s) for s in steps]
+            if len(steps) > MAX_MULTI_STEPS:
+                raise ValueError(f"Multi action has more than {MAX_MULTI_STEPS} steps.")
+            cleaned["steps"] = [ProfileStore._validate_action(s, depth + 1) for s in steps]
+        elif action_type == "delay":
+            try:
+                cleaned["value"] = max(0, min(int(cleaned.get("value") or 0), 30000))
+            except (TypeError, ValueError):
+                raise ValueError("Delay value must be a number of milliseconds.") from None
+        elif action_type == "webhook":
+            headers = cleaned.get("headers")
+            if headers in (None, "", {}):
+                cleaned.pop("headers", None)
+            elif not isinstance(headers, dict) or not all(
+                isinstance(k, str) and k.strip() and isinstance(v, (str, int, float)) for k, v in headers.items()
+            ):
+                raise ValueError("Webhook headers must be an object of name: value strings.")
+            else:
+                cleaned["headers"] = {k.strip(): str(v) for k, v in headers.items()}
         return cleaned
 
     @staticmethod

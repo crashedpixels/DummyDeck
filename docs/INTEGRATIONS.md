@@ -1,0 +1,99 @@
+# App integrations: setup guide
+
+DummyDeck connects to your streaming apps itself. Their actions then show up in Config Studio's pad editor, and buttons that have an on/off state light up on your phone (a yellow ring with an **ON** badge).
+
+Open **Config Studio → Integrations**, tick **Enabled**, fill in the fields and press **Save & Connect**. The badge then shows **Connected**, **Waiting** (it needs something from you), **Needs setup** or **Error**, with the reason underneath. Settings are saved in `desktop/config.json` on your PC, so keep that file private.
+
+DummyDeck reconnects by itself whenever an app is closed and opened again.
+
+| App | What buttons can do | Lights up when… |
+|---|---|---|
+| OBS Studio | Switch scene, mute/unmute audio, show/hide source, record, pause, stream, replay buffer, save replay, virtual cam, studio-mode transition | Scene is live, source muted or visible, recording, streaming… |
+| VTube Studio | Trigger hotkey, expression on/off, load model | Expression active, model loaded |
+| DummyTuber | Expression, clear, reaction, motion, background, run rule, re-center, show/hide UI, post to Discord | Expression active |
+| Twitch | Clip, marker, chat message, title, category, ad, raid, shoutout, chat modes, on-air light | Live, chat mode on |
+| Discord | Mute, deafen, push-to-talk mode, mic and output volume, join or leave a voice channel | Muted, deafened, PTT, in that channel |
+| GoXLR Utility | Fader mute, mic (cough) mute, effects (FX, megaphone, robot, hard tune), profile, mic profile, volume | Muted, effect on, profile loaded |
+| GoXLR App (official) | Load profile, routing table | (it doesn't report its state) |
+| Streamer.bot | Run any action | — |
+
+Every on/off action has a **Mode**: `toggle`, `on` or `off`. Use `on`/`off` in multi-step sequences so a step always ends in the same state.
+
+---
+
+## OBS Studio
+1. In OBS: **Tools → WebSocket Server Settings → Enable WebSocket server**.
+2. Click **Show Connect Info** and copy the password.
+3. In DummyDeck: host `127.0.0.1`, port `4455`, then paste the password.
+
+Needs OBS 28 or newer (obs-websocket v5 is built in). If OBS runs on another PC, use that PC's IP.
+
+## VTube Studio
+1. In VTube Studio: **Settings → General → Start API** (port 8001).
+2. In DummyDeck: enable, then **Save & Connect**.
+3. VTube Studio shows a popup asking to allow the "DummyDeck" plugin. Click **Allow**.
+
+The token is saved automatically. To revoke access, remove DummyDeck from VTube Studio's plugin list.
+
+## DummyTuber
+The easiest way is to press **Add DummyTuber page to DummyDeck** in DummyTuber. It needs the DummyDeck PIN once, then sets this integration up for you (port and token) and adds a page of buttons.
+
+To set it up by hand: in DummyTuber, turn on **Stream integrations → Control API**, then copy its port (default 18765) and token, if you set one, into DummyDeck.
+
+## Twitch
+Twitch requires each tool to have an "application". It's free and takes about two minutes:
+1. Go to https://dev.twitch.tv/console/apps and click **Register Your Application**.
+2. **Name:** anything unique, e.g. `DummyDeck-<yourname>`. **OAuth Redirect URL:** `http://localhost`. **Category:** Application Integration. **Client Type: Public**.
+3. Open the app and copy its **Client ID**. You don't need a secret. If you already made one for DummyTuber, you can reuse that Client ID.
+4. In DummyDeck: paste the Client ID, enable, **Save & Connect**, then press **Sign in**.
+5. The card shows a code. Open the link (twitch.tv/activate), enter the code and approve.
+
+DummyDeck asks for these permissions: clips, stream markers, title/category, ads, raids, chat messages, shoutouts and chat settings. It refreshes its sign-in by itself. Use **Sign out** to revoke it.
+
+## Discord
+Discord only lets approved apps or up to **50 testers listed on the app** control voice settings over its local API (RPC). Elgato's plugin is approved; DummyDeck works by making **you** a tester of your own app:
+1. Go to https://discord.com/developers/applications and click **New Application** (any name).
+2. Under **OAuth2**:
+   - copy the **Client ID**;
+   - click **Reset Secret** and copy the **Client Secret**;
+   - under **Redirects**, add `http://localhost`.
+3. Under **App Testers** (sometimes under **App Settings**), add your Discord username, then accept the invite Discord emails you.
+4. In DummyDeck: paste the ID and secret, enable, **Save & Connect**. The Discord **desktop app** must be running.
+5. Press **Sign in**. Discord shows an **Authorize** popup; click it.
+
+Notes:
+- Discord resets any voice setting an app changed when that app disconnects. DummyDeck stays connected while it runs, but stopping the DummyDeck server undoes its mute or deafen.
+- Only one app at a time can change Discord voice settings over RPC.
+- **To find a voice channel ID:** in Discord **Settings → Advanced → Developer Mode**, then right-click the channel → **Copy Channel ID**.
+- **If the sign-in step fails with "invalid_client" or similar:** check the secret, the redirect URL, and that you accepted the tester invite.
+
+## GoXLR
+**GoXLR Utility** (recommended, full control and live state):
+1. Install it from https://github.com/GoXLR-on-Linux/goxlr-utility (Windows and Linux).
+2. In DummyDeck: host `127.0.0.1`, port `14564`. Leave **Device serial** empty unless you have more than one GoXLR.
+
+**Official GoXLR App** (TC-Helicon): it has no public API. Its Stream Deck support works by connecting *out* to port 6805, where DummyDeck stands in for Elgato's plugin. The setup:
+1. Close Elgato's Stream Deck software, because both use port 6805.
+2. In DummyDeck: enable **GoXLR App (official)** and **Save & Connect**. It shows "Waiting for the GoXLR App".
+3. In the GoXLR App: open the Stream Deck setting and click **Connect to Stream Deck**. The GoXLR App only does this at startup or when clicked.
+
+Only **profile changes** and the **routing table** are supported. They're the parts of this protocol the community has worked out ([goxlr-bridge](https://github.com/dmarcak/goxlr-bridge), [GoXLR-TouchPortal-Plugin](https://github.com/oddbear/GoXLR-TouchPortal-Plugin)). Mute and effects need GoXLR Utility.
+
+## Streamer.bot
+1. In Streamer.bot: **Servers/Clients → WebSocket Server → Start Server** (default `127.0.0.1:8080`, endpoint `/`). Tick **Auto Start**.
+2. If you turned on authentication there, copy the password into DummyDeck.
+3. The action list in Config Studio is filled from Streamer.bot.
+
+---
+
+## How well each one is tested
+Every integration is tested automatically against a simulated version of the app that speaks its real protocol (`desktop/tests/test_integrations.py`). That includes OBS's and Streamer.bot's password challenge, VTube Studio's Allow flow, Twitch's device sign-in and token refresh, Discord's IPC framing and sign-in, GoXLR Utility's status patches, and the GoXLR App's connection. None of them has been tried against the real apps yet. Confidence by app:
+
+- **High** (protocols are publicly documented): OBS, VTube Studio, DummyTuber (tested end to end with DummyTuber's own code), Twitch.
+- **Medium:**
+  - Discord RPC: documented, but Discord's approval rules for testers change from time to time.
+  - Streamer.bot's WebSocket handshake.
+  - GoXLR Utility: built from its source code and its own Stream Deck plugin.
+- **Lower:** the official GoXLR App. The protocol is reverse-engineered by the community and not documented.
+
+If something doesn't work with your real app, the card's message and the server log (`--verbose`) show what was sent and why it failed.

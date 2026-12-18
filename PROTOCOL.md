@@ -1,4 +1,4 @@
-# DummyDeck Wire Protocol v1.1
+# DummyDeck Wire Protocol v1.2
 
 DummyDeck uses three local-network interfaces:
 
@@ -6,7 +6,7 @@ DummyDeck uses three local-network interfaces:
 2. **WebSocket JSON Control Channel** (TCP `8790`, path `/ws`): syncs deck layouts to phones and triggers actions.
 3. **REST API** (TCP `8790`, `/api/*`): used by Config Studio.
 
-Changes from v1 are marked **(1.1)**.
+Changes from v1 are marked **(1.1)** or **(1.2)**.
 
 ---
 
@@ -128,7 +128,17 @@ When profiles are saved in Config Studio, the server pushes them to every authen
 { "type": "profiles_updated", "profiles": [ /* ... */ ], "active_profile_id": "default" }
 ```
 
-### 2.6 Errors
+### 2.6 Live Button State (`button_states`) (1.2)
+
+Buttons whose action reports state (an OBS scene, a muted input, a DummyTuber expression…) carry an on/off value, keyed `"<profile_id>/<button_id>"`. Right after `auth_ok` the server sends every known state. After that it sends only changes:
+
+```json
+{ "type": "button_states", "states": { "default/btn_0_3": true, "streaming/str_1_2": false } }
+```
+
+A key whose value is `null` means its state is no longer known: the app disconnected, or the button changed. Clients should show it as a normal button.
+
+### 2.7 Errors
 
 Invalid JSON or an unknown message `type` gets this reply, and the socket stays open:
 
@@ -154,6 +164,11 @@ Request rules:
 | `GET /api/profiles` | `{ "profiles": [...] }` |
 | `PUT /api/profiles` | Body `{ "profiles": [...] }`. Validates, saves atomically and broadcasts `profiles_updated`. Returns `400` with `error` if validation fails. |
 | `POST /api/test` | Body `{ "action": {...} }`. Runs one action on the PC and returns `{ "ok", "message" }`. |
+| `GET /api/button-states` **(1.2)** | `{ "states": { "profile/button": bool } }` for every button with a known state. |
+| `GET /api/integrations` **(1.2)** | Every integration: `name`, `title`, `enabled`, `status` (`connected`, `connecting`, `waiting`, `needs setup`, `disconnected`, `error`, `disabled`), `status_message`, `settings` (secrets masked as `••••••••`), `fields`, `ops` (actions and their params), `has_login`, `extra`. |
+| `GET/PUT /api/integrations/<name>` **(1.2)** | Read one, or update it with `{ "enabled": bool, "settings": {...} }`. Sending the mask leaves a secret unchanged. The integration reconnects. |
+| `GET /api/integrations/<name>/options` **(1.2)** | Choices from the live app, e.g. `{ "options": { "scenes": [...], "inputs": [...] } }`. |
+| `POST /api/integrations/<name>/login` / `logout` **(1.2)** | Twitch: starts the device sign-in and returns `user_code` and `verification_uri`. Discord: opens Discord's Authorize popup and waits for it. |
 
 ---
 
@@ -185,7 +200,11 @@ Limits:
 - Colours are `#RRGGBB`; an invalid colour becomes `#334155`.
 - Profile IDs and button IDs (within a profile) must be unique.
 
-Action types: `hotkey`, `url`, `webhook`, `text`, `shell`, `page`, `delay` and `multi`.
+Action types: `hotkey`, `url`, `webhook`, `text`, `shell`, `page`, `delay` and `multi`. **(1.2)** Also the app types `obs`, `vts`, `dummytuber`, `twitch`, `discord`, `goxlr`, `goxlr_app` and `streamerbot`. They need an `op`, plus that action's parameters, and most on/off actions take `mode` (`toggle`, `on` or `off`). `GET /api/integrations` lists every op and its parameters. Example:
+
+```json
+{ "type": "obs", "op": "mute", "input": "Mic/Aux", "mode": "toggle" }
+```
 
 `webhook` takes these fields:
 - `url` (or `value`): the target `http(s)` URL.

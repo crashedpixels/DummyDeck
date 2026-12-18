@@ -1,15 +1,33 @@
 # DummyDeck: Project Status
 
-_Last updated: 2026-12-17 (v1.1.0)._ This file tracks what works, how it was checked, and what's next.
+_Last updated: 2026-12-17 (v1.2.0)._ This file tracks what works, how it was checked, and what's next. DummyDeck was called "OpenDeck" up to v1.1; it was renamed because an established open-source project already uses that name.
 
 ## TL;DR
 
 | Part | State |
 |---|---|
-| Desktop server | ✅ Works. Standard WebSocket clients connect, the API is locked down, PIN guessing is rate limited, and each phone has its own page. 51 automated tests. |
-| Config Studio | ✅ Works on the PC and from other devices (PIN login). Edits pages, all action types, multi-step sequences and webhook headers. |
-| Android app | ✅ Builds from the command line. Pairs with the real server, auto-reconnects, and fits the grid in portrait and landscape. |
-| Not yet verified | Real Android device, Windows and macOS key sending, rendering tests (see "Verification gaps"). |
+| Desktop server | ✅ Works. Secure pairing, per-phone pages, a portable action engine, and **8 app integrations with live button state**. 64 automated tests. |
+| Config Studio | ✅ Edits pages and pads, with an **Integrations** screen (settings, status, sign-in) and app actions whose dropdowns are filled from the live app. Works on the PC and from other devices (PIN). |
+| Android app | ✅ Builds from the command line. Pairs with the real server, auto-reconnects, fits portrait and landscape, and shows the **ON** light for app-linked buttons. |
+| DummyTuber | ✅ The branch `claude/dummydeck-support` in DummyTuber sends the PIN and adds native buttons with state. Tested end to end against the real DummyDeck server. |
+| Not yet verified | Real phone, Windows and macOS key sending, the real third-party apps, Android rendering tests. See "Verification gaps". |
+
+---
+
+## Integrations (v1.2)
+
+Integrations are set up in Config Studio → Integrations. The setup guide is [`docs/INTEGRATIONS.md`](docs/INTEGRATIONS.md).
+
+| App | API | Actions | Live state | Confidence |
+|---|---|---|---|---|
+| OBS Studio | obs-websocket v5 | Scene, mute, source visibility, record and pause, stream, replay and save, virtual cam, studio transition | ✅ | High |
+| VTube Studio | Public API, port 8001 | Hotkey, expression, model | ✅ expressions and model | High |
+| DummyTuber | Control API, port 18765 | Expression, clear, reaction, motion, background, rule, center, UI, Discord post | ✅ expressions | High (end to end with DummyTuber's code) |
+| Twitch | Helix + device sign-in | Clip, marker, chat, title, category, ad, raid, shoutout, chat modes, on-air light | ✅ live and chat modes | High |
+| Discord | Local RPC (IPC) | Mute, deafen, PTT mode, mic and output volume, join or leave voice | ✅ | Medium (tester gating) |
+| GoXLR Utility | WebSocket, port 14564 | Fader and cough mute, effects, profile, mic profile, volume | ✅ | Medium |
+| GoXLR App (official) | Stands in for the Stream Deck plugin on port 6805 | Profile, routing | — | Lower (reverse-engineered) |
+| Streamer.bot | WebSocket, port 8080 | Run any action | — | Medium |
 
 ---
 
@@ -17,63 +35,61 @@ _Last updated: 2026-12-17 (v1.1.0)._ This file tracks what works, how it was che
 
 | Check | Result |
 |---|---|
-| `python3 -m unittest discover -s desktop/tests` | **51 passed.** Real sockets: handshake against the RFC 6455 test vector, auth, wrong PIN, rate limiting, auth timeout, per-device pages, cross-site, DNS-rebinding and content-type refusals, PIN header and Bearer, profile validation, webhooks with headers against a local HTTP server, Linux and macOS backends with stubbed tools, Windows key-event building. |
-| Config Studio in headless Chromium | Ran on the PC itself (PIN auto-filled) and from a LAN address (PIN prompt; a wrong PIN is rejected). Edited and saved a multi-step pad without losing it, picked a target page from a list, saved webhook headers, renamed and resized a page. No JavaScript errors. |
-| `./gradlew assembleDebug` | **Builds** a debug APK (AGP 8.7.3, Gradle 8.9, Kotlin 2.0.21, compileSdk 35). |
-| `ServerIntegrationTest` (JVM) | The app's **real OkHttp client against the real Python server**: pair, press, switch page, server killed (reported as connection lost), server restarted (reconnects onto the same page), wrong PIN (rejected, not retried). **This test fails against the original server**, so it would have caught the handshake bug. |
-| `DeckModelsTest` (JVM) | Profile parsing (off-grid buttons dropped, sizes clamped) and address parsing (`ip`, `ip:port`, `ws://…`, IPv6). |
+| `python3 -m unittest discover -s desktop/tests` | **64 passed:** protocol, security, actions and validation (51), plus 13 integration tests. Each integration test runs against a simulated app speaking that app's real protocol: OBS and Streamer.bot password challenges, VTube Studio's Allow token flow, Twitch device sign-in with token refresh, Discord IPC framing and sign-in, GoXLR Utility JSON-Patch updates, and the GoXLR App's connection. There's also an end-to-end test where a phone receives `button_states` when an OBS scene changes. |
+| Config Studio in headless Chromium | Connected the simulated OBS from the Integrations screen (wrong password: clear error; right one: connected). Built scene buttons from OBS's live scene list. The ON light moved between buttons as the scene changed. No JavaScript errors. |
+| DummyTuber ↔ DummyDeck end to end | DummyTuber's real `integrations_main.js` (Electron stubbed) against the real DummyDeck server. A wrong PIN was refused with a clear message, and the right PIN was saved. The DummyTuber integration was switched on with the Control API's token. Native buttons pressed through DummyDeck reached DummyTuber, and the active expression lit up. |
+| `./gradlew assembleDebug` + JVM tests | The APK builds. `ServerIntegrationTest` (the app's real OkHttp client against the real server: pair, press, page switch, server restart, wrong PIN) and `DeckModelsTest` (parsing, including `button_states`) pass. |
 
 ### Verification gaps
-- **Android rendering tests** (`DeckScreenRenderTest`) are written but haven't run yet. Robolectric needs a ~150 MB runtime from Maven Central, which was rate-limiting this build machine. They run normally in Android Studio or CI. They check that every pad row and the footer are on screen in portrait and landscape, and that the reconnect banner shows.
-- **No real device or emulator run yet.** The build machine has no KVM. Edge-to-edge insets, haptics and UDP discovery on real Wi-Fi need a check on a phone.
-- **Windows** (`SendInput` through ctypes) and **macOS** (AppleScript key codes) have only been tested at the key-mapping level. The OS calls themselves haven't run on those systems.
+- **Real apps:** none of the 8 integrations has been tried against the real OBS, VTube Studio, Twitch, Discord, GoXLR or Streamer.bot yet. Expect small fixes on first contact, most likely for the official GoXLR App and Discord's tester rules.
+- **Android rendering tests** (`DeckScreenRenderTest`, which now also checks the ON light) haven't run. Robolectric needs a ~150 MB runtime that Maven Central refused to this build machine (HTTP 429). They run in Android Studio or CI.
+- **No real phone or emulator** run yet: insets, haptics and Wi-Fi discovery.
+- **Windows and macOS key sending:** only the key mappings are tested.
 
 ---
 
-## What was fixed in v1.1
+## History
 
-### Blockers
-| # | Problem in v1.0 | Fix |
-|---|---|---|
-| 1 | The WebSocket handshake GUID was misspelled, so no standard client (including the app) could connect | Fixed, and tested against the RFC 6455 example plus the app's real client |
-| 2 | Any website could run actions through `localhost` (shell commands with `--allow-shell`) | PIN required everywhere; cross-origin requests refused; JSON content type required; a custom auth header forces a CORS preflight that's never approved |
-| 3 | DNS rebinding could read the PIN | `Host` header allow-list: IP addresses, localhost, the PC's hostname, `--allowed-host` |
-| 4 | The Android project couldn't build from the command line | Gradle wrapper, launcher icon and `proguard-rules.pro` added; versions updated |
+### v1.2
+- **Renamed to DummyDeck.** The default port is now **8790**, so it no longer clashes with DummyTuber's browser version. The Android package is `org.dummydeck.app`. The server still accepts the old `X-OpenDeck-Pin` header and answers v1.1 apps' discovery probe.
+- **App integrations** with persistent connections, auto-reconnect, status reporting, secrets masked in the API, and the `button_states` protocol message.
+- Config Studio's Integrations screen, app actions and ON lights. The Android app shows ON lights.
+- A shared standard-library WebSocket module, `wsproto.py`. There's still nothing to `pip install`.
 
-### Major
-| # | Problem | Fix |
-|---|---|---|
-| 5 | PIN brute force | Per-IP lockout after 5 failures (30 s, doubling to 15 min); 15 s auth timeout |
-| 6 | Config Studio didn't work from other devices | PIN login screen, remembered in the browser |
-| 7 | Studio wiped `multi` actions | Multi-step editor (JSON steps with checking); unknown edits never overwrite a valid action |
-| 8 | Android 15 drew under the system bars | `enableEdgeToEdge()` plus safe-drawing insets on both screens |
-| 9 | Landscape cut off rows | Pads sized to fit both width and height |
-| 10 | No reconnect | Auto-reconnect with backoff (1, 2, 4, 8, 15 s); deck stays visible with a banner and "Retry now"; reconnects immediately when the network returns |
-| 11 | An old socket could kick off the new one | Each connection has a generation number; stale callbacks are ignored |
-| 12 | macOS typed "f13" as letters | Real key codes; AppleScript volume control |
-| 13 | One page shared by every phone | Each phone has its own page; `page` actions switch only the phone that pressed |
-
-### Minor and extras
-- Windows hotkeys and Unicode typing work without pyautogui (native `SendInput`). Linux supports Wayland (`wtype`) and `wpctl`.
-- Webhooks: custom headers (Home Assistant tokens), PATCH and DELETE, text bodies.
-- Config Studio: rename, resize, reorder and delete pages; target-page picker; action-type badges on pads; unsaved-changes warning; Revert.
-- Server: handles bad `Content-Length`; page targets checked; key names checked with clear errors; anti-framing headers; `server_version`.
-- App: PIN entry hidden; tap a discovered PC to connect; settings remembered; `allowBackup=false`; real version number.
-- Docs: README and PROTOCOL rewritten to match the code; `pynput` removed.
+### v1.1 (fixes to the original Gemini-generated v1.0)
+- **Blockers:**
+  - The WebSocket handshake GUID typo meant no client could connect.
+  - Any website could trigger actions through localhost.
+  - DNS rebinding could leak the PIN.
+  - The Android project couldn't build.
+- **Major:**
+  - PIN brute force.
+  - Config Studio didn't work from other devices, and it wiped `multi` actions.
+  - Android 15 insets.
+  - Landscape clipping.
+  - No reconnect.
+  - A stale-socket race.
+  - The macOS F-key bug.
+  - One shared page for every phone.
+- **Extras:**
+  - Native Windows and Wayland key sending.
+  - Webhook headers.
+  - Page management.
 
 ---
 
 ## Known limitations
-- No TLS: LAN or VPN only, as before.
-- Wayland: `wtype` only works on wlroots compositors (Sway, Hyprland). GNOME and KDE Wayland have no key sending yet.
+- No TLS: LAN or VPN only.
+- Discord: each user creates their own Discord app and is a tester on it; voice changes revert when DummyDeck disconnects.
+- GoXLR App (official): only profile and routing; it can't run while Elgato's Stream Deck software is open.
+- Wayland: `wtype` only works on wlroots compositors.
 - macOS: play, next and previous media keys need pyautogui.
-- The multi-step editor is a JSON text box, not a visual editor.
-- `/api/info` shows the server name and LAN IPs to anyone on the LAN (low risk, and needed for discovery UX).
+- Integration settings (passwords, tokens) are stored in plain text in `desktop/config.json`.
 
 ## Roadmap (next steps to choose from)
-1. **Check on hardware:** a phone (insets, discovery, haptics), and Windows and macOS key sending.
-2. **Buttons:** image icons, stateful toggles (mic mute that shows its state), long-press and hold-to-repeat (volume).
-3. **Integrations:** OBS WebSocket (scenes, record and stream status), launch app or file, Home Assistant helper.
-4. **App:** immersive full-screen deck, QR-code pairing, several saved servers, editing pads on the phone, tablet layout.
-5. **Desktop:** tray app with autostart, packaged builds (.exe, .app, .deb), a visual multi-step editor, import and export.
+1. **Try with the real apps and a real phone,** and fix whatever turns up.
+2. **Buttons:** image icons (including DummyTuber snapshots), long-press and hold-to-repeat.
+3. **More integrations:** Voicemeeter, Spotify "now playing", Home Assistant helper, Elgato lights.
+4. **App:** immersive full-screen deck, QR-code pairing, several saved servers, tablet layout.
+5. **Desktop:** tray app with autostart, packaged builds, a visual multi-step editor, import and export, and encrypting `config.json` secrets with the OS keychain.
 6. **Project:** CI running both test suites.

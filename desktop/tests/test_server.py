@@ -181,7 +181,7 @@ class HandshakeAndProtocolTests(ServerTestCase):
         a = await self.authed()
         b = await self.authed()
         await a.send({"type": "press", "profile_id": "default", "button_id": "go"})
-        self.assertEqual(await a.recv(), {"type": "set_profile", "profile_id": "second"})
+        self.assertEqual(await a.recv(), {"type": "set_profile", "profile_id": "second", "can_go_back": False})
         self.assertTrue((await a.recv())["ok"])
         with self.assertRaises(asyncio.TimeoutError):
             await b.recv(timeout=0.3)
@@ -317,6 +317,143 @@ class HttpSecurityTests(ServerTestCase):
         raw = (await reader.read()).decode(errors="replace")
         writer.close()
         self.assertIn("X-Frame-Options: DENY", raw)
+
+
+NAV_PROFILES = [
+    {"id": "one", "name": "One", "rows": 2, "cols": 3, "buttons": [
+        {"id": "fold", "row": 0, "col": 0, "action": {"type": "folder", "value": "f1"}},
+        {"id": "next", "row": 0, "col": 1, "action": {"type": "page", "to": "next"}},
+        {"id": "prev", "row": 0, "col": 2, "action": {"type": "page", "to": "prev"}},
+        {"id": "cyc", "row": 1, "col": 0, "label": "Scene", "action": {"type": "cycle", "steps": [
+            {"label": "A", "action": {"type": "delay", "value": 1}},
+            {"label": "B", "icon": "🅱️", "action": {"type": "delay", "value": 1}},
+            {"label": "Bad", "action": {"type": "shell", "value": "true"}},
+        ]}},
+    ]},
+    {"id": "two", "name": "Two", "rows": 1, "cols": 1, "buttons": [
+        {"id": "home", "row": 0, "col": 0, "action": {"type": "page", "to": "home"}}]},
+    {"id": "f1", "name": "Folder", "folder": True, "rows": 1, "cols": 2, "buttons": [
+        {"id": "deeper", "row": 0, "col": 0, "action": {"type": "folder", "value": "f2"}},
+        {"id": "up", "row": 0, "col": 1, "action": {"type": "page", "to": "back"}}]},
+    {"id": "f2", "name": "Inner", "folder": True, "rows": 1, "cols": 1, "buttons": []},
+]
+
+
+class NavigationAndCycleTests(ServerTestCase):
+    async def asyncSetUp(self) -> None:
+        await super().asyncSetUp()
+        self.app.store.replace_all(NAV_PROFILES)
+
+    async def press(self, c, page, button):
+        await c.send({"type": "press", "profile_id": page, "button_id": button})
+        msgs = []
+        while True:
+            m = await c.recv()
+            msgs.append(m)
+            if m["type"] == "action_result":
+                return msgs
+
+    async def test_folders_back_and_tabs(self) -> None:
+        c = await self.authed()
+        msgs = await self.press(c, "one", "fold")
+        self.assertIn({"type": "set_profile", "profile_id": "f1", "can_go_back": True}, msgs)
+        msgs = await self.press(c, "f1", "deeper")  # nested folder
+        self.assertIn({"type": "set_profile", "profile_id": "f2", "can_go_back": True}, msgs)
+        await c.send({"type": "back"})  # the phone's Back button
+        self.assertEqual(await c.recv(), {"type": "set_profile", "profile_id": "f1", "can_go_back": True})
+        msgs = await self.press(c, "f1", "up")  # a Back pad
+        self.assertIn({"type": "set_profile", "profile_id": "one", "can_go_back": False}, msgs)
+        msgs = await self.press(c, "one", "fold")
+        await c.send({"type": "set_profile", "profile_id": "two"})  # tapping a tab clears the trail
+        await c.send({"type": "back"})
+        with self.assertRaises(asyncio.TimeoutError):
+            await c.recv(timeout=0.3)
+
+    async def test_next_prev_home_skip_folders(self) -> None:
+        c = await self.authed()
+        self.assertIn({"type": "set_profile", "profile_id": "two", "can_go_back": False}, await self.press(c, "one", "next"))
+        self.assertIn({"type": "set_profile", "profile_id": "one", "can_go_back": False}, await self.press(c, "two", "home"))
+        # prev from the first page wraps to the last normal page (folders are skipped)
+        self.assertIn({"type": "set_profile", "profile_id": "two", "can_go_back": False}, await self.press(c, "one", "prev"))
+
+    async def test_cycle_steps_advance_and_sync(self) -> None:
+        a = await self.ws()
+        await a.send({"type": "auth", "pin": PIN})
+        self.assertEqual((await a.recv())["type"], "auth_ok")
+        self.assertEqual(await a.recv(), {"type": "button_steps", "steps": {"one/cyc": 0}})
+        b = await self.authed()
+        await b.recv()  # its initial button_steps
+
+        msgs = await self.press(a, "one", "cyc")
+        self.assertEqual(msgs[-1]["message"], "Waited 1ms")
+        self.assertEqual(await a.recv(), {"type": "button_steps", "steps": {"one/cyc": 1}})
+        self.assertEqual(await b.recv(), {"type": "button_steps", "steps": {"one/cyc": 1}})  # other phones follow
+        await self.press(a, "one", "cyc")
+        self.assertEqual((await a.recv())["steps"], {"one/cyc": 2})
+        # step 3 fails (shell is disabled): it stays on step 3 so the next press retries it
+        msgs = await self.press(a, "one", "cyc")
+        self.assertFalse(msgs[-1]["ok"])
+        with self.assertRaises(asyncio.TimeoutError):
+            await a.recv(timeout=0.3)
+        self.assertEqual(self.app.compute_button_steps(), {"one/cyc": 2})
+
+
+class ImageTests(ServerTestCase):
+    PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
+
+    async def asyncSetUp(self) -> None:
+        await super().asyncSetUp()
+        self.app.images_dir = Path(self.tmp.name) / "images"
+
+    async def upload(self, data: bytes, pin: str = PIN):
+        body = json.dumps({"data": base64.b64encode(data).decode()}).encode()
+        return await self.http("POST", "/api/images", {"X-DummyDeck-Pin": pin, "Content-Type": "application/json"}, body)
+
+    async def test_upload_and_serve(self) -> None:
+        status, data = await self.upload(self.PNG)
+        self.assertEqual(status, 200, data)
+        self.assertRegex(data["id"], r"^[0-9a-f]{16}\.png$")
+        self.assertEqual((await self.upload(self.PNG))[1]["id"], data["id"])  # same bytes, same id
+        reader, writer = await asyncio.open_connection("127.0.0.1", self.port)
+        writer.write(f"GET /images/{data['id']} HTTP/1.1\r\nHost: 127.0.0.1:{self.port}\r\n\r\n".encode())
+        raw = await reader.read()
+        writer.close()
+        self.assertIn(b"Content-Type: image/png", raw)
+        self.assertIn(b"immutable", raw)
+        self.assertTrue(raw.endswith(self.PNG))
+
+    async def test_rejects_bad_uploads(self) -> None:
+        self.assertEqual((await self.upload(b"<svg onload=alert(1)>"))[0], 400)
+        self.assertEqual((await self.upload(self.PNG, pin="000000"))[0], 401)
+        status, _ = await self.http("GET", "/images/../profiles.json")
+        self.assertEqual(status, 404)
+        status, _ = await self.http("GET", "/images/0123456789abcdef.png")
+        self.assertEqual(status, 404)
+
+
+class SchemaTests(unittest.TestCase):
+    def page(self, **btn):
+        return [{"id": "p", "rows": 1, "cols": 1, "buttons": [dict({"id": "b", "action": {"type": "delay", "value": 1}}, **btn)]}]
+
+    def test_image_and_on_look(self) -> None:
+        out = ProfileStore.validate_profiles(self.page(image="0123456789abcdef.png", image_mode="icon",
+                                                       on={"label": "Muted", "color": "#ff0000", "bogus": 1}))
+        b = out[0]["buttons"][0]
+        self.assertEqual((b["image"], b["image_mode"]), ("0123456789abcdef.png", "icon"))
+        self.assertEqual(b["on"], {"label": "Muted", "color": "#ff0000"})
+        with self.assertRaises(ValueError):
+            ProfileStore.validate_profiles(self.page(image="../../etc/passwd"))
+
+    def test_cycle_and_page_rules(self) -> None:
+        with self.assertRaises(ValueError):
+            ProfileStore.validate_profiles(self.page(action={"type": "cycle", "steps": []}))
+        with self.assertRaises(ValueError):
+            ProfileStore.validate_profiles(self.page(action={"type": "page", "to": "sideways"}))
+        nested = {"type": "cycle", "steps": [{"action": {"type": "cycle", "steps": [{"action": {"type": "delay"}}]}}]}
+        with self.assertRaises(ValueError):
+            ProfileStore.validate_profiles(self.page(action=nested))
+        with self.assertRaises(ValueError):  # a deck can't be all folders
+            ProfileStore.validate_profiles([{"id": "f", "folder": True, "rows": 1, "cols": 1, "buttons": []}])
 
 
 if __name__ == "__main__":

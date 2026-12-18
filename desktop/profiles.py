@@ -20,7 +20,12 @@ ALLOWED_ACTION_TYPES = {
     "page",
     "delay",
     "multi",
+    "folder",
+    "cycle",
 }
+PAGE_MOVES = {"next", "prev", "back", "home"}
+IMAGE_ID_RE = re.compile(r"^[0-9a-f]{16}\.(png|jpg|webp|gif)$")
+MAX_CYCLE_STEPS = 16
 MAX_MULTI_DEPTH = 4
 MAX_MULTI_STEPS = 50
 
@@ -99,6 +104,33 @@ class ProfileStore:
             if len(steps) > MAX_MULTI_STEPS:
                 raise ValueError(f"Multi action has more than {MAX_MULTI_STEPS} steps.")
             cleaned["steps"] = [ProfileStore._validate_action(s, depth + 1) for s in steps]
+        elif action_type == "page":
+            to = str(cleaned.get("to", "") or "").strip().lower()
+            if to:
+                if to not in PAGE_MOVES:
+                    raise ValueError(f"Page action 'to' must be one of {sorted(PAGE_MOVES)}.")
+                cleaned["to"] = to
+                cleaned.pop("value", None)
+            elif not str(cleaned.get("value", "")).strip():
+                raise ValueError("Page action needs a target page.")
+        elif action_type == "folder":
+            if not str(cleaned.get("value", "")).strip():
+                raise ValueError("Folder action needs a folder.")
+        elif action_type == "cycle":
+            if depth > 0:
+                raise ValueError("Cycle actions can't be nested inside other actions.")
+            steps = cleaned.get("steps", [])
+            if not isinstance(steps, list) or not 1 <= len(steps) <= MAX_CYCLE_STEPS:
+                raise ValueError(f"A cycle needs 1-{MAX_CYCLE_STEPS} steps.")
+            cleaned["steps"] = []
+            for i, step in enumerate(steps, 1):
+                if not isinstance(step, dict):
+                    raise ValueError(f"Cycle step {i} must be an object.")
+                out = ProfileStore._validate_look(step)
+                out["action"] = ProfileStore._validate_action(step.get("action", {}), depth + 1)
+                if out["action"]["type"] == "cycle":
+                    raise ValueError("Cycle steps can't be cycles.")
+                cleaned["steps"].append(out)
         elif action_type == "delay":
             try:
                 cleaned["value"] = max(0, min(int(cleaned.get("value") or 0), 30000))
@@ -115,6 +147,28 @@ class ProfileStore:
             else:
                 cleaned["headers"] = {k.strip(): str(v) for k, v in headers.items()}
         return cleaned
+
+    @staticmethod
+    def _validate_look(raw: Any) -> Dict[str, Any]:
+        """Optional look overrides (used for 'when on' and cycle steps). Missing keys inherit the pad's look."""
+        if raw is None:
+            return {}
+        if not isinstance(raw, dict):
+            raise ValueError("A pad look must be an object.")
+        out: Dict[str, Any] = {}
+        if raw.get("label") not in (None, ""):
+            out["label"] = str(raw["label"])[:40]
+        if raw.get("icon") not in (None, ""):
+            out["icon"] = str(raw["icon"])[:16]
+        color = str(raw.get("color") or "").strip()
+        if color and HEX_COLOR_RE.match(color):
+            out["color"] = color
+        image = str(raw.get("image") or "").strip()
+        if image:
+            if not IMAGE_ID_RE.match(image):
+                raise ValueError(f"Bad image id {image!r}.")
+            out["image"] = image
+        return out
 
     @staticmethod
     def validate_profiles(data: Any) -> List[Dict[str, Any]]:
@@ -162,26 +216,31 @@ class ProfileStore:
                 if not HEX_COLOR_RE.match(color):
                     color = "#334155"
 
-                buttons.append(
-                    {
-                        "id": bid,
-                        "row": row,
-                        "col": col,
-                        "label": str(raw_btn.get("label", ""))[:40],
-                        "icon": str(raw_btn.get("icon", ""))[:16],
-                        "color": color,
-                        "action": ProfileStore._validate_action(raw_btn.get("action", {})),
-                    }
-                )
-
-            validated.append(
-                {
-                    "id": pid,
-                    "name": name[:40],
-                    "rows": rows,
-                    "cols": cols,
-                    "buttons": buttons,
+                btn: Dict[str, Any] = {
+                    "id": bid,
+                    "row": row,
+                    "col": col,
+                    "label": str(raw_btn.get("label", ""))[:40],
+                    "icon": str(raw_btn.get("icon", ""))[:16],
+                    "color": color,
+                    "action": ProfileStore._validate_action(raw_btn.get("action", {})),
                 }
-            )
+                image = str(raw_btn.get("image") or "").strip()
+                if image:
+                    if not IMAGE_ID_RE.match(image):
+                        raise ValueError(f"Button {bid!r} has a bad image id {image!r}.")
+                    btn["image"] = image
+                    btn["image_mode"] = "icon" if raw_btn.get("image_mode") == "icon" else "fill"
+                on_look = ProfileStore._validate_look(raw_btn.get("on"))
+                if on_look:
+                    btn["on"] = on_look
+                buttons.append(btn)
 
+            page: Dict[str, Any] = {"id": pid, "name": name[:40], "rows": rows, "cols": cols, "buttons": buttons}
+            if raw_profile.get("folder"):
+                page["folder"] = True
+            validated.append(page)
+
+        if all(p.get("folder") for p in validated):
+            raise ValueError("At least one page must be a normal page, not a folder.")
         return validated

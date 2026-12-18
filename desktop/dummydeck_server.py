@@ -8,6 +8,9 @@ Run:
 from __future__ import annotations
 
 import argparse
+import base64
+import hashlib
+import re
 import ipaddress
 import asyncio
 import json
@@ -37,6 +40,9 @@ SERVER_VERSION = "1.4.0"
 log = logging.getLogger("dummydeck.server")
 
 AUTH_TIMEOUT_S = 15
+MAX_IMAGE_BYTES = 1536 * 1024
+IMAGE_ID_RE = re.compile(r"^[0-9a-f]{16}\.(png|jpg|webp|gif)$")
+IMAGE_TYPES = {"png": "image/png", "jpg": "image/jpeg", "webp": "image/webp", "gif": "image/gif"}
 CLIENT_FRAME_LIMIT = 4 * 1024 * 1024
 LOCAL_IPS = {"127.0.0.1", "::1", "::ffff:127.0.0.1"}
 
@@ -141,6 +147,8 @@ class WsClient:
     authenticated: bool = False
     active_profile_id: str = "default"
     button_states: Dict[str, bool] = field(default_factory=dict)
+    button_steps: Dict[str, int] = field(default_factory=dict)
+    nav_stack: List[str] = field(default_factory=list)  # pages to return to from folders
     device_name: str = "Unknown device"
     kind: str = "phone"  # "phone" or "studio" (Config Studio's live connection)
     connected_at: float = field(default_factory=time.time)
@@ -172,6 +180,7 @@ class DummyDeckServer:
         config: Dict[str, Any],
         store: ProfileStore,
         static_dir: Path,
+        images_dir: Optional[Path] = None,
         allow_shell: bool = False,
         allowed_hosts: Iterable[str] = (),
         limiter: Optional[AuthRateLimiter] = None,
@@ -182,6 +191,8 @@ class DummyDeckServer:
         self.config = config
         self.store = store
         self.static_dir = static_dir
+        self.images_dir = images_dir or (static_dir.parent / "images")
+        self.cycle_steps: Dict[str, int] = {}  # "page/button" -> next step of a cycle pad
         self.allow_shell = allow_shell
         self.clients: Set[WsClient] = set()
         self.save_config = save_config or (lambda _cfg: None)
@@ -262,6 +273,68 @@ class DummyDeckServer:
                     states[f"{profile['id']}/{btn['id']}"] = bool(state)
         return states
 
+    def compute_button_steps(self) -> Dict[str, int]:
+        """'page/button' -> the step a cycle pad runs next (its look follows that step)."""
+        steps: Dict[str, int] = {}
+        for profile in self.store.profiles:
+            for btn in profile.get("buttons", []):
+                if btn["action"].get("type") == "cycle":
+                    key = f"{profile['id']}/{btn['id']}"
+                    steps[key] = self.cycle_steps.get(key, 0) % len(btn["action"]["steps"])
+        return steps
+
+    async def push_button_steps(self) -> None:
+        steps = self.compute_button_steps()
+        for client in list(self.clients):
+            if not client.authenticated:
+                continue
+            diff = {k: v for k, v in steps.items() if client.button_steps.get(k) != v}
+            if not diff:
+                continue
+            client.button_steps = dict(steps)
+            try:
+                await client.send_json({"type": "button_steps", "steps": diff})
+            except OSError:
+                self.clients.discard(client)
+
+    def is_folder(self, profile_id: str) -> bool:
+        return any(p["id"] == profile_id and p.get("folder") for p in self.store.profiles)
+
+    async def send_page(self, client: WsClient) -> None:
+        msg: Dict[str, Any] = {"type": "set_profile", "profile_id": client.active_profile_id,
+                               "can_go_back": bool(client.nav_stack)}
+        await client.send_json(msg)
+
+    def navigate(self, client: WsClient, res: Any) -> Optional[str]:
+        """Apply a page/folder result for one phone. Returns an error message, or None."""
+        top = [p["id"] for p in self.store.profiles if not p.get("folder")]
+        nav, target = res.nav, res.switch_profile_id
+        if nav in {"next", "prev"}:
+            base = client.nav_stack[0] if client.nav_stack else client.active_profile_id
+            i = top.index(base) if base in top else 0
+            client.active_profile_id = top[(i + (1 if nav == "next" else -1)) % len(top)]
+            client.nav_stack.clear()
+        elif nav == "home":
+            client.active_profile_id = top[0]
+            client.nav_stack.clear()
+        elif nav == "back":
+            if not client.nav_stack:
+                return "Already at the top"
+            client.active_profile_id = client.nav_stack.pop()
+        elif target:
+            if not self.has_profile(target):
+                return f"Page '{target}' does not exist"
+            if nav == "open" or self.is_folder(target):
+                if target != client.active_profile_id:
+                    client.nav_stack.append(client.active_profile_id)
+                    del client.nav_stack[:-16]
+            else:
+                client.nav_stack.clear()
+            client.active_profile_id = target
+        else:
+            return None
+        return None
+
     async def push_button_states(self) -> None:
         states = self.compute_button_states()
         for client in list(self.clients):
@@ -283,6 +356,8 @@ class DummyDeckServer:
                 continue
             if not self.has_profile(client.active_profile_id):
                 client.active_profile_id = self.store.first_profile_id()
+                client.nav_stack.clear()
+            client.nav_stack = [pid for pid in client.nav_stack if self.has_profile(pid)]
             try:
                 await client.send_json(
                     {
@@ -524,6 +599,9 @@ class DummyDeckServer:
             client.button_states = self.compute_button_states()
             if client.button_states:
                 await client.send_json({"type": "button_states", "states": client.button_states})
+            client.button_steps = self.compute_button_steps()
+            if client.button_steps:
+                await client.send_json({"type": "button_steps", "steps": client.button_steps})
             if client.kind == "studio":
                 await client.send_json({"type": "clients", "clients": self.phones()})
                 await client.send_json({"type": "integrations", "integrations": self.integrations.describe()})
@@ -552,14 +630,23 @@ class DummyDeckServer:
                 return True
 
             log.info("[%s] Press %s/%s (%s)", client.device_name, profile_id, button_id, btn["label"])
-            res = await self.executor.execute(btn["action"])
-            if res.switch_profile_id:
-                if self.has_profile(res.switch_profile_id):
-                    client.active_profile_id = res.switch_profile_id
-                    await client.send_json({"type": "set_profile", "profile_id": res.switch_profile_id})
-                else:
-                    res.ok = False
-                    res.message = f"Page '{res.switch_profile_id}' does not exist"
+            action = btn["action"]
+            cycle_key = None
+            if action.get("type") == "cycle":
+                cycle_key = f"{profile_id}/{button_id}"
+                step = self.cycle_steps.get(cycle_key, 0) % len(action["steps"])
+                res = await self.executor.execute(action["steps"][step]["action"])
+                if res.ok:  # a failed step is retried on the next press
+                    self.cycle_steps[cycle_key] = (step + 1) % len(action["steps"])
+            else:
+                res = await self.executor.execute(action)
+            if res.ok and (res.switch_profile_id or res.nav):
+                before = (client.active_profile_id, len(client.nav_stack))
+                error = self.navigate(client, res)
+                if error:
+                    res.ok, res.message = (res.nav == "back"), error
+                if (client.active_profile_id, len(client.nav_stack)) != before:
+                    await self.send_page(client)
             await client.send_json(
                 {
                     "type": "action_result",
@@ -568,12 +655,21 @@ class DummyDeckServer:
                     "message": res.message,
                 }
             )
+            if cycle_key:
+                await self.push_button_steps()
             return True
 
-        if mtype == "set_profile":
+        if mtype == "set_profile":  # the phone picked a page tab: start a fresh trail
             target = str(msg.get("profile_id", ""))
             if self.has_profile(target):
                 client.active_profile_id = target
+                client.nav_stack.clear()
+            return True
+
+        if mtype == "back":  # the phone's Back button inside a folder
+            if client.nav_stack:
+                client.active_profile_id = client.nav_stack.pop()
+                await self.send_page(client)
             return True
 
         await client.send_json({"type": "error", "message": f"Unknown message type: {mtype!r}"})
@@ -654,6 +750,7 @@ class DummyDeckServer:
                     self.store.replace_all(profiles)
                     await self.broadcast_profiles_updated()
                     await self.push_button_states()
+                    await self.push_button_steps()
                     await self._send_http_json(writer, 200, {"ok": True, "profiles": self.store.profiles})
                 except (ValueError, TypeError, UnicodeDecodeError) as exc:
                     await self._send_http_json(writer, 400, {"error": str(exc)})
@@ -666,6 +763,8 @@ class DummyDeckServer:
                     res = await self.executor.execute(action)
                     if res.switch_profile_id and not self.has_profile(res.switch_profile_id):
                         res.ok, res.message = False, f"Page '{res.switch_profile_id}' does not exist"
+                    elif res.nav and not res.switch_profile_id:
+                        res.message += " (switches the phone that presses it)"
                     await self._send_http_json(
                         writer, 200, {"ok": res.ok, "message": res.message}
                     )
@@ -677,12 +776,33 @@ class DummyDeckServer:
                 await self._handle_integrations_api(writer, method, path, body)
                 return
 
+            if path == "/api/images" and method == "POST":
+                try:
+                    data = json.loads(body.decode("utf-8"))
+                    image_id = self.save_image(base64.b64decode(str(data.get("data", "")), validate=True))
+                    await self._send_http_json(writer, 200, {"ok": True, "id": image_id})
+                except (ValueError, TypeError, UnicodeDecodeError, base64.binascii.Error) as exc:
+                    await self._send_http_json(writer, 400, {"error": str(exc) or "Bad image"})
+                return
+
             if path == "/api/button-states" and method == "GET":
                 await self._send_http_json(writer, 200, {"states": self.compute_button_states()})
                 return
 
             if path.startswith("/api/"):
                 await self._send_http_json(writer, 404, {"error": "Unknown API endpoint"})
+                return
+
+            if method == "GET" and path.startswith("/images/"):
+                # Content-addressed ids are unguessable, so pads' images load without the PIN
+                # (Host/Origin checks above still apply).
+                image_id = path[len("/images/"):]
+                target = self.images_dir / image_id
+                if not IMAGE_ID_RE.match(image_id) or not target.is_file():
+                    await self._send_http_json(writer, 404, {"error": "No such image"})
+                    return
+                await self._send_http_bytes(writer, 200, target.read_bytes(), IMAGE_TYPES[image_id.rsplit(".", 1)[1]],
+                                            cache="public, max-age=31536000, immutable")
                 return
 
             if method == "GET":
@@ -709,6 +829,31 @@ class DummyDeckServer:
                 await writer.wait_closed()
             except OSError:
                 pass
+
+    def save_image(self, data: bytes) -> str:
+        """Store an uploaded pad image (content-addressed) and return its id."""
+        if not data:
+            raise ValueError("Empty image")
+        if len(data) > MAX_IMAGE_BYTES:
+            raise ValueError(f"Image is larger than {MAX_IMAGE_BYTES // 1024} KB; use a smaller one")
+        if data.startswith(b"\x89PNG\r\n\x1a\n"):
+            ext = "png"
+        elif data.startswith(b"\xff\xd8\xff"):
+            ext = "jpg"
+        elif data[:6] in (b"GIF87a", b"GIF89a"):
+            ext = "gif"
+        elif data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+            ext = "webp"
+        else:
+            raise ValueError("Only PNG, JPEG, WebP and GIF images are supported")
+        image_id = f"{hashlib.sha256(data).hexdigest()[:16]}.{ext}"
+        target = self.images_dir / image_id
+        if not target.exists():
+            self.images_dir.mkdir(parents=True, exist_ok=True)
+            tmp = target.with_suffix(".tmp")
+            tmp.write_bytes(data)
+            os.replace(tmp, target)
+        return image_id
 
     async def _handle_integrations_api(
         self, writer: asyncio.StreamWriter, method: str, path: str, body: bytes
@@ -764,7 +909,7 @@ class DummyDeckServer:
                 pass
 
     async def _send_http_bytes(
-        self, writer: asyncio.StreamWriter, status: int, body: bytes, content_type: str
+        self, writer: asyncio.StreamWriter, status: int, body: bytes, content_type: str, cache: str = "no-store"
     ) -> None:
         reason = {
             200: "OK",
@@ -784,7 +929,7 @@ class DummyDeckServer:
             f"HTTP/1.1 {status} {reason}\r\n"
             f"Content-Type: {content_type}\r\n"
             f"Content-Length: {len(body)}\r\n"
-            "Cache-Control: no-store\r\n"
+            f"Cache-Control: {cache}\r\n"
             "X-Content-Type-Options: nosniff\r\n"
             "X-Frame-Options: DENY\r\n"
             "Content-Security-Policy: frame-ancestors 'none'\r\n"
@@ -814,6 +959,7 @@ async def run_server(args: argparse.Namespace) -> None:
         config=config,
         store=store,
         static_dir=static_dir,
+        images_dir=Path(args.images) if args.images else None,
         allow_shell=args.allow_shell,
         allowed_hosts=args.allowed_host,
         save_config=save_config,
@@ -862,6 +1008,7 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--config", default=None, help="Path to config.json")
     parser.add_argument("--profiles", default=None, help="Path to profiles.json")
+    parser.add_argument("--images", default=None, help="Folder for pad images (default: desktop/images)")
     parser.add_argument("--allow-shell", action="store_true", help="Enable shell command actions")
     parser.add_argument(
         "--allowed-host",

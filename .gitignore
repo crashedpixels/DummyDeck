@@ -3,3 +3,4 @@ __pycache__/
 desktop/config.json
 desktop/*.tmp
 dist/
+desktop/images/

@@ -4,6 +4,8 @@
 (function () {
   const integrations = __INTEGRATIONS__;
   let profiles = __PROFILES__;
+  const images = __IMAGES__; // id -> data URL (the real server stores files)
+  const cycleAt = {}; // "page/button" -> next step
   const clone = (x) => JSON.parse(JSON.stringify(x));
   const sim = {
     scene: "Main", muted: { "Mic/Aux": false, "Desktop Audio": false }, stream: false, record: false,
@@ -77,7 +79,9 @@
         if (a.op === "clip") return { ok: true, message: "Clip created (demo)" };
         if (a.op === "live") return { ok: true, message: sim.live ? "Live" : "Offline" };
         return { ok: true, message: `Twitch: ${a.op}` };
-      case "page": return { ok: true, message: `Switched to page '${a.value}'` };
+      case "page": return { ok: true, message: a.to ? `${{ next: "Next page", prev: "Previous page", back: "Back", home: "First page" }[a.to]} (switches the phone that presses it)` : `Switched to page '${a.value}'` };
+      case "folder": return { ok: true, message: "Opens the folder on the phone that presses it" };
+      case "cycle": return run(((a.steps || [])[0] || {}).action || {});
       case "multi": { for (const s of a.steps || []) run(s); return { ok: true, message: `Ran ${(a.steps || []).length} steps` }; }
       case "hotkey": return { ok: true, message: `Pressed ${a.value || "(no keys set)"} on the PC (demo)` };
       case "text": return { ok: true, message: `Typed ${String(a.value || "").length} chars (demo)` };
@@ -93,7 +97,26 @@
     if (path === "/api/profiles" && method === "GET") return { profiles: clone(profiles) };
     if (path === "/api/profiles" && method === "PUT") { profiles = clone(body.profiles); pushStates(); return { ok: true, profiles: clone(profiles) }; }
     if (path === "/api/button-states") { last = states(); return { states: clone(last) }; }
-    if (path === "/api/test") { const r = run(body.action || {}); pushStates(); return r; }
+    if (path === "/api/test") {
+      const r = run(body.action || {});
+      // Testing a whole cycle pad steps it forward, like a press on the phone.
+      const a = body.action || {};
+      if (a.type === "cycle") {
+        for (const pg of profiles) for (const b of pg.buttons) if (JSON.stringify(b.action) === JSON.stringify(a)) {
+          const k = `${pg.id}/${b.id}`;
+          const step = (cycleAt[k] || 0) % a.steps.length;
+          Object.assign(r, run(a.steps[step].action || {}));
+          cycleAt[k] = (step + 1) % a.steps.length;
+          push({ type: "button_steps", steps: { [k]: cycleAt[k] } });
+        }
+      }
+      pushStates(); return r;
+    }
+    if (path === "/api/images" && method === "POST") {
+      const id = (Math.random().toString(16).slice(2) + "0000000000000000").slice(0, 16) + ".png";
+      images[id] = "data:image/webp;base64," + body.data;
+      return { ok: true, id };
+    }
     if (path === "/api/integrations") return { integrations: clone(integrations) };
     const m = path.match(/^\/api\/integrations\/([a-z_]+)(?:\/(\w+))?$/);
     if (m) {
@@ -133,6 +156,12 @@
     info: () => ({ server_name: "Studio-PC", server_version: "1.4.0", port: 8790, lan_ips: ["192.168.1.42"], shell_enabled: false, is_local: true, pin: "482910",
                    connected_clients: [{ device_name: "Pixel 8", remote: "192.168.1.57" }] }),
     api,
-    subscribe(fn) { listener = fn; last = states(); },
+    subscribe(fn) {
+      listener = fn; last = states();
+      const steps = {};
+      for (const pg of profiles) for (const b of pg.buttons) if (b.action.type === "cycle") steps[`${pg.id}/${b.id}`] = 0;
+      push({ type: "button_steps", steps });
+    },
+    imageUrl: (id) => images[id] || "",
   };
 })();

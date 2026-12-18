@@ -45,6 +45,14 @@ def integrations_json() -> list:
     return out
 
 
+# A generic artwork for the demo's image pad (an SVG, so no binary files are needed).
+DEMO_IMAGE = "data:image/svg+xml;base64," + __import__("base64").b64encode(b"""<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'>
+<defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='#ff7a18'/><stop offset='1' stop-color='#d4145a'/></linearGradient></defs>
+<rect width='120' height='120' fill='url(#g)'/><circle cx='60' cy='52' r='26' fill='none' stroke='#fff' stroke-width='7'/>
+<path d='M52 39l22 13-22 13z' fill='#fff'/><rect x='18' y='92' width='84' height='8' rx='4' fill='#fff' opacity='.85'/>
+<rect x='18' y='92' width='50' height='8' rx='4' fill='#fff'/></svg>""").decode()
+
+
 PHONE_SHOTS = [
     ("deck_landscape", "Deck in landscape", "Pads size themselves to fit; app pads carry a tag (OBS, TW, DC) and light up with ON while they're on."),
     ("deck_portrait", "Deck in portrait", "Page tabs move to their own row on narrow screens."),
@@ -123,6 +131,13 @@ def build(out_path: Path, shots_dir: "Path | None" = None) -> None:
     profiles = json.loads((ROOT / "desktop/profiles.json").read_text(encoding="utf-8"))
     backend = (Path(__file__).parent / "demo_backend.js").read_text(encoding="utf-8")
     backend = backend.replace("__INTEGRATIONS__", json.dumps(integrations_json(), ensure_ascii=False))
+    # Demo-only: a custom image on the "Open YouTube" pad, to show a full-bleed image pad.
+    demo_image = "00000000000000a1.png"
+    for pg in profiles:
+        for btn in pg["buttons"]:
+            if btn["id"] == "btn_2_2":
+                btn.update(image=demo_image, image_mode="fill", label="Watch")
+    backend = backend.replace("__IMAGES__", json.dumps({demo_image: DEMO_IMAGE}))
     backend = backend.replace("__PROFILES__", json.dumps(profiles, ensure_ascii=False))
     banner = (
         '<div style="position:fixed;left:16px;bottom:18px;z-index:40;font-size:13px;color:#9a9fa7;'

@@ -45,6 +45,8 @@ class ActionResult:
     ok: bool
     message: str
     switch_profile_id: Optional[str] = None
+    # Page navigation the server resolves per phone: "open" (into a folder), "next", "prev", "back", "home".
+    nav: Optional[str] = None
 
 
 # --------------------------------------------------------------------------- keys
@@ -366,24 +368,39 @@ class ActionExecutor:
                 await asyncio.sleep(ms / 1000.0)
                 return ActionResult(True, f"Waited {ms}ms")
             if action_type == "page":
+                to = str(action.get("to", "") or "").strip().lower()
+                if to:
+                    labels = {"next": "Next page", "prev": "Previous page", "back": "Back", "home": "Home page"}
+                    return ActionResult(True, labels.get(to, to), nav=to)
                 target = str(value).strip()
                 if not target:
                     return ActionResult(False, "Missing target page")
                 return ActionResult(True, f"Switched to page '{target}'", switch_profile_id=target)
+            if action_type == "folder":
+                target = str(value).strip()
+                if not target:
+                    return ActionResult(False, "Missing folder")
+                return ActionResult(True, "Opened folder", switch_profile_id=target, nav="open")
+            if action_type == "cycle":
+                # The server runs one step per press (it knows which); run directly, do the first step.
+                steps = action.get("steps") or []
+                if not steps:
+                    return ActionResult(False, "Cycle has no steps")
+                return await self.execute(steps[0].get("action", {}), _depth + 1)
             if action_type == "multi":
                 if _depth >= MAX_MULTI_DEPTH:
                     return ActionResult(False, "Multi actions nested too deeply")
                 steps = action.get("steps", [])
                 if not isinstance(steps, list) or not steps:
                     return ActionResult(False, "Multi action has no steps")
-                last_switch = None
+                last_switch, last_nav = None, None
                 for i, step in enumerate(steps, 1):
                     res = await self.execute(step, _depth + 1)
-                    if res.switch_profile_id:
-                        last_switch = res.switch_profile_id
+                    if res.switch_profile_id or res.nav:
+                        last_switch, last_nav = res.switch_profile_id, res.nav
                     if not res.ok:
-                        return ActionResult(False, f"Step {i} failed: {res.message}", last_switch)
-                return ActionResult(True, f"Ran {len(steps)} steps", switch_profile_id=last_switch)
+                        return ActionResult(False, f"Step {i} failed: {res.message}", last_switch, last_nav)
+                return ActionResult(True, f"Ran {len(steps)} steps", switch_profile_id=last_switch, nav=last_nav)
             if self.integrations is not None and self.integrations.handles(action_type):
                 return await self.integrations.execute(action)
             return ActionResult(False, f"Unsupported action type: {action_type or '(none)'}")

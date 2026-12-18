@@ -248,20 +248,23 @@
           "op": "mute",
           "input": "Mic/Aux",
           "mode": "toggle"
+        },
+        "on": {
+          "label": "Muted",
+          "icon": "🔇",
+          "color": "#475569"
         }
       },
       {
         "id": "str_1_3",
         "row": 1,
         "col": 3,
-        "label": "Light Toggle",
-        "icon": "💡",
+        "label": "Room",
+        "icon": "🏠",
         "color": "#F59E0B",
         "action": {
-          "type": "webhook",
-          "url": "http://127.0.0.1:8123/api/services/light/toggle",
-          "method": "POST",
-          "body": "{\"entity_id\": \"light.studio\"}"
+          "type": "folder",
+          "value": "room"
         }
       },
       {
@@ -406,13 +409,43 @@
         "id": "dt_6",
         "row": 1,
         "col": 2,
-        "label": "Green Screen",
+        "label": "Backgrounds",
         "icon": "🟩",
         "color": "#22C55E",
         "action": {
-          "type": "dummytuber",
-          "op": "background",
-          "mode": "green"
+          "type": "cycle",
+          "steps": [
+            {
+              "label": "Green",
+              "icon": "🟩",
+              "color": "#22C55E",
+              "action": {
+                "type": "dummytuber",
+                "op": "background",
+                "mode": "green"
+              }
+            },
+            {
+              "label": "Magenta",
+              "icon": "🟪",
+              "color": "#D946EF",
+              "action": {
+                "type": "dummytuber",
+                "op": "background",
+                "mode": "magenta"
+              }
+            },
+            {
+              "label": "Colour",
+              "icon": "🎨",
+              "color": "#3B82F6",
+              "action": {
+                "type": "dummytuber",
+                "op": "background",
+                "mode": "color"
+              }
+            }
+          ]
         }
       },
       {
@@ -425,6 +458,53 @@
         "action": {
           "type": "page",
           "value": "default"
+        }
+      }
+    ]
+  },
+  {
+    "id": "room",
+    "name": "Room",
+    "folder": true,
+    "rows": 3,
+    "cols": 4,
+    "buttons": [
+      {
+        "id": "room_0_0",
+        "row": 0,
+        "col": 0,
+        "label": "Back",
+        "icon": "⬅️",
+        "color": "#475569",
+        "action": {
+          "type": "page",
+          "to": "back"
+        }
+      },
+      {
+        "id": "room_0_1",
+        "row": 0,
+        "col": 1,
+        "label": "Light Toggle",
+        "icon": "💡",
+        "color": "#F59E0B",
+        "action": {
+          "type": "webhook",
+          "url": "http://127.0.0.1:8123/api/services/light/toggle",
+          "method": "POST",
+          "body": "{\"entity_id\": \"light.studio\"}"
+        }
+      },
+      {
+        "id": "room_0_2",
+        "row": 0,
+        "col": 2,
+        "label": "Thanks",
+        "icon": "💬",
+        "color": "#14B8A6",
+        "action": {
+          "type": "text",
+          "value": "Thanks for watching!"
         }
       }
     ]

@@ -84,6 +84,28 @@ input[type=checkbox]{width:20px;height:20px;min-height:0;accent-color:var(--y)}
 .pad .ic{font-size:clamp(20px,3.2vw,34px);line-height:1}
 .pad .lb{font-weight:700;font-size:clamp(11px,1.05vw,13px);line-height:1.2;text-shadow:0 1px 2px rgba(0,0,0,.45);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
 .pad .tag{position:absolute;top:7px;right:9px;font-size:10px;font-weight:700;opacity:.75}
+.pad .fill{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:inherit}
+.pad.has-fill{padding:0;overflow:hidden;justify-content:flex-end}
+.pad.has-fill .lb{position:relative;width:100%;padding:16px 6px 7px;background:linear-gradient(transparent,rgba(0,0,0,.72))}
+.pad .ic-img{width:clamp(26px,3.6vw,44px);height:clamp(26px,3.6vw,44px);object-fit:contain}
+.pad .stepb{position:absolute;bottom:6px;right:8px;font-size:10px;font-weight:800;background:rgba(0,0,0,.45);border-radius:5px;padding:1px 5px;z-index:1}
+.pad .tag,.pad .onb{z-index:1}
+.pad .fold{position:absolute;bottom:6px;left:8px;font-size:10px;font-weight:800;opacity:.8;z-index:1}
+.tab.folder{border-style:dashed}
+.tab-sep{flex:none;width:1px;height:26px;background:var(--line);margin:0 4px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:14px}
+.chip-btn{min-height:34px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:var(--panel2);color:var(--muted);font-weight:600;font-size:13px;cursor:pointer}
+.chip-btn.on{background:var(--y);border-color:var(--y);color:var(--y-ink)}
+.chip-btn:focus-visible{outline:2px solid var(--y);outline-offset:2px}
+.imgrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px}
+.imgrow .thumb{width:48px;height:48px;border-radius:10px;object-fit:cover;background:var(--bg);border:1px solid var(--line)}
+.seg.small button{min-height:30px;font-size:13px;padding:0 10px}
+.sw.inherit{background:repeating-linear-gradient(45deg,#2b3036 0 6px,#16181b 6px 12px)}
+.steps{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.step{display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:12px;background:var(--panel2);border:1px solid var(--line);cursor:pointer;text-align:left;width:100%;color:var(--ink)}
+.step:hover{border-color:#3a4048}
+.step b{font-size:13px}
+.step span{color:var(--muted);font-size:13px}
 .pad .onb{position:absolute;top:7px;left:8px;font-size:10px;font-weight:800;background:var(--y);color:var(--y-ink);border-radius:5px;padding:1px 5px}
 
 /* inspector */
@@ -205,6 +227,7 @@ details.more[open] summary::before{transform:rotate(45deg)}
       <div class="grow"><label class="f" for="p-name">Page name</label><input id="p-name" maxlength="40"></div>
       <div class="num"><label class="f" for="p-rows">Rows</label><input id="p-rows" type="number" min="1" max="8"></div>
       <div class="num"><label class="f" for="p-cols">Columns</label><input id="p-cols" type="number" min="1" max="10"></div>
+      <label class="row" style="gap:8px;min-height:42px;font-size:14px;color:var(--muted)" title="Folders open from a pad instead of showing as a tab"><input type="checkbox" id="p-folder"> Folder</label>
       <div class="row">
         <button class="btn icon" id="move-left" title="Move page left" aria-label="Move page left"><svg width="18" height="18"><use href="#i-left"/></svg></button>
         <button class="btn icon" id="move-right" title="Move page right" aria-label="Move page right"><svg width="18" height="18"><use href="#i-right"/></svg></button>
@@ -225,6 +248,8 @@ details.more[open] summary::before{transform:rotate(45deg)}
     <div id="insp-form" hidden>
       <h2 id="insp-title">Pad</h2>
       <div class="sub" id="insp-sub"></div>
+      <div class="chips" id="edit-chips" role="tablist" aria-label="What to edit"></div>
+      <div class="hint" id="edit-hint"></div>
 
       <div class="sec">
         <h3>Look</h3>
@@ -236,9 +261,20 @@ details.more[open] summary::before{transform:rotate(45deg)}
         </div>
         <label class="f">Colour</label>
         <div class="swatches" id="swatches"></div>
+        <label class="f">Image</label>
+        <div class="imgrow">
+          <img class="thumb" id="img-thumb" alt="" hidden>
+          <label class="btn" for="img-file">Upload image</label>
+          <input type="file" id="img-file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+          <div class="seg small" id="img-mode" role="radiogroup" aria-label="Image style">
+            <button data-mode="fill" role="radio">Fill pad</button><button data-mode="icon" role="radio">As icon</button>
+          </div>
+          <button class="btn ghost" id="img-remove">Remove</button>
+        </div>
+        <div class="hint" id="img-hint">PNG, JPEG, WebP or GIF. "Fill pad" covers the whole square, e.g. a full logo.</div>
       </div>
 
-      <div class="sec">
+      <div class="sec" id="action-sec">
         <h3>Action</h3>
         <label class="f" for="f-type">Type</label>
         <select id="f-type">
@@ -251,6 +287,8 @@ details.more[open] summary::before{transform:rotate(45deg)}
           </optgroup>
           <optgroup label="Deck">
             <option value="page">Switch page</option>
+            <option value="folder">Open folder</option>
+            <option value="cycle">Cycle through actions</option>
             <option value="multi">Multi-step sequence</option>
           </optgroup>
           <optgroup label="Apps" id="app-types"></optgroup>
@@ -260,6 +298,7 @@ details.more[open] summary::before{transform:rotate(45deg)}
           <label class="f" for="f-value" id="f-value-label">Value</label>
           <input id="f-value">
           <select id="f-page" hidden></select>
+          <select id="f-folder" hidden></select>
           <div class="hint" id="f-value-hint"></div>
         </div>
         <div id="webhook-extra" hidden>
@@ -275,6 +314,11 @@ details.more[open] summary::before{transform:rotate(45deg)}
           <textarea id="f-steps" rows="9"></textarea>
           <div class="hint">e.g. <code>{"type":"obs","op":"scene","scene":"BRB"}</code>, <code>{"type":"delay","value":500}</code></div>
         </div>
+        <div id="cycle-extra" hidden>
+          <div class="hint">Each press runs the next step, then moves on. The pad shows the look of the step it will run next.</div>
+          <div class="steps" id="cycle-steps"></div>
+          <button class="btn" id="add-step" style="margin-top:10px"><svg width="16" height="16"><use href="#i-plus"/></svg>Add step</button>
+        </div>
         <div id="app-extra" hidden>
           <label class="f" for="f-op">Action</label>
           <select id="f-op"></select>
@@ -286,6 +330,7 @@ details.more[open] summary::before{transform:rotate(45deg)}
       <div class="row" style="margin-top:18px">
         <button class="btn y" id="test-btn"><svg width="16" height="16"><use href="#i-play"/></svg>Test on PC</button>
         <button class="btn danger" id="clear-btn"><svg width="16" height="16"><use href="#i-trash"/></svg>Clear pad</button>
+        <button class="btn danger" id="del-step" hidden><svg width="16" height="16"><use href="#i-trash"/></svg>Remove step</button>
       </div>
       <div class="result" id="insp-result"></div>
     </div>
@@ -341,7 +386,7 @@ const TYPE_INFO = {
 
 let pin = null, info = {};
 let profiles = [], active = 0, sel = null, dirty = false, saving = false;
-let integrations = [], byName = {}, states = {}, phones = [];
+let integrations = [], byName = {}, states = {}, steps = {}, phones = [];
 const optionCache = {};
 
 // ---------------------------------------------------------------- transport
@@ -376,6 +421,7 @@ function onLive(m) {
     for (const [k, v] of Object.entries(m.states)) { if (v === null) delete states[k]; else states[k] = v; }
     renderGrid(); renderPreview(); return;
   }
+  if (m.type === "button_steps") { Object.assign(steps, m.steps); renderGrid(); return; }
   if (m.type === "clients") { phones = m.clients || []; renderPhones(); return; }
   if (m.type === "integrations") { setIntegrations(m.integrations); return; }
   if (m.type === "profiles_updated") {
@@ -486,10 +532,15 @@ function renderPhones() {
 
 // ---------------------------------------------------------------- deck rendering
 const cur = () => profiles[active];
+const imgUrl = (id) => (DEMO && DEMO.imageUrl ? DEMO.imageUrl(id) : `/images/${encodeURIComponent(id)}`);
+const LOOK_KEYS = ["label", "icon", "color", "image"];
 function render() { renderTabs(); renderPageBar(); renderGrid(); renderInspector(); }
 function renderTabs() {
   const tabs = $("tabs");
-  tabs.innerHTML = profiles.map((p, i) => `<button class="tab${i === active ? " on" : ""}" data-i="${i}">${esc(p.name || p.id)}</button>`).join("")
+  const tab = (p, i) => `<button class="tab${p.folder ? " folder" : ""}${i === active ? " on" : ""}" data-i="${i}" title="${p.folder ? "Folder: opens from a pad" : "Page"}">${p.folder ? "▸ " : ""}${esc(p.name || p.id)}</button>`;
+  const pages = profiles.map((p, i) => [p, i]).filter(([p]) => !p.folder).map(([p, i]) => tab(p, i)).join("");
+  const folders = profiles.map((p, i) => [p, i]).filter(([p]) => p.folder).map(([p, i]) => tab(p, i)).join("");
+  tabs.innerHTML = pages + (folders ? '<span class="tab-sep" aria-hidden="true"></span>' + folders : "")
     + '<button class="btn icon ghost" id="add-page" title="Add page" aria-label="Add page"><svg width="18" height="18"><use href="#i-plus"/></svg></button>';
   tabs.querySelectorAll(".tab").forEach((b) => (b.onclick = () => { active = +b.dataset.i; sel = null; render(); }));
   $("add-page").onclick = addPage;
@@ -497,15 +548,35 @@ function renderTabs() {
 function renderPageBar() {
   const p = cur(); if (!p) return;
   $("p-name").value = p.name; $("p-rows").value = p.rows; $("p-cols").value = p.cols;
+  $("p-folder").checked = !!p.folder;
+}
+// The look a pad shows right now: its own, then the current cycle step's, then "when on" if it's on.
+function effectiveLook(btn, pageId) {
+  const key = `${pageId}/${btn.id}`;
+  const look = { label: btn.label, icon: btn.icon, color: btn.color, image: btn.image, image_mode: btn.image_mode || "fill" };
+  const step = btn.action.type === "cycle" ? (btn.action.steps || [])[steps[key] || 0] : null;
+  const on = states[key] === true;
+  for (const over of [step, on ? btn.on : null]) if (over) for (const k of LOOK_KEYS) if (over[k]) look[k] = over[k];
+  return { look, on, stepIndex: step ? (steps[key] || 0) : null };
+}
+function padInner(look) {
+  if (look.image && look.image_mode !== "icon") {
+    return `<img class="fill" src="${esc(imgUrl(look.image))}" alt="">` + (look.label ? `<span class="lb">${esc(look.label)}</span>` : "");
+  }
+  const icon = look.image ? `<img class="ic-img" src="${esc(imgUrl(look.image))}" alt="">` : `<span class="ic">${esc(look.icon || "⬡")}</span>`;
+  return icon + `<span class="lb">${esc(look.label)}</span>`;
 }
 function padHTML(btn, key, selected) {
   if (!btn) return `<button class="pad empty${selected ? " sel" : ""}" data-k="${key}" aria-label="Empty pad"><svg width="22" height="22"><use href="#i-plus"/></svg></button>`;
-  const on = states[`${cur().id}/${btn.id}`] === true;
+  const { look, on, stepIndex } = effectiveLook(btn, cur().id);
   const app = byName[btn.action.type];
   const tag = app ? (APP_LOOK[btn.action.type] || [0, app.title])[1] : "";
-  return `<button class="pad${on ? " on" : ""}${selected ? " sel" : ""}" data-k="${key}" style="--c:${esc(btn.color)}">`
+  const fill = look.image && look.image_mode !== "icon";
+  return `<button class="pad${on ? " on" : ""}${fill ? " has-fill" : ""}${selected ? " sel" : ""}" data-k="${key}" style="--c:${esc(look.color)}">`
     + (on ? '<span class="onb">ON</span>' : "") + (tag ? `<span class="tag">${esc(tag)}</span>` : "")
-    + `<span class="ic">${esc(btn.icon || "⬡")}</span><span class="lb">${esc(btn.label)}</span></button>`;
+    + (stepIndex !== null ? `<span class="stepb">${stepIndex + 1}/${btn.action.steps.length}</span>` : "")
+    + (btn.action.type === "folder" ? '<span class="fold">▸ folder</span>' : "")
+    + padInner(look) + "</button>";
 }
 function renderGrid() {
   const p = cur(); if (!p) return;
@@ -520,9 +591,10 @@ function renderGrid() {
   grid.innerHTML = html;
   grid.querySelectorAll(".pad").forEach((el) => (el.onclick = () => {
     const [row, col] = el.dataset.k.split(",").map(Number);
+    if (!sel || sel.row !== row || sel.col !== col) editing = "pad";
     sel = { row, col }; renderGrid(); renderInspector();
   }));
-  $("dev-page").textContent = p.name || p.id;
+  $("dev-page").textContent = (p.folder ? "Folder: " : "") + (p.name || p.id);
   $("dev-count").textContent = `${p.buttons.length} of ${p.rows * p.cols} pads`;
   $("dev-live").hidden = !Object.keys(states).length;
 }
@@ -540,67 +612,146 @@ function selected(create = false) {
 }
 
 // ---------------------------------------------------------------- inspector
-function renderSwatches(color) {
-  $("swatches").innerHTML = SWATCHES.map((c) => `<button class="sw${c === color ? " on" : ""}" style="background:${c}" data-c="${c}" aria-label="Colour ${c}"></button>`).join("")
-    + `<input type="color" class="sw-custom" id="f-color" value="${esc(color)}" aria-label="Custom colour">`;
-  $("swatches").querySelectorAll(".sw").forEach((b) => (b.onclick = () => { $("f-color").value = b.dataset.c; update(); renderSwatches(b.dataset.c); }));
-  $("f-color").oninput = () => update();
+// What the inspector edits: "pad" (look + action), "on" (look while on), or a cycle step number.
+let editing = "pad";
+const isStep = () => typeof editing === "number";
+function lookTarget(btn, create = false) {
+  if (editing === "pad") return btn;
+  if (editing === "on") { if (!btn.on && create) btn.on = {}; return btn.on || {}; }
+  return btn.action.steps[editing];
 }
+function actionOf(btn) { return isStep() ? btn.action.steps[editing].action : btn.action; }
+function setAction(btn, a) { if (isStep()) btn.action.steps[editing].action = a; else btn.action = a; }
+function summary(a) {
+  if (!a) return "";
+  const integ = byName[a.type];
+  if (integ) { const op = integ.ops[a.op]; return `${integ.title}: ${op ? op.label : a.op}${a.scene || a.name || a.input || a.hotkey || a.expression || a.action ? " · " + (a.scene || a.name || a.input || a.hotkey || a.expression || a.action) : ""}`; }
+  if (a.type === "page") return a.to ? { next: "Next page", prev: "Previous page", back: "Back", home: "First page" }[a.to] : `Page: ${(profiles.find((p) => p.id === a.value) || {}).name || a.value}`;
+  if (a.type === "folder") return `Folder: ${(profiles.find((p) => p.id === a.value) || {}).name || a.value}`;
+  if (a.type === "multi") return `${(a.steps || []).length} steps`;
+  return `${a.type}${a.value ? ": " + a.value : a.url ? ": " + a.url : ""}`;
+}
+function renderChips(btn) {
+  const chips = [["pad", "Pad"], ["on", "When on"]];
+  if (btn && btn.action.type === "cycle") btn.action.steps.forEach((_, i) => chips.push([i, `Step ${i + 1}`]));
+  $("edit-chips").innerHTML = chips.map(([k, l]) => `<button class="chip-btn${k === editing ? " on" : ""}" data-k="${k}" role="tab">${l}</button>`).join("");
+  $("edit-chips").querySelectorAll(".chip-btn").forEach((b) => (b.onclick = () => {
+    if (!selected(false) && b.dataset.k !== "pad") return toast("Give the pad an action first.", "info");
+    editing = /^\d+$/.test(b.dataset.k) ? +b.dataset.k : b.dataset.k; renderInspector();
+  }));
+  $("edit-hint").textContent = editing === "on" ? "Used while the pad's app reports it on (live scene, muted mic, active expression…). Leave a field empty to keep the pad's own."
+    : isStep() ? `What step ${editing + 1} looks like and does. Empty look fields keep the pad's own.` : "";
+}
+function renderSwatches(color, inheritable) {
+  $("swatches").innerHTML = (inheritable ? `<button class="sw inherit${color ? "" : " on"}" data-c="" title="Same as the pad" aria-label="Same colour as the pad"></button>` : "")
+    + SWATCHES.map((c) => `<button class="sw${c === color ? " on" : ""}" style="background:${c}" data-c="${c}" aria-label="Colour ${c}"></button>`).join("")
+    + `<input type="color" class="sw-custom" id="f-color" value="${esc(color || "#f2c21b")}" aria-label="Custom colour">`;
+  $("swatches").querySelectorAll(".sw").forEach((b) => (b.onclick = () => { pickedColor = b.dataset.c; update(); renderSwatches(b.dataset.c, inheritable); }));
+  $("f-color").oninput = () => { pickedColor = $("f-color").value; update(); };
+}
+let pickedColor = null;
 function renderPreview() {
   const btn = selected(false);
   const pv = $("pv");
-  pv.style.setProperty("--c", btn ? btn.color : "#f2c21b");
-  pv.querySelector(".ic").textContent = btn ? (btn.icon || "⬡") : "⚡";
-  pv.querySelector(".lb").textContent = btn ? btn.label : "New pad";
-  pv.classList.toggle("on", !!btn && states[`${cur().id}/${btn.id}`] === true);
+  let look = { label: "New pad", icon: "⚡", color: "#f2c21b" }, on = false;
+  if (btn) {
+    look = { label: btn.label, icon: btn.icon, color: btn.color, image: btn.image, image_mode: btn.image_mode || "fill" };
+    const over = editing === "on" ? btn.on : isStep() ? btn.action.steps[editing] : null;
+    if (over) for (const k of LOOK_KEYS) if (over[k]) look[k] = over[k];
+    on = editing === "on";
+  }
+  pv.style.setProperty("--c", look.color);
+  pv.className = "pad" + (on ? " on" : "") + (look.image && look.image_mode !== "icon" ? " has-fill" : "");
+  pv.innerHTML = padInner(look);
+}
+function renderImageRow(btn, target) {
+  const image = target && target.image;
+  $("img-thumb").hidden = !image;
+  if (image) $("img-thumb").src = imgUrl(image);
+  $("img-remove").hidden = !image;
+  $("img-mode").hidden = editing !== "pad" || !image;
+  const mode = (btn && btn.image_mode) || "fill";
+  $("img-mode").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.mode === mode));
 }
 function renderInspector() {
   if (!sel || !cur()) { $("insp-empty").hidden = false; $("insp-form").hidden = true; return; }
   $("insp-empty").hidden = true; $("insp-form").hidden = false;
-  const btn = selected(false);
-  const a = btn ? btn.action : { type: "hotkey", value: "" };
+  let btn = selected(false);
+  if (btn && isStep() && !(btn.action.type === "cycle" && btn.action.steps[editing])) editing = "pad";
+  if (!btn) editing = "pad";
+  const target = btn ? lookTarget(btn) : null;
+  const a = btn ? actionOf(btn) : { type: "hotkey", value: "" };
   $("insp-title").textContent = btn ? btn.label || "Untitled pad" : "New pad";
   $("insp-sub").textContent = `Row ${sel.row + 1}, column ${sel.col + 1}` + (btn ? "" : " · empty: edit anything to create it");
-  $("f-icon").value = btn ? btn.icon || "" : "";
-  $("f-label").value = btn ? btn.label || "" : "";
-  renderSwatches(btn ? btn.color || "#f2c21b" : "#f2c21b");
+  renderChips(btn);
+  const over = editing !== "pad";
+  $("f-label").value = target ? target.label || "" : "";
+  $("f-icon").value = target ? target.icon || "" : "";
+  $("f-label").placeholder = over && btn ? btn.label || "" : "Mute Mic";
+  $("f-icon").placeholder = over && btn ? btn.icon || "" : "🎙️";
+  pickedColor = target ? target.color || (over ? "" : "#f2c21b") : "#f2c21b";
+  renderSwatches(pickedColor, over);
+  renderImageRow(btn, target);
+
+  $("action-sec").hidden = editing === "on";
+  $("f-type").querySelector('option[value="cycle"]').disabled = isStep();
   $("f-type").value = a.type;
   $("f-value").value = a.type === "webhook" ? a.url || a.value || "" : a.value ?? "";
   $("f-method").value = a.method || "POST";
   $("f-headers").value = a.headers ? Object.entries(a.headers).map(([k, v]) => `${k}: ${v}`).join("\n") : "";
   $("f-body").value = a.body == null ? "" : typeof a.body === "string" ? a.body : JSON.stringify(a.body);
-  $("f-steps").value = JSON.stringify(a.steps || [], null, 2);
-  fillPages(a.type === "page" ? a.value : "");
+  $("f-steps").value = JSON.stringify(a.type === "multi" ? a.steps || [] : [], null, 2);
+  fillPages(a.type === "page" ? (a.to ? "@" + a.to : a.value) : "");
+  fillFolders(a.type === "folder" ? a.value : "");
   if (byName[a.type]) renderAppFields(a.type, a);
+  if (a.type === "cycle") renderCycleSteps(btn);
   showFields(a.type);
+  $("del-step").hidden = !isStep() || btn.action.steps.length <= 1;
+  $("clear-btn").hidden = isStep();
   renderPreview();
   setResult("");
 }
 function setResult(msg, kind = "") { $("insp-result").textContent = msg; $("insp-result").className = "result " + kind; }
-function fillPages(selectedId) {
-  const ids = profiles.map((p) => p.id);
-  if (selectedId && !ids.includes(selectedId)) ids.unshift(selectedId);
-  $("f-page").innerHTML = ids.map((id) => {
-    const p = profiles.find((x) => x.id === id);
-    return `<option value="${esc(id)}">${esc(p ? p.name : id + " (missing)")}</option>`;
-  }).join("");
-  $("f-page").value = selectedId || ids[0] || "";
+function fillPages(value) {
+  const moves = [["@next", "Next page"], ["@prev", "Previous page"], ["@back", "Back (out of a folder)"], ["@home", "First page"]];
+  const pages = profiles.filter((p) => !p.folder);
+  let html = '<optgroup label="Move">' + moves.map(([v, l]) => `<option value="${v}">${l}</option>`).join("") + '</optgroup><optgroup label="Go to page">'
+    + pages.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("");
+  if (value && !value.startsWith("@") && !pages.some((p) => p.id === value)) html += `<option value="${esc(value)}">${esc(value)} (missing)</option>`;
+  $("f-page").innerHTML = html + "</optgroup>";
+  $("f-page").value = value || (pages[0] && pages[0].id) || "@next";
+}
+function fillFolders(value) {
+  const folders = profiles.filter((p) => p.folder);
+  let html = folders.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("");
+  if (value && !folders.some((p) => p.id === value)) html += `<option value="${esc(value)}">${esc(value)} (missing)</option>`;
+  $("f-folder").innerHTML = html + '<option value="@new">New folder…</option>';
+  $("f-folder").value = value || (folders[0] ? folders[0].id : "@new");
 }
 function showFields(type) {
   const app = !!byName[type];
   $("app-extra").hidden = !app;
   $("webhook-extra").hidden = type !== "webhook";
   $("multi-extra").hidden = type !== "multi";
-  $("value-wrap").hidden = app || type === "multi";
-  if (app) return;
+  $("cycle-extra").hidden = type !== "cycle";
+  $("value-wrap").hidden = app || type === "multi" || type === "cycle";
+  if (app || type === "cycle") return;
   const t = TYPE_INFO[type] || TYPE_INFO.hotkey;
-  $("f-value").hidden = type === "page";
+  $("f-value").hidden = type === "page" || type === "folder";
   $("f-page").hidden = type !== "page";
-  $("f-value-label").textContent = t.label;
-  $("f-value").placeholder = t.ph;
-  $("f-value-hint").textContent = t.hint + (type === "shell" && !info.shell_enabled ? " It's currently off." : "");
+  $("f-folder").hidden = type !== "folder";
+  $("f-value-label").textContent = type === "folder" ? "Folder" : t.label;
+  $("f-value").placeholder = t.ph || "";
+  $("f-value-hint").textContent = type === "folder"
+    ? "Opens a page of pads. Your phone shows a Back button inside it; folders can hold more folders."
+    : t.hint + (type === "shell" && !info.shell_enabled ? " It's currently off." : "");
 }
-function buildAction() {
+function renderCycleSteps(btn) {
+  $("cycle-steps").innerHTML = btn.action.steps.map((s, i) =>
+    `<button class="step" data-i="${i}"><b>${i + 1}</b><b>${esc(s.label || btn.label || "")}</b><span>${esc(summary(s.action))}</span></button>`).join("");
+  $("cycle-steps").querySelectorAll(".step").forEach((b) => (b.onclick = () => { editing = +b.dataset.i; renderInspector(); }));
+}
+function buildAction(prev) {
   const type = $("f-type").value, val = $("f-value").value;
   if (byName[type]) {
     const a = { type, op: $("f-op").value };
@@ -617,48 +768,129 @@ function buildAction() {
     if (Object.keys(headers).length) a.headers = headers;
     return a;
   }
-  if (type === "page") return { type, value: $("f-page").value };
+  if (type === "page") { const v = $("f-page").value; return v.startsWith("@") ? { type, to: v.slice(1) } : { type, value: v }; }
+  if (type === "folder") return { type, value: $("f-folder").value };
+  if (type === "cycle") {
+    if (prev && prev.type === "cycle") return prev;
+    const first = prev && prev.type !== "cycle" ? prev : { type: "hotkey", value: "" };
+    return { type, steps: [{ action: first }, { action: { type: "hotkey", value: "" } }] };
+  }
   if (type === "multi") {
-    const steps = JSON.parse($("f-steps").value || "[]");
-    if (!Array.isArray(steps)) throw new Error("Steps must be a JSON list");
-    steps.forEach((s, i) => { if (!s || typeof s !== "object" || !s.type) throw new Error(`Step ${i + 1} needs a "type"`); });
-    return { type, steps };
+    const list = JSON.parse($("f-steps").value || "[]");
+    if (!Array.isArray(list)) throw new Error("Steps must be a JSON list");
+    list.forEach((s, i) => { if (!s || typeof s !== "object" || !s.type) throw new Error(`Step ${i + 1} needs a "type"`); });
+    return { type, steps: list };
   }
   return { type, value: val };
 }
+function writeLook(target, isOverride) {
+  const vals = { label: $("f-label").value, icon: $("f-icon").value, color: pickedColor };
+  for (const [k, v] of Object.entries(vals)) {
+    if (isOverride && !v) delete target[k]; else target[k] = v;
+  }
+}
 function update() {
   const btn = selected(true); if (!btn) return;
-  btn.icon = $("f-icon").value;
-  btn.color = $("f-color").value;
-  btn.label = $("f-label").value;
-  try { btn.action = buildAction(); setResult(""); }
-  catch (err) { setResult("Steps not applied yet: " + err.message, "warn"); }
+  const over = editing !== "pad";
+  if (editing !== "on" || btn.on || $("f-label").value || $("f-icon").value || pickedColor) writeLook(lookTarget(btn, true), over);
+  if (btn.on && !Object.keys(btn.on).length) delete btn.on;
+  if (editing !== "on") {
+    try { setAction(btn, buildAction(actionOf(btn))); setResult(""); }
+    catch (err) { setResult("Steps not applied yet: " + err.message, "warn"); }
+  }
   $("insp-title").textContent = btn.label || "Untitled pad";
   setDirty(true);
   renderGrid(); renderPreview();
+  if (btn.action.type === "cycle" && !isStep()) renderCycleSteps(btn);
 }
 for (const id of ["f-icon", "f-label", "f-value", "f-headers", "f-body", "f-steps"]) $(id).oninput = update;
 for (const id of ["f-method", "f-page"]) $(id).onchange = update;
+$("f-folder").onchange = async () => {
+  if ($("f-folder").value === "@new") {
+    const btn = selected(true);
+    const name = await ask({ title: "New folder", body: "A folder is a page of pads that opens from this pad. It doesn't get its own tab on the phone.", input: (btn && btn.label) || "Folder", ok: "Create folder" });
+    if (!name) { fillFolders(""); return; }
+    const base = "folder_" + (name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") || "x");
+    let id = base, n = 2;
+    while (profiles.some((p) => p.id === id)) id = `${base}_${n++}`;
+    profiles.push({ id, name, folder: true, rows: cur().rows, cols: cur().cols, buttons: [] });
+    fillFolders(id);
+    renderTabs();
+    toast(`Folder "${name}" created. Open its tab to add pads.`, "ok");
+  }
+  update();
+};
 $("f-type").onchange = async () => {
   const type = $("f-type").value;
-  if (type === "page") fillPages(profiles[0] && profiles[0].id);
+  if (type === "page") fillPages("");
+  if (type === "folder") fillFolders("");
   if (type === "multi" && !$("f-steps").value.trim().startsWith("[")) $("f-steps").value = "[]";
   if (byName[type]) await renderAppFields(type, { type });
   showFields(type);
   update();
+  const btn = selected(false);
+  if (type === "cycle" && btn) { renderChips(btn); renderCycleSteps(btn); }
+  if (type === "folder" && $("f-folder").value === "@new") $("f-folder").onchange();
+};
+$("add-step").onclick = () => {
+  const btn = selected(false); if (!btn || btn.action.type !== "cycle") return;
+  if (btn.action.steps.length >= 16) return toast("A cycle can have up to 16 steps.", "err");
+  btn.action.steps.push({ action: { type: "hotkey", value: "" } });
+  editing = btn.action.steps.length - 1; setDirty(true); renderInspector(); renderGrid();
+};
+$("del-step").onclick = () => {
+  const btn = selected(false); if (!btn || !isStep()) return;
+  btn.action.steps.splice(editing, 1);
+  editing = "pad"; setDirty(true); renderInspector(); renderGrid();
+};
+$("img-mode").querySelectorAll("button").forEach((b) => (b.onclick = () => {
+  const btn = selected(false); if (!btn) return;
+  btn.image_mode = b.dataset.mode; setDirty(true); renderInspector(); renderGrid();
+}));
+$("img-remove").onclick = () => {
+  const btn = selected(false); if (!btn) return;
+  const t = lookTarget(btn); delete t.image;
+  if (editing === "pad") delete btn.image_mode;
+  if (btn.on && !Object.keys(btn.on).length) delete btn.on;
+  setDirty(true); renderInspector(); renderGrid();
+};
+// Shrink to at most 512 px and upload; the server stores it by content hash.
+async function prepareImage(file) {
+  const bmp = await createImageBitmap(file);
+  const scale = Math.min(1, 512 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement("canvas");
+  c.width = Math.max(1, Math.round(bmp.width * scale)); c.height = Math.max(1, Math.round(bmp.height * scale));
+  c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+  const blob = await new Promise((r) => c.toBlob(r, "image/webp", 0.9)) || await new Promise((r) => c.toBlob(r, "image/png"));
+  const buf = new Uint8Array(await blob.arrayBuffer());
+  let bin = ""; for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+$("img-file").onchange = async () => {
+  const file = $("img-file").files[0]; $("img-file").value = "";
+  if (!file) return;
+  const btn = selected(true);
+  try {
+    $("img-hint").textContent = "Uploading…";
+    const { id } = await api("POST", "/api/images", { data: await prepareImage(file) });
+    lookTarget(btn, true).image = id;
+    if (editing === "pad" && !btn.image_mode) btn.image_mode = "fill";
+    setDirty(true); renderInspector(); renderGrid();
+    $("img-hint").textContent = 'Saved on the PC. "Fill pad" covers the whole square, e.g. a full logo.';
+  } catch (err) { $("img-hint").textContent = "Couldn't use that image: " + err.message; }
 };
 $("test-btn").onclick = async () => {
   const btn = selected(false);
   if (!btn) return setResult("This pad is empty: give it an action first.", "warn");
   setResult("Running…");
-  try { const d = await api("POST", "/api/test", { action: btn.action }); setResult(d.message || "Done", d.ok ? "ok" : "err"); }
+  try { const d = await api("POST", "/api/test", { action: actionOf(btn) }); setResult(d.message || "Done", d.ok ? "ok" : "err"); }
   catch (err) { setResult(err.message, "err"); }
 };
 $("clear-btn").onclick = () => {
   if (!sel) return;
   const p = cur();
   p.buttons = p.buttons.filter((b) => !(b.row === sel.row && b.col === sel.col));
-  sel = null; setDirty(true); render();
+  sel = null; editing = "pad"; setDirty(true); render();
 };
 
 // ---------------------------------------------------------------- pages
@@ -675,6 +907,15 @@ async function resize() {
   setDirty(true); render();
 }
 $("p-rows").onchange = resize; $("p-cols").onchange = resize;
+$("p-folder").onchange = () => {
+  const p = cur();
+  if ($("p-folder").checked && profiles.filter((x) => !x.folder && x !== p).length === 0) {
+    $("p-folder").checked = false;
+    return toast("Keep at least one normal page: folders open from pads, not tabs.", "err");
+  }
+  if ($("p-folder").checked) p.folder = true; else delete p.folder;
+  setDirty(true); render();
+};
 function move(d) {
   const j = active + d; if (j < 0 || j >= profiles.length) return;
   [profiles[active], profiles[j]] = [profiles[j], profiles[active]];
@@ -685,7 +926,11 @@ $("del-page").onclick = async () => {
   const p = cur();
   if (profiles.length <= 1) return toast("A deck needs at least one page.", "err");
   const refs = [];
-  const scan = (a, where) => { if (!a) return; if (a.type === "page" && a.value === p.id) refs.push(where); (a.steps || []).forEach((s) => scan(s, where)); };
+  const scan = (a, where) => {
+    if (!a) return;
+    if ((a.type === "page" || a.type === "folder") && a.value === p.id) refs.push(where);
+    (a.steps || []).forEach((s) => scan(s.action || s, where));
+  };
   profiles.forEach((q) => q !== p && q.buttons.forEach((b) => scan(b.action, `${q.name} › ${b.label || b.id}`)));
   let body = `It has ${p.buttons.length} pad${p.buttons.length === 1 ? "" : "s"}.`;
   if (refs.length) body += `\n\nThese pads switch to it and will stop working:\n${refs.join("\n")}`;

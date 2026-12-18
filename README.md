@@ -138,7 +138,7 @@ python3 tools/demo/build_demo.py dist/demo/index.html android/app/build/screensh
 
 ## License
 
-DummyDeck is licensed under the **GNU GPL v3** (see `LICENSE`). It started from the MIT-licensed DummyDeck suite; that original notice is kept in `LICENSE-MIT` as the MIT license requires.
+DummyDeck is licensed under the **GNU GPL v3** (see `LICENSE`). It started from the MIT-licensed "OpenDeck suite" (a Gemini-generated starting point); that original notice is kept in `LICENSE-MIT` as the MIT license requires.
 
 ## Repository Layout
 

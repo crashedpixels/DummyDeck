@@ -59,6 +59,8 @@ PHONE_SHOTS = [
     ("tablet_fit", "Tablet, Fit to screen", "A 10-inch tablet with large pads: all 24 pads of a bigger page on one screen. Chosen per device under the gear button."),
     ("phone_custom", "Phone, custom 3 × 3", "The same kind of page on a phone set to 3 × 3: the rest is one swipe away (see the dots)."),
     ("layout_panel", "Layout settings", "As designed, Fit to screen with a pad size, or your own rows × columns for portrait and landscape."),
+    ("pads_images_cycles", "Images, looks and cycles", "A full-bleed image pad, an image as icon, a mic showing its \"Muted\" look while on, a cycle pad on step 2 of 3, and a folder pad."),
+    ("folder_open", "Inside a folder", "Folders get a Back button (and the phone's back gesture) and stay out of the page tabs."),
     ("connect", "Pairing", "PCs on the same Wi-Fi are found automatically; enter the PIN once."),
     ("deck_reconnecting", "Wi-Fi dropped", "The deck stays on screen, dimmed, while it reconnects by itself."),
 ]

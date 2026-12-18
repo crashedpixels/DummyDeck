@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, Set
 
-from actions import ActionExecutor
+from actions import ActionExecutor, ActionResult
 from discovery import DISCOVERY_PORT, start_discovery_responder
 from integrations import IntegrationManager
 from profiles import ProfileStore
@@ -34,7 +34,7 @@ from wsproto import accept_key as ws_accept_key
 from wsproto import encode_frame as ws_encode_frame
 from wsproto import read_frame as ws_read_frame
 
-SERVER_VERSION = "1.4.0"
+SERVER_VERSION = "1.5.0"
 
 
 log = logging.getLogger("dummydeck.server")
@@ -318,9 +318,12 @@ class DummyDeckServer:
             client.active_profile_id = top[0]
             client.nav_stack.clear()
         elif nav == "back":
-            if not client.nav_stack:
+            if client.nav_stack:
+                client.active_profile_id = client.nav_stack.pop()
+            elif self.is_folder(client.active_profile_id):  # e.g. reconnected inside a folder
+                client.active_profile_id = top[0]
+            else:
                 return "Already at the top"
-            client.active_profile_id = client.nav_stack.pop()
         elif target:
             if not self.has_profile(target):
                 return f"Page '{target}' does not exist"
@@ -667,8 +670,7 @@ class DummyDeckServer:
             return True
 
         if mtype == "back":  # the phone's Back button inside a folder
-            if client.nav_stack:
-                client.active_profile_id = client.nav_stack.pop()
+            if self.navigate(client, ActionResult(True, "", nav="back")) is None:
                 await self.send_page(client)
             return True
 

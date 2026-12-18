@@ -27,11 +27,14 @@ class DeckSocketClient(
     interface Listener {
         fun onAuthenticated(serverName: String, profiles: List<DeckProfile>, activeProfileId: String)
         fun onProfilesUpdated(profiles: List<DeckProfile>, activeProfileId: String)
-        fun onSetProfile(profileId: String)
+        fun onSetProfile(profileId: String, canGoBack: Boolean)
         fun onActionResult(buttonId: String, ok: Boolean, message: String)
 
         /** Live on/off state of app-linked buttons, keyed "profileId/buttonId"; null = unknown. */
         fun onButtonStates(states: Map<String, Boolean?>)
+
+        /** Which step each cycle pad runs next, keyed "profileId/buttonId". */
+        fun onButtonSteps(steps: Map<String, Int>)
 
         /** Wrong PIN or locked out. Retrying automatically would only make it worse. */
         fun onAuthRejected(message: String)
@@ -115,6 +118,11 @@ class DeckSocketClient(
         webSocket?.send(msg.toString())
     }
 
+    /** Leave the current folder (the server keeps the trail). */
+    fun sendBack() {
+        webSocket?.send(JSONObject().put("type", "back").toString())
+    }
+
     /** Close the current socket. Its callbacks are ignored from here on. */
     fun disconnect() {
         generation.incrementAndGet()
@@ -148,8 +156,9 @@ class DeckSocketClient(
             }
             "set_profile" -> {
                 val pid = json.optString("profile_id")
-                if (pid.isNotBlank()) listener.onSetProfile(pid)
+                if (pid.isNotBlank()) listener.onSetProfile(pid, json.optBoolean("can_go_back", false))
             }
+            "button_steps" -> listener.onButtonSteps(DeckJsonParser.parseSteps(json.optJSONObject("steps")))
             "button_states" -> listener.onButtonStates(DeckJsonParser.parseStates(json.optJSONObject("states")))
             "action_result" -> {
                 listener.onActionResult(

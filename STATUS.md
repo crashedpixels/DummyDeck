@@ -1,6 +1,6 @@
 # DummyDeck: Project Status
 
-_Last updated: 2026-12-18 (v1.4.0)._ This file tracks what works, how it was checked, and what's next. DummyDeck was called "OpenDeck" up to v1.1; it was renamed because an established open-source project already uses that name.
+_Last updated: 2026-12-18 (v1.5.0)._ This file tracks what works, how it was checked, and what's next. DummyDeck was called "OpenDeck" up to v1.1; it was renamed because an established open-source project already uses that name.
 
 ## TL;DR
 
@@ -49,6 +49,16 @@ Integrations are set up in Config Studio → Integrations. The setup guide is [`
 ---
 
 ## History
+
+### v1.5
+- **Pad images:** fill the whole pad or use as an icon. They're uploaded in Config Studio (shrunk in the browser), stored on the PC by content hash, and cached on each phone.
+- **Folders** with a per-phone back trail kept by the server. They also support Back pads, nesting, and the phone's back gesture.
+- **Page moves:** next, previous, back and first page.
+- **Look when on:** a pad can look different while its state is on.
+- **Cycle pads:** each press runs the next step and the look follows the step. The current step is synced to every screen, and a failed step is retried rather than skipped.
+- **Config Studio:** the editor works on the Pad, its When-on look, or each cycle step, with image upload, folder tabs and New folder.
+- **Sample deck:** Mute Mic shows "Muted", Light Toggle now lives in a **Room** folder, and DummyTuber's **Backgrounds** pad cycles green → magenta → colour.
+- **Tests:** 73 desktop tests; 22 Android tests, including a real-server folder round trip and renders of every new pad style.
 
 ### v1.4
 - **Layout per device** (Android): the gear button on the deck chooses between **As designed**, **Fit to screen** (small, medium or large pads) and **Custom** rows × columns, saved separately for portrait and landscape. It's stored on the device, so a tablet and a phone can differ with the same pages.

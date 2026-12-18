@@ -35,6 +35,9 @@ class MainActivity : ComponentActivity() {
             val keepScreenOn by vm.keepScreenOn.collectAsState()
             val buttonStates by vm.buttonStates.collectAsState()
             val layoutPrefs by vm.layoutPrefs.collectAsState()
+            val buttonSteps by vm.buttonSteps.collectAsState()
+            val padImages by vm.padImages.collectAsState()
+            val canGoBack by vm.canGoBack.collectAsState()
 
             val onDeck = connState is ConnectionState.Connected || connState is ConnectionState.Reconnecting
 
@@ -54,6 +57,10 @@ class MainActivity : ComponentActivity() {
                             profiles = profiles,
                             activeProfileId = activeProfileId,
                             buttonStates = buttonStates,
+                            buttonSteps = buttonSteps,
+                            padImages = padImages,
+                            canGoBack = canGoBack,
+                            onBack = vm::goBack,
                             layoutPrefs = layoutPrefs,
                             onLayoutChange = vm::setLayoutPrefs,
                             lastFeedback = feedback,

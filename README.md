@@ -70,6 +70,15 @@ In the last two modes, pads fill the grid in reading order. If a page has more p
 
 > **Firewall:** allow incoming **TCP 8790** (HTTP/WebSocket) and **UDP 42069** (discovery) on your private network profile.
 
+## Pads: images, folders and changing looks
+
+These are all set up in Config Studio's pad editor:
+- **Images:** upload a PNG, JPEG, WebP or GIF for any pad. **Fill pad** covers the whole square (a full logo); **As icon** replaces the emoji. Images are shrunk to 512 px in the browser, stored on the PC in `desktop/images/` (or `--images <dir>`), and downloaded once by each phone.
+- **Folders:** an **Open folder** action opens a page of pads, and **New folder…** creates one. Folders show a Back button on the phone (the system back gesture works too) and can contain other folders. Tick **Folder** on any page to turn it into one.
+- **Page moves:** a **Switch page** action can go to a specific page, or to the **next**, **previous** or **first** page, or **back** out of a folder.
+- **When on:** the **When on** tab gives a pad a different look (label, icon, colour, image) while its state is on, for example a mic that shows "Muted".
+- **Cycle through actions:** one pad steps through a list of actions, one per press (Scene A, then B, then C…). Each step can have its own look, and the pad always shows the step it'll run next.
+
 ## App Integrations
 
 DummyDeck connects directly to **OBS Studio, VTube Studio, DummyTuber, Twitch, Discord, GoXLR (GoXLR Utility and the official GoXLR App) and Streamer.bot**. It talks to the same APIs Elgato's Stream Deck plugins use. Buttons such as the live scene, a muted mic or an active expression **light up on your phone**.

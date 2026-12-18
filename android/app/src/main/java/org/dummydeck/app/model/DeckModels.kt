@@ -13,6 +13,14 @@ data class DiscoveredServer(
     val displayAddress: String get() = "$host:$wsPort"
 }
 
+/** A full or partial look: partial looks (when on, cycle steps) leave nulls to inherit the pad's own. */
+data class PadLook(
+    val label: String? = null,
+    val icon: String? = null,
+    val colorHex: String? = null,
+    val image: String? = null,
+)
+
 data class DeckButtonItem(
     val id: String,
     val row: Int,
@@ -20,15 +28,42 @@ data class DeckButtonItem(
     val label: String,
     val icon: String,
     val colorHex: String,
-    val actionType: String
-)
+    val actionType: String,
+    val image: String? = null,
+    /** "fill" covers the whole pad; "icon" replaces the emoji. */
+    val imageMode: String = "fill",
+    val onLook: PadLook? = null,
+    /** Looks of a cycle pad's steps, in order (empty for other pads). */
+    val steps: List<PadLook> = emptyList(),
+) {
+    /** What the pad shows now: its own look, then the cycle step's, then "when on" if it's on. */
+    fun lookFor(isOn: Boolean, step: Int?): PadLook {
+        var look = PadLook(label, icon, colorHex, image)
+        val stepLook = if (steps.isNotEmpty()) steps[(step ?: 0).mod(steps.size)] else null
+        for (over in listOfNotNull(stepLook, if (isOn) onLook else null)) {
+            look = PadLook(
+                label = over.label ?: look.label,
+                icon = over.icon ?: look.icon,
+                colorHex = over.colorHex ?: look.colorHex,
+                image = over.image ?: look.image,
+            )
+        }
+        return look
+    }
+
+    /** Every image this pad may show. */
+    val imageIds: Set<String>
+        get() = (listOf(image, onLook?.image) + steps.map { it.image }).filterNotNull().toSet()
+}
 
 data class DeckProfile(
     val id: String,
     val name: String,
     val rows: Int,
     val cols: Int,
-    val buttons: List<DeckButtonItem>
+    val buttons: List<DeckButtonItem>,
+    /** Folders open from a pad and aren't shown as tabs. */
+    val folder: Boolean = false,
 ) {
     fun buttonAt(row: Int, col: Int): DeckButtonItem? =
         buttons.firstOrNull { it.row == row && it.col == col }
@@ -51,6 +86,22 @@ sealed interface ConnectionState {
 }
 
 object DeckJsonParser {
+    /** Server image ids: 16 hex digits and an image extension (also keeps paths out of URLs). */
+    val IMAGE_ID = Regex("^[0-9a-f]{16}\\.(png|jpg|webp|gif)$")
+
+    private fun parseLook(o: JSONObject): PadLook = PadLook(
+        label = o.optString("label").ifEmpty { null },
+        icon = o.optString("icon").ifEmpty { null },
+        colorHex = o.optString("color").ifEmpty { null },
+        image = o.optString("image").takeIf { IMAGE_ID.matches(it) },
+    )
+
+    /** {"p/b": 2} -> map of cycle pads' next step. */
+    fun parseSteps(obj: JSONObject?): Map<String, Int> {
+        if (obj == null) return emptyMap()
+        return obj.keys().asSequence().associateWith { obj.optInt(it, 0) }
+    }
+
     /** {"p/b": true, "p/c": null} -> map; JSON null means the state is no longer known. */
     fun parseStates(obj: JSONObject?): Map<String, Boolean?> {
         if (obj == null) return emptyMap()
@@ -73,6 +124,8 @@ object DeckJsonParser {
             for (j in 0 until buttonsJson.length()) {
                 val b = buttonsJson.optJSONObject(j) ?: continue
                 val actionObj = b.optJSONObject("action") ?: JSONObject()
+                val stepsJson = if (actionObj.optString("type") == "cycle") actionObj.optJSONArray("steps") else null
+                val steps = (0 until (stepsJson?.length() ?: 0)).mapNotNull { k -> stepsJson?.optJSONObject(k)?.let(::parseLook) }
                 val row = b.optInt("row", 0)
                 val col = b.optInt("col", 0)
                 if (row !in 0 until rows || col !in 0 until cols) continue
@@ -84,7 +137,11 @@ object DeckJsonParser {
                         label = b.optString("label", ""),
                         icon = b.optString("icon", ""),
                         colorHex = b.optString("color", "#334155"),
-                        actionType = actionObj.optString("type", "")
+                        actionType = actionObj.optString("type", ""),
+                        image = b.optString("image").takeIf { IMAGE_ID.matches(it) },
+                        imageMode = if (b.optString("image_mode") == "icon") "icon" else "fill",
+                        onLook = b.optJSONObject("on")?.let(::parseLook),
+                        steps = steps,
                     )
                 )
             }
@@ -94,7 +151,8 @@ object DeckJsonParser {
                     name = obj.optString("name", "Deck"),
                     rows = rows,
                     cols = cols,
-                    buttons = buttons
+                    buttons = buttons,
+                    folder = obj.optBoolean("folder", false),
                 )
             )
         }

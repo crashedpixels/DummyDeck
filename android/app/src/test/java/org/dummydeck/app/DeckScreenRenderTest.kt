@@ -22,6 +22,9 @@ import org.dummydeck.app.model.Grid
 import org.dummydeck.app.model.LayoutMode
 import org.dummydeck.app.model.LayoutPrefs
 import org.dummydeck.app.model.PadSize
+import org.dummydeck.app.model.PadLook
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.foundation.background
 import androidx.compose.ui.test.onNodeWithContentDescription
 import org.robolectric.annotation.Config
@@ -118,6 +121,72 @@ class DeckScreenRenderTest {
         compose.onNodeWithText("Custom").assertIsDisplayed()
         compose.onNodeWithContentDescription("Rows: 3").assertIsDisplayed()
         save("layout_panel")
+    }
+
+    /** A generic artwork for image pads (drawn here; the app loads real ones from the PC). */
+    private fun artwork(): androidx.compose.ui.graphics.ImageBitmap {
+        val bmp = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(bmp)
+        val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        p.shader = android.graphics.LinearGradient(0f, 0f, 256f, 256f, 0xFFFF7A18.toInt(), 0xFFD4145A.toInt(), android.graphics.Shader.TileMode.CLAMP)
+        c.drawRect(0f, 0f, 256f, 256f, p)
+        p.shader = null; p.color = android.graphics.Color.WHITE; p.style = android.graphics.Paint.Style.STROKE; p.strokeWidth = 14f
+        c.drawCircle(128f, 112f, 58f, p)
+        p.style = android.graphics.Paint.Style.FILL
+        c.drawPath(android.graphics.Path().apply { moveTo(110f, 84f); lineTo(160f, 112f); lineTo(110f, 140f); close() }, p)
+        c.drawRoundRect(40f, 196f, 216f, 212f, 8f, 8f, p)
+        return bmp.asImageBitmap()
+    }
+
+    private val art = "00000000000000a1.png"
+    private val showcase = DeckProfile(
+        id = "show", name = "Streaming", rows = 2, cols = 3,
+        buttons = listOf(
+            DeckButtonItem("img", 0, 0, "Watch", "", "#111111", "url", image = art, imageMode = "fill"),
+            DeckButtonItem("ico", 0, 1, "Replay", "", "#1D4ED8", "hotkey", image = art, imageMode = "icon"),
+            DeckButtonItem("mic", 0, 2, "Mic Live", "🎙️", "#16A34A", "obs", onLook = PadLook("Muted", "🔇", "#475569")),
+            DeckButtonItem("cyc", 1, 0, "Backgrounds", "🟩", "#22C55E", "cycle",
+                steps = listOf(PadLook("Green", "🟩", "#22C55E"), PadLook("Magenta", "🟪", "#D946EF"), PadLook("Colour", "🎨", "#3B82F6"))),
+            DeckButtonItem("room", 1, 1, "Room", "🏠", "#F59E0B", "folder"),
+            DeckButtonItem("next", 1, 2, "Next page", "➡️", "#475569", "page"),
+        )
+    )
+
+    private fun showcaseDeck(active: String, canGoBack: Boolean) = compose.setContent {
+        DummyDeckTheme {
+            val folder = DeckProfile("roomf", "Room", 1, 3, listOf(
+                DeckButtonItem("l", 0, 0, "Light", "💡", "#F59E0B", "webhook"),
+                DeckButtonItem("t", 0, 1, "Thanks", "💬", "#14B8A6", "text")), folder = true)
+            DeckScreen(
+                connectionState = ConnectionState.Connected("Studio-PC"), profiles = listOf(profiles[0], showcase, folder),
+                activeProfileId = active, buttonStates = mapOf("show/mic" to true), buttonSteps = mapOf("show/cyc" to 1),
+                padImages = mapOf(art to artwork()), canGoBack = canGoBack,
+                lastFeedback = true to "Background: magenta", keepScreenOn = true,
+                onSelectProfile = {}, onPressButton = {}, onToggleKeepScreenOn = {}, onRetryNow = {}, onDisconnect = {}
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land-xxhdpi")
+    fun imagesLooksAndCycles() {
+        showcaseDeck("show", canGoBack = false)
+        compose.onNodeWithText("Watch").assertIsDisplayed()        // label over a full-bleed image
+        compose.onNodeWithText("Muted").assertIsDisplayed()        // "when on" look
+        compose.onNodeWithText("Magenta").assertIsDisplayed()      // cycle on step 2
+        compose.onNodeWithContentDescription("step 2 of 3", useUnmergedTree = true).assertIsDisplayed()
+        compose.onAllNodesWithText("Room").assertCountEquals(1)    // folders aren't tabs
+        compose.onAllNodesWithText("Back").assertCountEquals(0)
+        save("pads_images_cycles")
+    }
+
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land-xxhdpi")
+    fun insideFolderShowsBack() {
+        showcaseDeck("roomf", canGoBack = true)
+        compose.onNodeWithText("Back").assertIsDisplayed()
+        compose.onNodeWithText("Light").assertIsDisplayed()
+        save("folder_open")
     }
 
     private fun deck(state: ConnectionState) = compose.setContent {

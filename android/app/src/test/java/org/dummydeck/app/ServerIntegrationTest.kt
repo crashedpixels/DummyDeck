@@ -32,7 +32,8 @@ class ServerIntegrationTest {
         override fun onProfilesUpdated(profiles: List<DeckProfile>, activeProfileId: String) {
             events.add("profiles:${profiles.map { it.id }}")
         }
-        override fun onSetProfile(profileId: String) { events.add("page:$profileId") }
+        override fun onSetProfile(profileId: String, canGoBack: Boolean) { events.add("page:$profileId" + if (canGoBack) ":back" else "") }
+        override fun onButtonSteps(steps: Map<String, Int>) { events.add("steps:$steps") }
         override fun onButtonStates(states: Map<String, Boolean?>) { events.add("states:$states") }
         override fun onActionResult(buttonId: String, ok: Boolean, message: String) {
             events.add("result:$buttonId:$ok:$message")
@@ -67,7 +68,9 @@ class ServerIntegrationTest {
             """[{"id":"main","name":"Main","rows":1,"cols":2,"buttons":[
                  {"id":"go","row":0,"col":0,"label":"Go","action":{"type":"page","value":"two"}},
                  {"id":"wait","row":0,"col":1,"label":"Wait","action":{"type":"delay","value":5}}]},
-                {"id":"two","name":"Two","rows":1,"cols":1,"buttons":[]}]"""
+                {"id":"two","name":"Two","rows":1,"cols":2,"buttons":[
+                 {"id":"open","row":0,"col":0,"label":"Open","action":{"type":"folder","value":"box"}}]},
+                {"id":"box","name":"Box","folder":true,"rows":1,"cols":1,"buttons":[]}]"""
         )
         startServer()
     }
@@ -82,7 +85,7 @@ class ServerIntegrationTest {
     fun pairPressSwitchPageAndSurviveServerRestart() {
         val client = DeckSocketClient(listener)
         client.connect("127.0.0.1", port, pin)
-        assertEquals("auth:Test-PC:[main, two]:main", next())
+        assertEquals("auth:Test-PC:[main, two, box]:main", next())
 
         assertTrue(client.sendPress("main", "wait"))
         assertEquals("result:wait:true:Waited 5ms", next())
@@ -97,7 +100,14 @@ class ServerIntegrationTest {
 
         startServer()
         client.connect("127.0.0.1", port, pin, activeProfileId = "two")
-        assertEquals("auth:Test-PC:[main, two]:two", next())
+        assertEquals("auth:Test-PC:[main, two, box]:two", next())
+
+        // Folders: opening one offers Back; the phone's Back returns to the page.
+        client.sendPress("two", "open")
+        assertEquals("page:box:back", next())
+        assertTrue(next().startsWith("result:open:true"))
+        client.sendBack()
+        assertEquals("page:two", next())
         client.disconnect()
     }
 

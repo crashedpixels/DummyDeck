@@ -153,7 +153,7 @@
   }
 
   window.DD_DEMO = {
-    info: () => ({ server_name: "Studio-PC", server_version: "1.4.0", port: 8790, lan_ips: ["192.168.1.42"], shell_enabled: false, is_local: true, pin: "482910",
+    info: () => ({ server_name: "Studio-PC", server_version: "1.5.0", port: 8790, lan_ips: ["192.168.1.42"], shell_enabled: false, is_local: true, pin: "482910",
                    connected_clients: [{ device_name: "Pixel 8", remote: "192.168.1.57" }] }),
     api,
     subscribe(fn) {

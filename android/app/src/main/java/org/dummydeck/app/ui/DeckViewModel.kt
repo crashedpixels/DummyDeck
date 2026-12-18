@@ -21,7 +21,9 @@ import org.dummydeck.app.model.LayoutMode
 import org.dummydeck.app.model.LayoutPrefs
 import org.dummydeck.app.model.PadSize
 import org.dummydeck.app.model.DiscoveredServer
+import androidx.compose.ui.graphics.ImageBitmap
 import org.dummydeck.app.network.DeckSocketClient
+import org.dummydeck.app.network.PadImageStore
 import org.dummydeck.app.network.ServerDiscovery
 
 class DeckViewModel(application: Application) : AndroidViewModel(application), DeckSocketClient.Listener {
@@ -45,6 +47,15 @@ class DeckViewModel(application: Application) : AndroidViewModel(application), D
 
     private val _activeProfileId = MutableStateFlow("default")
     val activeProfileId: StateFlow<String> = _activeProfileId.asStateFlow()
+
+    private val imageStore = PadImageStore(java.io.File(application.cacheDir, "pad-images"))
+    val padImages: StateFlow<Map<String, ImageBitmap>> = imageStore.images
+
+    private val _buttonSteps = MutableStateFlow<Map<String, Int>>(emptyMap())
+    val buttonSteps: StateFlow<Map<String, Int>> = _buttonSteps.asStateFlow()
+
+    private val _canGoBack = MutableStateFlow(false)
+    val canGoBack: StateFlow<Boolean> = _canGoBack.asStateFlow()
 
     private val _buttonStates = MutableStateFlow<Map<String, Boolean>>(emptyMap())
     val buttonStates: StateFlow<Map<String, Boolean>> = _buttonStates.asStateFlow()
@@ -124,7 +135,19 @@ class DeckViewModel(application: Application) : AndroidViewModel(application), D
         socketClient.connect(t.host, t.port, t.pin, _activeProfileId.value)
     }
 
+    fun goBack() {
+        socketClient.sendBack()
+    }
+
+    private fun loadImages(profiles: List<DeckProfile>) {
+        val t = target ?: return
+        val server = DeckSocketClient.buildUrl(t.host, t.port, "/") ?: return
+        val ids = profiles.flatMap { p -> p.buttons.flatMap { it.imageIds } }.toSet()
+        if (ids.isNotEmpty()) viewModelScope.launch { imageStore.ensure(ids, server) }
+    }
+
     fun selectProfile(profileId: String) {
+        _canGoBack.value = false
         _activeProfileId.value = profileId
         socketClient.sendSetProfile(profileId)
     }
@@ -187,22 +210,31 @@ class DeckViewModel(application: Application) : AndroidViewModel(application), D
         reconnectAttempt = 0
         sessionServerName = serverName
         _buttonStates.value = emptyMap() // the server re-sends current states after auth
+        _buttonSteps.value = emptyMap()
         _profiles.value = profiles
         _activeProfileId.value = activeProfileId
+        _canGoBack.value = false
         _connectionState.value = ConnectionState.Connected(serverName)
+        loadImages(profiles)
     }
 
     override fun onProfilesUpdated(profiles: List<DeckProfile>, activeProfileId: String) = onMain {
         _profiles.value = profiles
+        loadImages(profiles)
         if (profiles.none { it.id == _activeProfileId.value }) {
             _activeProfileId.value = activeProfileId
         }
     }
 
-    override fun onSetProfile(profileId: String) = onMain {
+    override fun onSetProfile(profileId: String, canGoBack: Boolean) = onMain {
         if (_profiles.value.any { it.id == profileId }) {
             _activeProfileId.value = profileId
+            _canGoBack.value = canGoBack
         }
+    }
+
+    override fun onButtonSteps(steps: Map<String, Int>) = onMain {
+        _buttonSteps.value = _buttonSteps.value + steps
     }
 
     override fun onButtonStates(states: Map<String, Boolean?>) = onMain {

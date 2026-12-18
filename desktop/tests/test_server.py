@@ -369,6 +369,14 @@ class NavigationAndCycleTests(ServerTestCase):
         with self.assertRaises(asyncio.TimeoutError):
             await c.recv(timeout=0.3)
 
+    async def test_back_after_reconnecting_inside_a_folder(self) -> None:
+        c = await self.ws()
+        await c.send({"type": "auth", "pin": PIN, "active_profile_id": "f1"})  # restored into a folder, no trail
+        self.assertEqual((await c.recv())["active_profile_id"], "f1")
+        await c.recv()  # button_steps
+        await c.send({"type": "back"})
+        self.assertEqual(await c.recv(), {"type": "set_profile", "profile_id": "one", "can_go_back": False})
+
     async def test_next_prev_home_skip_folders(self) -> None:
         c = await self.authed()
         self.assertIn({"type": "set_profile", "profile_id": "two", "can_go_back": False}, await self.press(c, "one", "next"))

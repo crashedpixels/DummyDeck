@@ -1,4 +1,4 @@
-# DummyDeck Wire Protocol v1.3
+# DummyDeck Wire Protocol v1.5
 
 DummyDeck uses three local-network interfaces:
 
@@ -6,7 +6,7 @@ DummyDeck uses three local-network interfaces:
 2. **WebSocket JSON Control Channel** (TCP `8790`, path `/ws`): syncs deck layouts to phones and triggers actions.
 3. **REST API** (TCP `8790`, `/api/*`): used by Config Studio.
 
-Changes from v1 are marked **(1.1)**, **(1.2)** or **(1.3)**.
+Changes from v1 are marked **(1.1)**, **(1.2)**, **(1.3)** or **(1.5)**.
 
 ---
 
@@ -138,6 +138,25 @@ Buttons whose action reports state (an OBS scene, a muted input, a DummyTuber ex
 
 A key whose value is `null` means its state is no longer known: the app disconnected, or the button changed. Clients should show it as a normal button.
 
+### 2.6b Folders, page moves and cycle steps (1.5)
+
+`set_profile` from the server now includes `can_go_back`. It's `true` while the phone is inside a folder:
+
+```json
+{ "type": "set_profile", "profile_id": "room", "can_go_back": true }
+```
+
+The server keeps a separate back trail for each phone:
+- **Opening a folder** pushes the current page onto that phone's trail.
+- **Back:** the phone sends `{ "type": "back" }`, or a pad with `{"type":"page","to":"back"}` is pressed, and the server returns the phone to the previous page. If a phone reconnects inside a folder, the trail is gone, so Back goes to the first normal page.
+- **Tabs:** picking a tab (the phone sends `set_profile`) starts a fresh trail.
+
+Cycle pads report which step they'll run on the next press. All clients get this, on connect and whenever a step changes:
+
+```json
+{ "type": "button_steps", "steps": { "dummytuber/dt_6": 1 } }
+```
+
 ### 2.7 Config Studio channel (1.3)
 
 Config Studio opens the same WebSocket and authenticates with `"client": "studio"`:
@@ -186,6 +205,8 @@ Request rules:
 | `GET /api/profiles` | `{ "profiles": [...] }` |
 | `PUT /api/profiles` | Body `{ "profiles": [...] }`. Validates, saves atomically and broadcasts `profiles_updated`. Returns `400` with `error` if validation fails. |
 | `POST /api/test` | Body `{ "action": {...} }`. Runs one action on the PC and returns `{ "ok", "message" }`. |
+| `POST /api/images` **(1.5)** | Body `{ "data": "<base64>" }` with a PNG, JPEG, WebP or GIF up to 1.5 MB. Returns `{ "id": "<16 hex>.<ext>" }`. Ids are content hashes, so the same image always gets the same id. |
+| `GET /images/<id>` **(1.5)** | Serves a stored image. No PIN is needed: ids are unguessable, and the Host and Origin checks still apply. Cached as immutable. |
 | `GET /api/button-states` **(1.2)** | `{ "states": { "profile/button": bool } }` for every button with a known state. |
 | `GET /api/integrations` **(1.2)** | Every integration: `name`, `title`, `enabled`, `status` (`connected`, `connecting`, `waiting`, `needs setup`, `disconnected`, `error`, `disabled`), `status_message`, `settings` (secrets masked as `••••••••`), `fields`, `ops` (actions and their params), `has_login`, `extra`. |
 | `GET/PUT /api/integrations/<name>` **(1.2)** | Read one, or update it with `{ "enabled": bool, "settings": {...} }`. Sending the mask leaves a secret unchanged. The integration reconnects. |
@@ -227,6 +248,20 @@ Action types: `hotkey`, `url`, `webhook`, `text`, `shell`, `page`, `delay` and `
 ```json
 { "type": "obs", "op": "mute", "input": "Mic/Aux", "mode": "toggle" }
 ```
+
+**(1.5) Pad looks, folders and cycles**
+
+These are optional button fields:
+- `image`: an image id from `POST /api/images`.
+- `image_mode`: `"fill"` (the default) makes the image cover the whole pad, with the label over it. `"icon"` shows it in place of the emoji.
+- `on`: a look override used while the button's state is on, for example `{"label": "Muted", "icon": "🔇", "color": "#475569", "image": "…"}`. Any field left out keeps the pad's own.
+
+Pages take `"folder": true`. A folder opens from a pad and doesn't show as a tab. A deck must keep at least one normal page.
+
+New actions:
+- `{"type": "folder", "value": "<folder page id>"}` opens a folder (see 2.6b).
+- `{"type": "page", "to": "next" | "prev" | "back" | "home"}` is a relative page move. Next and previous skip folders and wrap around.
+- `{"type": "cycle", "steps": [{"action": {...}, "label"?, "icon"?, "color"?, "image"?}, ...]}` holds 1–16 steps. Each press runs the next step. A step's look fields override the pad's while it's next. A failed step isn't skipped, so the next press retries it. Cycles can't be nested.
 
 `webhook` takes these fields:
 - `url` (or `value`): the target `http(s)` URL.

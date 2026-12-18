@@ -22,6 +22,11 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.activity.compose.BackHandler
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.ui.graphics.ImageBitmap
+import org.dummydeck.app.ui.components.LocalPadImages
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -88,6 +93,10 @@ fun DeckScreen(
     profiles: List<DeckProfile>,
     activeProfileId: String,
     buttonStates: Map<String, Boolean>,
+    buttonSteps: Map<String, Int> = emptyMap(),
+    padImages: Map<String, ImageBitmap> = emptyMap(),
+    canGoBack: Boolean = false,
+    onBack: () -> Unit = {},
     layoutPrefs: LayoutPrefs = LayoutPrefs(),
     onLayoutChange: (LayoutPrefs) -> Unit = {},
     lastFeedback: Pair<Boolean, String>?,
@@ -107,6 +116,9 @@ fun DeckScreen(
     }
 
     var showLayout by rememberSaveable { mutableStateOf(false) }
+    // Inside a folder: show Back, and let the system back gesture leave the folder.
+    val inFolder = activeProfile?.folder == true || canGoBack
+    BackHandler(enabled = inFolder, onBack = onBack)
     val isLandscape = LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp
     var shownGrid by remember { mutableStateOf(Grid(activeProfile?.rows ?: 3, activeProfile?.cols ?: 4)) }
 
@@ -126,8 +138,12 @@ fun DeckScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                profiles.forEach { profile ->
-                    PagePill(profile.name, selected = profile.id == activeProfile?.id) { onSelectProfile(profile.id) }
+                if (inFolder) {
+                    BackPill(onBack)
+                    if (activeProfile?.folder == true) PagePill(activeProfile.name, selected = true) {}
+                }
+                profiles.filterNot { it.folder }.forEach { profile ->
+                    PagePill(profile.name, selected = !inFolder && profile.id == activeProfile?.id) { onSelectProfile(profile.id) }
                 }
             }
         }
@@ -169,6 +185,7 @@ fun DeckScreen(
 
         // The grid comes from the page (as designed) or from this device's layout setting.
         // Pads are sized to fit both width and height, so every row stays on screen in any orientation.
+        CompositionLocalProvider(LocalPadImages provides padImages) {
         BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             if (activeProfile == null) {
                 Text("This PC has no pages yet. Add one in Config Studio.", color = DeckMuted)
@@ -190,12 +207,13 @@ fun DeckScreen(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth()) { index ->
                         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            PadGrid(screens[index], grid, cell, activeProfile.id, buttonStates, reconnecting == null, onPressButton, showEmpty = !flowing)
+                            PadGrid(screens[index], grid, cell, activeProfile.id, buttonStates, buttonSteps, reconnecting == null, onPressButton, showEmpty = !flowing)
                         }
                     }
                     if (screens.size > 1) PageDots(screens.size, pager.currentPage)
                 }
             }
+        }
         }
 
         // Result of the last press.
@@ -238,6 +256,7 @@ private fun PadGrid(
     cell: androidx.compose.ui.unit.Dp,
     profileId: String,
     buttonStates: Map<String, Boolean>,
+    buttonSteps: Map<String, Int>,
     enabled: Boolean,
     onPress: (DeckButtonItem) -> Unit,
     showEmpty: Boolean = true
@@ -255,6 +274,7 @@ private fun PadGrid(
                     DeckPad(
                         item = item,
                         isOn = item != null && buttonStates["$profileId/${item.id}"] == true,
+                        step = item?.let { buttonSteps["$profileId/${it.id}"] },
                         size = cell,
                         enabled = enabled,
                         onPress = onPress
@@ -280,6 +300,22 @@ private fun PageDots(count: Int, current: Int) {
                     .background(if (i == current) DeckYellow else DeckLine)
             )
         }
+    }
+}
+
+@Composable
+private fun BackPill(onClick: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(DeckYellow)
+            .clickable(role = Role.Button, onClickLabel = "Back", onClick = onClick)
+            .padding(start = 10.dp, end = 16.dp, top = 6.dp, bottom = 6.dp)
+    ) {
+        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = org.dummydeck.app.ui.theme.DeckYellowInk, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text("Back", style = MaterialTheme.typography.labelLarge, color = org.dummydeck.app.ui.theme.DeckYellowInk)
     }
 }
 

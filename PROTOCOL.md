@@ -1,4 +1,4 @@
-# DummyDeck Wire Protocol v1.2
+# DummyDeck Wire Protocol v1.3
 
 DummyDeck uses three local-network interfaces:
 
@@ -6,7 +6,7 @@ DummyDeck uses three local-network interfaces:
 2. **WebSocket JSON Control Channel** (TCP `8790`, path `/ws`): syncs deck layouts to phones and triggers actions.
 3. **REST API** (TCP `8790`, `/api/*`): used by Config Studio.
 
-Changes from v1 are marked **(1.1)** or **(1.2)**.
+Changes from v1 are marked **(1.1)**, **(1.2)** or **(1.3)**.
 
 ---
 
@@ -138,7 +138,29 @@ Buttons whose action reports state (an OBS scene, a muted input, a DummyTuber ex
 
 A key whose value is `null` means its state is no longer known: the app disconnected, or the button changed. Clients should show it as a normal button.
 
-### 2.7 Errors
+### 2.7 Config Studio channel (1.3)
+
+Config Studio opens the same WebSocket and authenticates with `"client": "studio"`:
+
+```json
+{ "type": "auth", "pin": "482910", "client": "studio", "device_name": "Config Studio" }
+```
+
+A Studio connection isn't counted as a phone. Besides `button_states` and `profiles_updated`, it receives:
+
+```json
+{ "type": "clients", "clients": [ { "device_name": "Pixel 8", "remote": "192.168.1.57:50112" } ] }
+```
+
+This is sent on connect and whenever a phone connects or leaves.
+
+```json
+{ "type": "integrations", "integrations": [ /* same objects as GET /api/integrations */ ] }
+```
+
+This is sent on connect and whenever an integration's status or settings change. Together these replace polling: an idle Studio makes no HTTP requests.
+
+### 2.8 Errors
 
 Invalid JSON or an unknown message `type` gets this reply, and the socket stays open:
 

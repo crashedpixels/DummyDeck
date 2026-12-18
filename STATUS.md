@@ -1,6 +1,6 @@
 # DummyDeck: Project Status
 
-_Last updated: 2026-12-17 (v1.2.0)._ This file tracks what works, how it was checked, and what's next. DummyDeck was called "OpenDeck" up to v1.1; it was renamed because an established open-source project already uses that name.
+_Last updated: 2026-12-18 (v1.3.0)._ This file tracks what works, how it was checked, and what's next. DummyDeck was called "OpenDeck" up to v1.1; it was renamed because an established open-source project already uses that name.
 
 ## TL;DR
 
@@ -10,7 +10,7 @@ _Last updated: 2026-12-17 (v1.2.0)._ This file tracks what works, how it was che
 | Config Studio | ✅ Edits pages and pads, with an **Integrations** screen (settings, status, sign-in) and app actions whose dropdowns are filled from the live app. Works on the PC and from other devices (PIN). |
 | Android app | ✅ Builds from the command line. Pairs with the real server, auto-reconnects, fits portrait and landscape, and shows the **ON** light for app-linked buttons. |
 | DummyTuber | ✅ The branch `claude/dummydeck-support` in DummyTuber sends the PIN and adds native buttons with state. Tested end to end against the real DummyDeck server. |
-| Not yet verified | Real phone, Windows and macOS key sending, the real third-party apps, Android rendering tests. See "Verification gaps". |
+| Not yet verified | Real phone, Windows and macOS key sending, the real third-party apps. See "Verification gaps". |
 
 ---
 
@@ -35,20 +35,31 @@ Integrations are set up in Config Studio → Integrations. The setup guide is [`
 
 | Check | Result |
 |---|---|
-| `python3 -m unittest discover -s desktop/tests` | **64 passed:** protocol, security, actions and validation (51), plus 13 integration tests. Each integration test runs against a simulated app speaking that app's real protocol: OBS and Streamer.bot password challenges, VTube Studio's Allow token flow, Twitch device sign-in with token refresh, Discord IPC framing and sign-in, GoXLR Utility JSON-Patch updates, and the GoXLR App's connection. There's also an end-to-end test where a phone receives `button_states` when an OBS scene changes. |
+| `python3 -m unittest discover -s desktop/tests` | **65 passed:** protocol, security, actions and validation (51), plus 13 integration tests. Each integration test runs against a simulated app speaking that app's real protocol: OBS and Streamer.bot password challenges, VTube Studio's Allow token flow, Twitch device sign-in with token refresh, Discord IPC framing and sign-in, GoXLR Utility JSON-Patch updates, and the GoXLR App's connection. There's also an end-to-end test where a phone receives `button_states` when an OBS scene changes. |
 | Config Studio in headless Chromium | Connected the simulated OBS from the Integrations screen (wrong password: clear error; right one: connected). Built scene buttons from OBS's live scene list. The ON light moved between buttons as the scene changed. No JavaScript errors. |
 | DummyTuber ↔ DummyDeck end to end | DummyTuber's real `integrations_main.js` (Electron stubbed) against the real DummyDeck server. A wrong PIN was refused with a clear message, and the right PIN was saved. The DummyTuber integration was switched on with the Control API's token. Native buttons pressed through DummyDeck reached DummyTuber, and the active expression lit up. |
 | `./gradlew assembleDebug` + JVM tests | The APK builds. `ServerIntegrationTest` (the app's real OkHttp client against the real server: pair, press, page switch, server restart, wrong PIN) and `DeckModelsTest` (parsing, including `button_states`) pass. |
 
 ### Verification gaps
 - **Real apps:** none of the 8 integrations has been tried against the real OBS, VTube Studio, Twitch, Discord, GoXLR or Streamer.bot yet. Expect small fixes on first contact, most likely for the official GoXLR App and Discord's tester rules.
-- **Android rendering tests** (`DeckScreenRenderTest`, which now also checks the ON light) haven't run. Robolectric needs a ~150 MB runtime that Maven Central refused to this build machine (HTTP 429). They run in Android Studio or CI.
+- **Android rendering tests** now run and produce screenshots (v1.3). Maven Central's rate limit was worked around by fetching Robolectric's runtime from Google's official Maven Central mirror.
 - **No real phone or emulator** run yet: insets, haptics and Wi-Fi discovery.
 - **Windows and macOS key sending:** only the key mappings are tested.
 
 ---
 
 ## History
+
+### v1.3
+- **New look.** Config Studio and the Android app share one design: graphite with crash-test yellow (DummyTuber's colour) and a crash-test-target logo.
+  - **Studio:** a framed deck preview, an inspector with colour swatches and a live pad preview, integration cards with on/off switches, toasts, built-in dialogs, an unsaved-changes bar and Ctrl+S.
+  - **App:** pill page tabs, keys with a sheen and app tags (OBS, TW, DC…), and a two-row header in portrait.
+- **Efficiency:** Config Studio gets button states, connected phones, integration status and deck changes pushed over one WebSocket. It used to poll three endpoints every 1.5–4 seconds; an idle Studio now makes no requests at all.
+- **Quality:**
+  - Real Android screenshots are now rendered in tests. They caught black-on-black titles and squeezed portrait tabs, both fixed.
+  - The Studio warns if the deck changes in another window while you have unsaved edits.
+- **Sample deck:** the Streaming page uses native OBS, Twitch and Discord actions, and there's a new DummyTuber page.
+- **Demo:** `tools/demo/build_demo.py` builds a self-contained, clickable demo of the real Studio.
 
 ### v1.2
 - **Renamed to DummyDeck.** The default port is now **8790**, so it no longer clashes with DummyTuber's browser version. The Android package is `org.dummydeck.app`. The server still accepts the old `X-OpenDeck-Pin` header and answers v1.1 apps' discovery probe.

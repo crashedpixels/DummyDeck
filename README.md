@@ -100,7 +100,13 @@ python3 -m unittest discover -s desktop/tests          # desktop: protocol, secu
 cd android && ./gradlew testDebugUnitTest              # app: parsing, URL handling, app client vs. real server, screen layout
 ```
 
-The Android tests start the real `desktop/dummydeck_server.py`, so `python3` must be on your `PATH`.
+The Android tests start the real `desktop/dummydeck_server.py`, so `python3` must be on your `PATH`. The rendering tests write real screenshots of the app to `android/app/build/screenshots/`.
+
+To build a clickable, server-free demo of Config Studio (sample data, simulated apps, plus a Phone app tab with those screenshots):
+
+```bash
+python3 tools/demo/build_demo.py dist/demo/index.html android/app/build/screenshots
+```
 
 ## License
 

@@ -658,5 +658,55 @@ class ButtonStatePushTests(unittest.IsolatedAsyncioTestCase):
             tmp.cleanup()
 
 
+class StudioChannelTests(unittest.IsolatedAsyncioTestCase):
+    async def test_studio_gets_live_phones_and_integrations(self) -> None:
+        import dummydeck_server as srv
+        from profiles import ProfileStore
+        from test_server import WsTestClient
+
+        tmp = tempfile.TemporaryDirectory()
+        path = Path(tmp.name) / "profiles.json"
+        path.write_text(json.dumps([{"id": "p", "name": "P", "rows": 1, "cols": 1, "buttons": []}]))
+        app = srv.DummyDeckServer("127.0.0.1", 0, {"pin": "111111", "server_name": "T"}, ProfileStore(path),
+                                  Path(srv.__file__).parent / "static")
+        server = await asyncio.start_server(app.handle_connection, "127.0.0.1", 0)
+        port = server.sockets[0].getsockname()[1]
+        try:
+            studio, _ = await WsTestClient.connect(port)
+            await studio.send({"type": "auth", "pin": "111111", "client": "studio"})
+            self.assertEqual((await studio.recv())["type"], "auth_ok")
+            self.assertEqual(await studio.recv(), {"type": "clients", "clients": []})  # the Studio itself isn't a phone
+            ints = await studio.recv()
+            self.assertEqual(ints["type"], "integrations")
+            self.assertIn("obs", [i["name"] for i in ints["integrations"]])
+
+            phone, _ = await WsTestClient.connect(port)
+            await phone.send({"type": "auth", "pin": "111111", "device_name": "Pixel 8"})
+            await phone.recv()
+            msg = await studio.recv()
+            self.assertEqual((msg["type"], [c["device_name"] for c in msg["clients"]]), ("clients", ["Pixel 8"]))
+            self.assertEqual([c["device_name"] for c in app.phones()], ["Pixel 8"])
+
+            phone.close()
+            msg = await studio.recv()
+            self.assertEqual(msg, {"type": "clients", "clients": []})
+
+            # Enabling an integration pushes its new status to the Studio.
+            await app.integrations.update("obs", True, {"port": 1})
+            seen = set()
+            for _ in range(6):
+                m = await studio.recv()
+                if m["type"] == "integrations":
+                    seen.add(next(i["status"] for i in m["integrations"] if i["name"] == "obs"))
+                if "disconnected" in seen:
+                    break
+            self.assertIn("disconnected", seen)
+            studio.close()
+        finally:
+            await app.integrations.stop_all()
+            server.close()
+            tmp.cleanup()
+
+
 if __name__ == "__main__":
     unittest.main()

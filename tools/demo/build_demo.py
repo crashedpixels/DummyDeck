@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Build a self-contained, clickable demo of Config Studio (no server needed).
 
-    python3 tools/demo/build_demo.py [output.html]
+    python3 tools/demo/build_demo.py [output.html] [screenshots_dir]
+
+With screenshots_dir (android/app/build/screenshots, made by ./gradlew testDebugUnitTest),
+the demo gets a "Phone app" tab with the real Android renders, saved next to the page as WebP.
 
 The demo is the real desktop/static/index.html with an in-page stand-in backend
 (demo_backend.js). Integration descriptions come from the real integration code,
@@ -42,7 +45,77 @@ def integrations_json() -> list:
     return out
 
 
-def build(out_path: Path) -> None:
+PHONE_SHOTS = [
+    ("deck_landscape", "Deck in landscape", "Pads size themselves to fit; app pads carry a tag (OBS, TW, DC) and light up with ON while they're on."),
+    ("deck_portrait", "Deck in portrait", "Page tabs move to their own row on narrow screens."),
+    ("connect", "Pairing", "PCs on the same Wi-Fi are found automatically; enter the PIN once."),
+    ("deck_reconnecting", "Wi-Fi dropped", "The deck stays on screen, dimmed, while it reconnects by itself."),
+]
+
+
+def phone_section(shots_dir: Path, out_dir: Path) -> str:
+    from PIL import Image
+
+    figures = []
+    for name, title, caption in PHONE_SHOTS:
+        src = shots_dir / f"{name}.png"
+        if not src.exists():
+            continue
+        img = Image.open(src).convert("RGB")
+        img.thumbnail((1400, 1400))
+        img.save(out_dir / f"{name}.webp", "WEBP", quality=84)
+        wide = img.width > img.height
+        figures.append(
+            f'<figure class="shot{" wide" if wide else ""}"><img src="{name}.webp" alt="{title}" '
+            f'width="{img.width}" height="{img.height}" loading="lazy"><figcaption><b>{title}.</b> {caption}</figcaption></figure>'
+        )
+    if not figures:
+        return ""
+    return f"""
+<style>
+#phone-view{{max-width:1400px;margin:0 auto;padding:22px max(16px,3vw) 80px}}
+#phone-view h1{{margin:0;font-size:clamp(26px,3vw,36px);line-height:1.05;font-weight:800;letter-spacing:-.02em}}
+#phone-view p.lead{{margin:6px 0 20px;color:var(--muted);max-width:68ch}}
+.shots{{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:20px;align-items:start}}
+.shot{{margin:0;background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:12px}}
+.shot.wide{{grid-column:1/-1}}
+.shot img{{display:block;width:100%;height:auto;border-radius:12px}}
+.shot.wide img{{max-width:980px;margin:0 auto}}
+.shot:not(.wide) img{{max-width:320px;margin:0 auto}}
+.shot figcaption{{color:var(--muted);font-size:14px;margin-top:10px}}
+.shot figcaption b{{color:var(--ink)}}
+</style>
+<section id="phone-view" hidden>
+  <h1>Phone app</h1>
+  <p class="lead">Real renders of the Android app's own code (Jetpack Compose, drawn by Robolectric), showing the same sample deck.</p>
+  <div class="shots">{''.join(figures)}</div>
+</section>
+<script>
+{{
+  const nav = document.querySelector(".seg");
+  const btn = document.createElement("button");
+  btn.id = "nav-phone"; btn.textContent = "Phone app"; btn.setAttribute("role", "tab");
+  nav.appendChild(btn);
+  const views = ["deck-view", "int-view", "savebar"];
+  const showPhone = (on) => {{
+    document.getElementById("phone-view").hidden = !on;
+    btn.classList.toggle("on", on);
+    if (on) {{
+      views.forEach((id) => (document.getElementById(id).hidden = true));
+      document.querySelectorAll(".seg button:not(#nav-phone)").forEach((b) => b.classList.remove("on"));
+    }}
+  }};
+  btn.onclick = () => {{ history.replaceState(null, "", "#phone"); showPhone(true); }};
+  document.getElementById("nav-deck").addEventListener("click", () => showPhone(false));
+  document.getElementById("nav-int").addEventListener("click", () => showPhone(false));
+  const fromHash = () => {{ if (location.hash === "#phone" && !document.getElementById("top").hidden) showPhone(true); }};
+  addEventListener("hashchange", fromHash); setTimeout(fromHash, 400);
+}}
+</script>
+"""
+
+
+def build(out_path: Path, shots_dir: "Path | None" = None) -> None:
     page = (ROOT / "desktop/static/index.html").read_text(encoding="utf-8")
     profiles = json.loads((ROOT / "desktop/profiles.json").read_text(encoding="utf-8"))
     backend = (Path(__file__).parent / "demo_backend.js").read_text(encoding="utf-8")
@@ -58,9 +131,14 @@ def build(out_path: Path) -> None:
     page = page.replace(marker, f"{banner}\n<script>\n{backend}\n</script>\n{marker}", 1)
     page = page.replace("<title>DummyDeck Config Studio</title>", "<title>DummyDeck Studio demo</title>", 1)
     out_path.parent.mkdir(parents=True, exist_ok=True)
+    if shots_dir is not None:
+        page = page.replace("</body>", phone_section(shots_dir, out_path.parent) + "\n</body>", 1)
     out_path.write_text(page, encoding="utf-8")
     print(f"wrote {out_path} ({len(page) // 1024} KB)")
 
 
 if __name__ == "__main__":
-    build(Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "dist/demo/index.html")
+    build(
+        Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "dist/demo/index.html",
+        Path(sys.argv[2]) if len(sys.argv) > 2 else None,
+    )

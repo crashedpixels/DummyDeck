@@ -340,7 +340,7 @@ const TYPE_INFO = {
 };
 
 let pin = null, info = {};
-let profiles = [], active = 0, sel = null, dirty = false;
+let profiles = [], active = 0, sel = null, dirty = false, saving = false;
 let integrations = [], byName = {}, states = {}, phones = [];
 const optionCache = {};
 
@@ -378,8 +378,11 @@ function onLive(m) {
   }
   if (m.type === "clients") { phones = m.clients || []; renderPhones(); return; }
   if (m.type === "integrations") { setIntegrations(m.integrations); return; }
-  if (m.type === "profiles_updated" && !dirty) {
+  if (m.type === "profiles_updated") {
+    if (saving || JSON.stringify(m.profiles) === JSON.stringify(profiles)) return; // our own save echoing back
+    if (dirty) { toast("The deck was changed somewhere else. Saving now will overwrite those changes.", "err"); return; }
     profiles = m.profiles; active = Math.min(active, profiles.length - 1); render();
+    toast("Deck updated from another window", "info");
   }
 }
 
@@ -702,12 +705,13 @@ async function addPage() {
 }
 async function save() {
   $("save-btn").disabled = true;
+  saving = true;
   try {
     const data = await api("PUT", "/api/profiles", { profiles });
     profiles = data.profiles; setDirty(false); render();
     toast(phones.length ? `Saved and synced to ${phones.length} phone${phones.length > 1 ? "s" : ""}` : "Saved", "ok");
   } catch (err) { toast("Not saved: " + err.message, "err"); }
-  finally { $("save-btn").disabled = false; }
+  finally { $("save-btn").disabled = false; saving = false; }
 }
 $("save-btn").onclick = save;
 $("revert-btn").onclick = async () => {

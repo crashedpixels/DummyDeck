@@ -48,6 +48,9 @@ def integrations_json() -> list:
 PHONE_SHOTS = [
     ("deck_landscape", "Deck in landscape", "Pads size themselves to fit; app pads carry a tag (OBS, TW, DC) and light up with ON while they're on."),
     ("deck_portrait", "Deck in portrait", "Page tabs move to their own row on narrow screens."),
+    ("tablet_fit", "Tablet, Fit to screen", "A 10-inch tablet with large pads: all 24 pads of a bigger page on one screen. Chosen per device under the gear button."),
+    ("phone_custom", "Phone, custom 3 × 3", "The same kind of page on a phone set to 3 × 3: the rest is one swipe away (see the dots)."),
+    ("layout_panel", "Layout settings", "As designed, Fit to screen with a pad size, or your own rows × columns for portrait and landscape."),
     ("connect", "Pairing", "PCs on the same Wi-Fi are found automatically; enter the PIN once."),
     ("deck_reconnecting", "Wi-Fi dropped", "The deck stays on screen, dimmed, while it reconnects by itself."),
 ]

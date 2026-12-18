@@ -15,6 +15,27 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import org.dummydeck.app.model.DeckLayout
+import org.dummydeck.app.model.Grid
+import org.dummydeck.app.model.LayoutMode
+import org.dummydeck.app.model.LayoutPrefs
+import org.dummydeck.app.ui.components.LayoutPanel
+import org.dummydeck.app.ui.theme.DeckSurfaceVariant
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -58,13 +79,17 @@ import org.dummydeck.app.ui.theme.DeckWarn
 import org.dummydeck.app.ui.theme.DeckYellow
 
 private val PadGap = 10.dp
+private val DotsHeight = 22.dp
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DeckScreen(
     connectionState: ConnectionState,
     profiles: List<DeckProfile>,
     activeProfileId: String,
     buttonStates: Map<String, Boolean>,
+    layoutPrefs: LayoutPrefs = LayoutPrefs(),
+    onLayoutChange: (LayoutPrefs) -> Unit = {},
     lastFeedback: Pair<Boolean, String>?,
     keepScreenOn: Boolean,
     onSelectProfile: (String) -> Unit,
@@ -80,6 +105,10 @@ fun DeckScreen(
         is ConnectionState.Reconnecting -> connectionState.serverName
         else -> ""
     }
+
+    var showLayout by rememberSaveable { mutableStateOf(false) }
+    val isLandscape = LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp
+    var shownGrid by remember { mutableStateOf(Grid(activeProfile?.rows ?: 3, activeProfile?.cols ?: 4)) }
 
     Column(
         modifier = Modifier
@@ -121,6 +150,9 @@ fun DeckScreen(
                 Spacer(Modifier.width(16.dp))
                 pills(Modifier.weight(1f))
             }
+            IconButton(onClick = { showLayout = true }, colors = IconButtonDefaults.iconButtonColors(contentColor = DeckMuted)) {
+                Icon(Icons.Filled.Settings, contentDescription = "Layout")
+            }
             IconButton(
                 onClick = onToggleKeepScreenOn,
                 colors = IconButtonDefaults.iconButtonColors(contentColor = if (keepScreenOn) DeckYellow else DeckMuted)
@@ -135,32 +167,33 @@ fun DeckScreen(
 
         if (reconnecting != null) ReconnectBanner(reconnecting, onRetryNow)
 
-        // Pads sized to fit both width and height, so every row stays on screen in any orientation.
+        // The grid comes from the page (as designed) or from this device's layout setting.
+        // Pads are sized to fit both width and height, so every row stays on screen in any orientation.
         BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             if (activeProfile == null) {
                 Text("This PC has no pages yet. Add one in Config Studio.", color = DeckMuted)
                 return@BoxWithConstraints
             }
-            val rows = activeProfile.rows
-            val cols = activeProfile.cols
-            val byWidth = (maxWidth - PadGap * (cols - 1)) / cols
-            val byHeight = (maxHeight - PadGap * (rows - 1)) / rows
+            val flowing = layoutPrefs.mode != LayoutMode.DESIGNED
+            val dotsSpace = if (flowing) DotsHeight else 0.dp
+            val gridHeight = maxHeight - dotsSpace
+            val grid = DeckLayout.gridFor(layoutPrefs, activeProfile, isLandscape, maxWidth.value, gridHeight.value)
+            val screens = remember(activeProfile, grid, layoutPrefs.mode) { DeckLayout.screens(activeProfile, grid, layoutPrefs.mode) }
+            SideEffect { shownGrid = grid }
+
+            val byWidth = (maxWidth - PadGap * (grid.cols - 1)) / grid.cols
+            val byHeight = (gridHeight - PadGap * (grid.rows - 1)) / grid.rows
             val cell = minOf(byWidth, byHeight, 180.dp).coerceAtLeast(24.dp)
 
-            Column(verticalArrangement = Arrangement.spacedBy(PadGap)) {
-                for (row in 0 until rows) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(PadGap)) {
-                        for (col in 0 until cols) {
-                            val item = activeProfile.buttonAt(row, col)
-                            DeckPad(
-                                item = item,
-                                isOn = item != null && buttonStates["${activeProfile.id}/${item.id}"] == true,
-                                size = cell,
-                                enabled = reconnecting == null,
-                                onPress = onPressButton
-                            )
+            key(activeProfile.id, grid, layoutPrefs.mode) {
+                val pager = rememberPagerState(pageCount = { screens.size })
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth()) { index ->
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            PadGrid(screens[index], grid, cell, activeProfile.id, buttonStates, reconnecting == null, onPressButton, showEmpty = !flowing)
                         }
                     }
+                    if (screens.size > 1) PageDots(screens.size, pager.currentPage)
                 }
             }
         }
@@ -187,6 +220,64 @@ fun DeckScreen(
                 style = MaterialTheme.typography.bodySmall,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+
+    if (showLayout) {
+        ModalBottomSheet(onDismissRequest = { showLayout = false }, containerColor = DeckSurfaceVariant) {
+            LayoutPanel(layoutPrefs, isLandscape, shownGrid, onLayoutChange)
+        }
+    }
+}
+
+@Composable
+private fun PadGrid(
+    cells: List<DeckButtonItem?>,
+    grid: Grid,
+    cell: androidx.compose.ui.unit.Dp,
+    profileId: String,
+    buttonStates: Map<String, Boolean>,
+    enabled: Boolean,
+    onPress: (DeckButtonItem) -> Unit,
+    showEmpty: Boolean = true
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(PadGap)) {
+        for (row in 0 until grid.rows) {
+            Row(horizontalArrangement = Arrangement.spacedBy(PadGap)) {
+                for (col in 0 until grid.cols) {
+                    val item = cells.getOrNull(row * grid.cols + col)
+                    // Empty slots mark real positions only "as designed"; elsewhere they're just space.
+                    if (item == null && !showEmpty) {
+                        Spacer(Modifier.size(cell))
+                        continue
+                    }
+                    DeckPad(
+                        item = item,
+                        isOn = item != null && buttonStates["$profileId/${item.id}"] == true,
+                        size = cell,
+                        enabled = enabled,
+                        onPress = onPress
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PageDots(count: Int, current: Int) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.height(DotsHeight).semantics { contentDescription = "Screen ${current + 1} of $count" }
+    ) {
+        repeat(count) { i ->
+            Box(
+                Modifier
+                    .size(width = if (i == current) 18.dp else 7.dp, height = 7.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(if (i == current) DeckYellow else DeckLine)
             )
         }
     }

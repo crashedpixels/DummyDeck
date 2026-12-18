@@ -1,6 +1,6 @@
 # DummyDeck: Project Status
 
-_Last updated: 2026-12-18 (v1.3.0)._ This file tracks what works, how it was checked, and what's next. DummyDeck was called "OpenDeck" up to v1.1; it was renamed because an established open-source project already uses that name.
+_Last updated: 2026-12-18 (v1.4.0)._ This file tracks what works, how it was checked, and what's next. DummyDeck was called "OpenDeck" up to v1.1; it was renamed because an established open-source project already uses that name.
 
 ## TL;DR
 
@@ -49,6 +49,12 @@ Integrations are set up in Config Studio → Integrations. The setup guide is [`
 ---
 
 ## History
+
+### v1.4
+- **Layout per device** (Android): the gear button on the deck chooses between **As designed**, **Fit to screen** (small, medium or large pads) and **Custom** rows × columns, saved separately for portrait and landscape. It's stored on the device, so a tablet and a phone can differ with the same pages.
+  - **Flow and overflow:** in the flexible modes, pads flow in reading order. Extra pads go to swipeable screens with page dots.
+  - **No server change:** phones still send the same button ids, so the protocol is unchanged.
+  - **Tests:** unit tests cover the layout maths. Real renders cover a 10" tablet, a phone with a custom grid, and the settings panel.
 
 ### v1.3
 - **New look.** Config Studio and the Android app share one design: graphite with crash-test yellow (DummyTuber's colour) and a crash-test-target logo.

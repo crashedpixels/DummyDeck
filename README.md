@@ -61,6 +61,13 @@ cd android
 
 In the app, enter the PIN, then tap your PC under **Found on your network**, or type its IP and press **Connect**. If Wi-Fi drops or the server restarts, the deck stays on screen and reconnects by itself.
 
+**Layout per device:** the gear button on the deck opens **Layout on this device**, so a tablet can show more pads than a phone:
+- **As designed:** exactly the page's rows and columns from Config Studio. This is the default.
+- **Fit to screen:** pick a pad size (small, medium or large) and the app shows as many pads as fit.
+- **Custom:** your own rows × columns, kept separately for portrait and landscape.
+
+In the last two modes, pads fill the grid in reading order. If a page has more pads than fit, the rest continue on the next screen: swipe sideways, and dots show where you are.
+
 > **Firewall:** allow incoming **TCP 8790** (HTTP/WebSocket) and **UDP 42069** (discovery) on your private network profile.
 
 ## App Integrations

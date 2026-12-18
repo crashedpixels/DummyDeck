@@ -17,6 +17,13 @@ import org.dummydeck.app.model.DeckProfile
 import org.dummydeck.app.ui.screens.ConnectScreen
 import org.dummydeck.app.ui.screens.DeckScreen
 import org.dummydeck.app.ui.theme.DummyDeckTheme
+import org.dummydeck.app.ui.components.LayoutPanel
+import org.dummydeck.app.model.Grid
+import org.dummydeck.app.model.LayoutMode
+import org.dummydeck.app.model.LayoutPrefs
+import org.dummydeck.app.model.PadSize
+import androidx.compose.foundation.background
+import androidx.compose.ui.test.onNodeWithContentDescription
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
@@ -47,6 +54,71 @@ class DeckScreenRenderTest {
         }
     )
     private val profiles = listOf(DeckProfile("g", "General", 3, 4, emptyList()), profile, DeckProfile("d", "DummyTuber", 2, 4, emptyList()))
+
+    // A bigger 4×6 page, the kind you'd make for a tablet.
+    private val bigPage = DeckProfile(
+        id = "big", name = "Streaming", rows = 4, cols = 6,
+        buttons = (0 until 24).map { i ->
+            val (look, type) = pads[i % pads.size]
+            DeckButtonItem("g$i", i / 6, i % 6, if (i < 12) look.first else "Scene ${i - 11}", look.second, look.third, type)
+        }
+    )
+
+    private fun deckWith(page: DeckProfile, layout: LayoutPrefs) = compose.setContent {
+        DummyDeckTheme {
+            DeckScreen(
+                connectionState = ConnectionState.Connected("Studio-PC"), profiles = listOf(profiles[0], page, profiles[2]),
+                activeProfileId = page.id, buttonStates = mapOf("${page.id}/g0" to true, "${page.id}/b0" to true),
+                layoutPrefs = layout, lastFeedback = true to "Scene: Main", keepScreenOn = true,
+                onSelectProfile = {}, onPressButton = {}, onToggleKeepScreenOn = {}, onRetryNow = {}, onDisconnect = {}
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
+    fun tabletFitToScreen() {
+        deckWith(bigPage, LayoutPrefs(mode = LayoutMode.FIT, padSize = PadSize.LARGE))
+        // 8 × 4 large pads fit, so all 24 show on one screen (no page dots).
+        compose.onNodeWithText("Main Scene").assertIsDisplayed()
+        compose.onNodeWithText("Scene 12").assertIsDisplayed()
+        compose.onAllNodesWithContentDescription("Screen 1 of 2").assertCountEquals(0)
+        save("tablet_fit")
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
+    fun tabletAsDesigned() {
+        deckWith(bigPage, LayoutPrefs(mode = LayoutMode.DESIGNED))
+        compose.onNodeWithText("Scene 12").assertIsDisplayed()
+        save("tablet_designed")
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
+    fun phoneCustomGridSplitsIntoScreens() {
+        deckWith(profile, LayoutPrefs(mode = LayoutMode.CUSTOM, portrait = Grid(3, 3)))
+        // 12 pads in a 3×3 grid: the first 9 here, the rest one swipe away.
+        compose.onNodeWithText("Main Scene").assertIsDisplayed()
+        compose.onNodeWithText("Light Toggle").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Screen 1 of 2").assertIsDisplayed()
+        save("phone_custom")
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
+    fun layoutPanel() {
+        compose.setContent {
+            DummyDeckTheme {
+                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.background(org.dummydeck.app.ui.theme.DeckSurfaceVariant)) {
+                    LayoutPanel(LayoutPrefs(mode = LayoutMode.CUSTOM, portrait = Grid(3, 3)), isLandscape = false, currentGrid = Grid(3, 3), onChange = {})
+                }
+            }
+        }
+        compose.onNodeWithText("Custom").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Rows: 3").assertIsDisplayed()
+        save("layout_panel")
+    }
 
     private fun deck(state: ConnectionState) = compose.setContent {
         DummyDeckTheme {

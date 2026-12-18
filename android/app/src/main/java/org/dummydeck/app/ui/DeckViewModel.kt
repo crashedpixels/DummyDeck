@@ -14,7 +14,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.dummydeck.app.model.ConnectionState
 import org.dummydeck.app.model.DeckButtonItem
+import org.dummydeck.app.model.DeckLayout
 import org.dummydeck.app.model.DeckProfile
+import org.dummydeck.app.model.Grid
+import org.dummydeck.app.model.LayoutMode
+import org.dummydeck.app.model.LayoutPrefs
+import org.dummydeck.app.model.PadSize
 import org.dummydeck.app.model.DiscoveredServer
 import org.dummydeck.app.network.DeckSocketClient
 import org.dummydeck.app.network.ServerDiscovery
@@ -49,6 +54,9 @@ class DeckViewModel(application: Application) : AndroidViewModel(application), D
 
     private val _keepScreenOn = MutableStateFlow(prefs.getBoolean("keep_screen_on", true))
     val keepScreenOn: StateFlow<Boolean> = _keepScreenOn.asStateFlow()
+
+    private val _layoutPrefs = MutableStateFlow(loadLayout())
+    val layoutPrefs: StateFlow<LayoutPrefs> = _layoutPrefs.asStateFlow()
 
     val savedHost: String get() = prefs.getString("host", "") ?: ""
     val savedPort: String get() = prefs.getString("port", "8790") ?: "8790"
@@ -126,6 +134,31 @@ class DeckViewModel(application: Application) : AndroidViewModel(application), D
         if (!socketClient.sendPress(_activeProfileId.value, item.id)) {
             _lastFeedback.value = false to "Not sent: connection lost"
         }
+    }
+
+    fun setLayoutPrefs(value: LayoutPrefs) {
+        _layoutPrefs.value = value
+        prefs.edit()
+            .putString("layout_mode", value.mode.name)
+            .putString("layout_pad", value.padSize.name)
+            .putInt("layout_portrait_rows", value.portrait.rows)
+            .putInt("layout_portrait_cols", value.portrait.cols)
+            .putInt("layout_landscape_rows", value.landscape.rows)
+            .putInt("layout_landscape_cols", value.landscape.cols)
+            .apply()
+    }
+
+    private fun loadLayout(): LayoutPrefs {
+        val d = LayoutPrefs()
+        fun grid(prefix: String, def: Grid) = DeckLayout.clamp(
+            Grid(prefs.getInt("${prefix}_rows", def.rows), prefs.getInt("${prefix}_cols", def.cols))
+        )
+        return LayoutPrefs(
+            mode = runCatching { LayoutMode.valueOf(prefs.getString("layout_mode", d.mode.name)!!) }.getOrDefault(d.mode),
+            padSize = runCatching { PadSize.valueOf(prefs.getString("layout_pad", d.padSize.name)!!) }.getOrDefault(d.padSize),
+            portrait = grid("layout_portrait", d.portrait),
+            landscape = grid("layout_landscape", d.landscape),
+        )
     }
 
     fun toggleKeepScreenOn() {

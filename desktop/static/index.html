@@ -1,1020 +1,871 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DummyDeck — Config Studio</title>
-  <style>
-    :root {
-      --bg: #0b0e14;
-      --surface: #131823;
-      --surface-2: #1b2231;
-      --border: #263044;
-      --text: #eef2f7;
-      --muted: #8b9bb4;
-      --accent: #6366f1;
-      --accent-hover: #818cf8;
-      --ok: #10b981;
-      --warn: #f59e0b;
-      --err: #ef4444;
-      --radius: 14px;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      min-height: 100vh;
-    }
-    header {
-      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-      gap: 12px; padding: 16px 24px; background: var(--surface); border-bottom: 1px solid var(--border);
-    }
-    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.15rem; }
-    .brand-badge {
-      width: 30px; height: 30px; border-radius: 8px;
-      background: linear-gradient(135deg, #6366f1, #8b5cf6);
-      display: grid; place-items: center; font-size: 1rem;
-    }
-    .pair-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; font-size: 0.85rem; color: var(--muted); }
-    .pill {
-      background: var(--surface-2); border: 1px solid var(--border);
-      padding: 6px 12px; border-radius: 999px; color: var(--text); font-family: ui-monospace, monospace;
-    }
-    .pill.pin { border-color: var(--accent); color: #c7d2fe; font-weight: 700; letter-spacing: 0.12em; }
-    main {
-      display: grid; grid-template-columns: 1fr 360px; gap: 20px;
-      max-width: 1280px; margin: 0 auto; padding: 20px 24px;
-    }
-    @media (max-width: 920px) { main { grid-template-columns: 1fr; } }
-    .panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; }
-    .toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
-    .tabs { display: flex; flex-wrap: wrap; gap: 8px; }
-    button {
-      font: inherit; cursor: pointer; border-radius: 9px; border: 1px solid var(--border);
-      background: var(--surface-2); color: var(--text); padding: 7px 14px; font-size: 0.88rem;
-      transition: background 0.15s, border-color 0.15s, transform 0.08s;
-    }
-    button:hover { border-color: var(--muted); }
-    button:active { transform: scale(0.97); }
-    button:disabled { opacity: 0.5; cursor: default; }
-    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
-    button.primary:hover { background: var(--accent-hover); }
-    button.tab.active { background: var(--accent); border-color: var(--accent); color: #fff; }
-    button.danger { border-color: #7f1d1d; color: #fca5a5; }
-    .page-settings {
-      display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-bottom: 14px;
-      padding: 10px 12px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px;
-    }
-    .page-settings label { margin: 0 0 4px; }
-    .page-settings .grow { flex: 1 1 160px; }
-    .page-settings input[type="number"] { width: 70px; }
-    .deck-grid {
-      display: grid; gap: 12px; padding: 14px; background: #07090e;
-      border-radius: 16px; border: 1px solid var(--border);
-    }
-    .pad {
-      aspect-ratio: 1 / 1; border-radius: 16px; border: 1px solid rgba(255,255,255,0.08);
-      background: var(--surface-2); color: var(--text);
-      display: flex; flex-direction: column; align-items: center; justify-content: center;
-      gap: 6px; padding: 8px; text-align: center; cursor: pointer; user-select: none; position: relative;
-      transition: transform 0.1s, box-shadow 0.15s, border-color 0.15s; min-width: 0;
-    }
-    .pad:hover { border-color: rgba(255,255,255,0.35); transform: translateY(-1px); }
-    .pad.selected { outline: 2px solid #fff; outline-offset: 2px; }
-    .pad.empty { border-style: dashed; opacity: 0.45; }
-    .pad-icon { font-size: 1.9rem; line-height: 1; }
-    .pad-label { font-size: 0.78rem; font-weight: 600; text-shadow: 0 1px 2px rgba(0,0,0,0.6); overflow-wrap: anywhere; }
-    .pad-type { position: absolute; top: 6px; right: 8px; font-size: 0.62rem; opacity: 0.65; text-transform: uppercase; letter-spacing: 0.05em; }
-    label { display: block; font-size: 0.8rem; color: var(--muted); margin: 12px 0 4px; }
-    input, select, textarea {
-      width: 100%; background: var(--surface-2); color: var(--text);
-      border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font: inherit; font-size: 0.88rem;
-    }
-    textarea { font-family: ui-monospace, monospace; font-size: 0.8rem; resize: vertical; }
-    input[type="color"] { height: 38px; padding: 3px; cursor: pointer; }
-    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    .actions-row { display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
-    .hint { font-size: 0.75rem; color: var(--muted); margin-top: 4px; }
-    .status { margin-top: 12px; font-size: 0.82rem; min-height: 1.2em; color: var(--muted); }
-    .status.ok { color: var(--ok); }
-    .status.err { color: var(--err); }
-    .status.warn { color: var(--warn); }
-    .dirty { color: var(--warn); font-size: 0.8rem; }
-    .clients { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); font-size: 0.82rem; color: var(--muted); }
-    #login {
-      max-width: 380px; margin: 12vh auto; text-align: center;
-    }
-    #login input { text-align: center; font-size: 1.4rem; letter-spacing: 0.3em; margin: 14px 0; }
-    [hidden] { display: none !important; }
-    .nav { display: flex; gap: 6px; }
-    .nav button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
-    .pad.on { box-shadow: 0 0 0 3px #fde047, 0 0 22px rgba(253, 224, 71, 0.55); }
-    .pad .on-badge {
-      position: absolute; top: 6px; left: 8px; font-size: 0.6rem; font-weight: 800; letter-spacing: 0.06em;
-      background: #fde047; color: #1a1a1a; border-radius: 6px; padding: 1px 5px;
-    }
-    #integrations-view { max-width: 1280px; margin: 0 auto; padding: 20px 24px; }
-    .int-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 16px; }
-    .int-card h3 { margin: 0; font-size: 1rem; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-    .int-card .desc { font-size: 0.8rem; color: var(--muted); margin: 6px 0 0; }
-    .badge { font-size: 0.7rem; font-weight: 700; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--border); white-space: nowrap; }
-    .badge.connected { color: #052e16; background: var(--ok); border-color: var(--ok); }
-    .badge.waiting, .badge.connecting { color: #1a1300; background: var(--warn); border-color: var(--warn); }
-    .badge.error, .badge.disconnected { color: #fee2e2; background: #7f1d1d; border-color: #7f1d1d; }
-    .int-msg { font-size: 0.8rem; margin-top: 8px; color: var(--muted); overflow-wrap: anywhere; }
-    .int-msg.warn { color: var(--warn); }
-    .int-code { font-family: ui-monospace, monospace; font-size: 1.2rem; letter-spacing: 0.15em; color: #fff; }
-    .check { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 0.85rem; color: var(--text); }
-    .check input { width: auto; }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DummyDeck Config Studio</title>
+<meta name="claude:search" content="DummyDeck Config Studio: the desktop editor for a phone-based stream deck. Lay out pages of square buttons, give each an icon, colour and action (hotkeys, OBS scenes, VTube Studio, Twitch, Discord, GoXLR), and connect streaming apps. Dark graphite interface with crash-test yellow accents; like Elgato Stream Deck software.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#0d0e10;--panel:#16181b;--panel2:#1d2024;--panel3:#25292e;--line:#2b3036;--ink:#f3f2ee;--muted:#9a9fa7;--faint:#6b7179;--y:#f2c21b;--y-ink:#1b1600;--ok:#5ad08b;--warn:#f2a21b;--bad:#ff6157;--r:14px;font-family:Archivo,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-size:15px;line-height:1.45;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+svg{flex:none}
+[hidden]{display:none!important}
+a{color:var(--y)}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.85em;background:var(--panel3);padding:1px 5px;border-radius:5px}
+
+/* buttons & fields */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);cursor:pointer;font-weight:600;font-size:14px;white-space:nowrap;transition:background .15s,border-color .15s,transform .06s}
+.btn:hover{background:var(--panel3);border-color:#3a4048}
+.btn:active{transform:translateY(1px)}
+.btn:focus-visible,.seg button:focus-visible,.pad:focus-visible,.tab:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.sw:focus-visible{outline:2px solid var(--y);outline-offset:2px}
+.btn.y{background:var(--y);border-color:var(--y);color:var(--y-ink)}
+.btn.y:hover{background:#ffd23a}
+.btn.ghost{background:transparent;border-color:transparent;color:var(--muted)}
+.btn.ghost:hover{background:var(--panel2);color:var(--ink)}
+.btn.danger{color:#ffb3ad;border-color:#4a2522;background:#211514}
+.btn.danger:hover{background:#2c1917}
+.btn.icon{width:40px;padding:0}
+.btn:disabled{opacity:.5;cursor:default}
+label.f{display:block;font-size:13px;color:var(--muted);margin:14px 0 6px;font-weight:500}
+input,select,textarea{width:100%;min-height:42px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-size:15px}
+input:hover,select:hover,textarea:hover{border-color:#3a4048}
+textarea{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;resize:vertical;min-height:90px}
+select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%239a9fa7' stroke-width='1.8'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;padding-right:34px}
+input[type=checkbox]{width:20px;height:20px;min-height:0;accent-color:var(--y)}
+.hint{font-size:13px;color:var(--faint);margin-top:6px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+
+/* top bar */
+.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:16px;padding:10px max(16px,3vw);background:rgba(13,14,16,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:18px;letter-spacing:-.01em;margin-right:auto}
+.brand small{display:block;font-weight:500;font-size:12px;color:var(--muted);letter-spacing:0}
+.seg{display:inline-flex;padding:4px;gap:4px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+.seg button{min-height:34px;padding:0 14px;border:0;border-radius:8px;background:transparent;color:var(--muted);font-weight:600;cursor:pointer}
+.seg button.on{background:var(--panel3);color:var(--ink)}
+.chip{display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:0 12px;border-radius:999px;background:var(--panel);border:1px solid var(--line);font-size:13px;color:var(--muted);white-space:nowrap}
+.chip b{color:var(--ink);font-weight:600}
+.chip.pin{cursor:pointer}
+.chip.pin b{font-family:ui-monospace,Menlo,monospace;letter-spacing:.18em;color:var(--y)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--faint)}
+.dot.ok{background:var(--ok);box-shadow:0 0 0 3px rgba(90,208,139,.18)}
+.dot.warn{background:var(--warn)}.dot.bad{background:var(--bad)}
+
+/* deck view */
+.deck{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:20px;max-width:1400px;margin:0 auto;padding:20px max(16px,3vw) 110px}
+@media(max-width:1000px){.deck{grid-template-columns:minmax(0,1fr)}}
+.tabs{display:flex;gap:8px;align-items:center;overflow-x:auto;padding-bottom:4px;scrollbar-width:thin}
+.tab{flex:none;min-height:38px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--muted);font-weight:600;cursor:pointer}
+.tab.on{background:var(--ink);color:#111;border-color:var(--ink)}
+.pagebar{display:flex;gap:10px;align-items:end;flex-wrap:wrap;margin:14px 0 16px}
+.pagebar .grow{flex:1 1 200px}
+.pagebar .num{width:84px}
+.pagebar label.f{margin-top:0}
+
+.device{position:relative;background:linear-gradient(180deg,#121417,#0b0c0e);border:1px solid #23272c;border-radius:30px;padding:16px;box-shadow:0 30px 60px -30px rgba(0,0,0,.8),inset 0 1px 0 rgba(255,255,255,.04)}
+.device-head{display:flex;justify-content:space-between;align-items:center;padding:2px 6px 14px;font-size:13px;color:var(--muted)}
+.device-head b{color:var(--ink);font-weight:700}
+.grid{display:grid;gap:12px;max-width:calc(var(--cols,4) * 168px);margin:0 auto}
+.pad{position:relative;aspect-ratio:1;border-radius:18px;border:0;padding:10px 8px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;cursor:pointer;color:#fff;text-align:center;
+  background:linear-gradient(160deg,color-mix(in srgb,var(--c) 92%,#fff 8%),color-mix(in srgb,var(--c) 55%,#000 45%));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.22),inset 0 -2px 0 rgba(0,0,0,.25),0 8px 18px -8px rgba(0,0,0,.7);transition:transform .12s,box-shadow .15s}
+.pad:hover{transform:translateY(-2px)}
+.pad.sel{box-shadow:0 0 0 3px #fff,0 8px 18px -8px rgba(0,0,0,.7)}
+.pad.on{box-shadow:0 0 0 3px var(--y),0 0 26px rgba(242,194,27,.55),inset 0 1px 0 rgba(255,255,255,.22)}
+.pad.on.sel{box-shadow:0 0 0 3px var(--y),0 0 0 6px #fff,0 0 26px rgba(242,194,27,.55)}
+.pad.empty{background:transparent;border:2px dashed #2b3036;box-shadow:none;color:var(--faint)}
+.pad.empty:hover{border-color:#48505a;color:var(--muted)}
+.pad.empty.sel{border-color:#fff;color:#fff}
+.pad .ic{font-size:clamp(20px,3.2vw,34px);line-height:1}
+.pad .lb{font-weight:700;font-size:clamp(11px,1.05vw,13px);line-height:1.2;text-shadow:0 1px 2px rgba(0,0,0,.45);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.pad .tag{position:absolute;top:7px;right:9px;font-size:10px;font-weight:700;opacity:.75}
+.pad .onb{position:absolute;top:7px;left:8px;font-size:10px;font-weight:800;background:var(--y);color:var(--y-ink);border-radius:5px;padding:1px 5px}
+
+/* inspector */
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:18px}
+.insp{position:sticky;top:76px;align-self:start}
+.insp h2{margin:0;font-size:17px;font-weight:800}
+.insp .sub{color:var(--muted);font-size:13px;margin-top:2px}
+.sec{margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
+.sec h3{margin:0;font-size:13px;font-weight:700;color:var(--muted)}
+.swatches{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center}
+.sw{width:30px;height:30px;border-radius:9px;border:2px solid transparent;cursor:pointer;padding:0}
+.sw.on{border-color:#fff}
+.sw-custom{width:44px;height:32px;min-height:0;padding:2px;border-radius:9px;cursor:pointer}
+.preview{display:flex;gap:14px;align-items:center;margin-top:14px}
+.preview .pad{width:84px;flex:none;cursor:default}
+.preview .pad:hover{transform:none}
+.empty-state{display:grid;place-items:center;text-align:center;padding:30px 10px;color:var(--muted)}
+.empty-state svg{color:var(--faint);margin-bottom:10px}
+.result{margin-top:12px;font-size:13px;min-height:1.3em}
+.result.ok{color:var(--ok)}.result.err{color:var(--bad)}.result.warn{color:var(--warn)}
+
+/* save bar */
+.savebar{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:30;display:flex;align-items:center;gap:12px;padding:10px 10px 10px 18px;background:#202328;border:1px solid #363c44;border-radius:16px;box-shadow:0 16px 40px rgba(0,0,0,.55);max-width:calc(100vw - 32px)}
+.savebar span{font-weight:600;font-size:14px}
+
+/* integrations */
+.ints{max-width:1400px;margin:0 auto;padding:22px max(16px,3vw) 60px}
+.ints-head{display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap;margin-bottom:18px}
+.ints-head h1{margin:0;font-size:clamp(26px,3vw,36px);line-height:1.05;font-weight:800;letter-spacing:-.02em}
+.ints-head p{margin:6px 0 0;color:var(--muted);max-width:68ch}
+.igrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:16px}
+.icard{display:flex;flex-direction:column}
+.ihead{display:flex;gap:12px;align-items:center}
+.logo{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;font-weight:800;font-size:14px;color:#fff;flex:none}
+.ihead .t{flex:1}
+.ihead h3{margin:0;font-size:16px;font-weight:800}
+.status{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--muted);margin-top:2px}
+.idesc{color:var(--muted);font-size:13.5px;margin:12px 0 0}
+.toggle{position:relative;width:46px;height:28px;flex:none}
+.toggle input{position:absolute;z-index:1;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
+.toggle i{position:absolute;inset:0;pointer-events:none;border-radius:999px;background:var(--panel3);border:1px solid var(--line);transition:background .15s}
+.toggle i::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#cfd3d8;transition:transform .15s}
+.toggle input:checked+i{background:var(--y);border-color:var(--y)}
+.toggle input:checked+i::after{transform:translateX(18px);background:#1b1600}
+.toggle input:focus-visible+i{outline:2px solid var(--y);outline-offset:2px}
+.imsg{margin-top:12px;font-size:13px;padding:10px 12px;border-radius:10px;background:var(--panel2);color:var(--muted);overflow-wrap:anywhere}
+.imsg.warn{background:#2a2111;color:#f6cf7a}
+.imsg.bad{background:#2a1514;color:#ffb3ad}
+.code{font-family:ui-monospace,Menlo,monospace;font-size:20px;letter-spacing:.2em;color:var(--y);font-weight:700}
+.iforms{margin-top:auto}
+details.more{margin-top:12px}
+details.more summary{cursor:pointer;color:var(--muted);font-size:13px;font-weight:600;min-height:32px;display:flex;align-items:center;gap:6px;list-style:none}
+details.more summary::-webkit-details-marker{display:none}
+details.more summary::before{content:"";width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);transition:transform .15s}
+details.more[open] summary::before{transform:rotate(45deg)}
+
+/* login */
+.login{min-height:100%;display:grid;place-items:center;padding:24px}
+.login .card{width:min(420px,100%);text-align:center}
+.login h1{margin:14px 0 4px;font-size:30px;font-weight:800;letter-spacing:-.02em}
+.login p{color:var(--muted);margin:0 0 18px}
+.login input{text-align:center;font-size:26px;letter-spacing:.4em;font-family:ui-monospace,Menlo,monospace;min-height:58px}
+
+/* toasts & dialog */
+.toasts{position:fixed;right:18px;bottom:18px;z-index:50;display:flex;flex-direction:column;gap:8px;align-items:flex-end;pointer-events:none}
+.toast{pointer-events:auto;display:flex;gap:10px;align-items:center;padding:11px 14px;border-radius:12px;background:#24282e;border:1px solid #39404a;box-shadow:0 12px 30px rgba(0,0,0,.5);font-size:14px;max-width:min(420px,calc(100vw - 36px))}
+.toast.ok .dot{background:var(--ok)}.toast.err .dot{background:var(--bad)}.toast.info .dot{background:var(--y)}
+.scrim{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.6);display:grid;place-items:center;padding:16px}
+.dialog{width:min(440px,100%);background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:22px;box-shadow:0 30px 80px rgba(0,0,0,.6)}
+.dialog h2{margin:0 0 6px;font-size:19px;font-weight:800}
+.dialog p{margin:0;color:var(--muted);white-space:pre-line}
+.dialog .row{justify-content:flex-end;margin-top:20px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media(max-width:640px){.top .addr{display:none}.pagebar .num{width:70px}}
+</style>
 </head>
 <body>
-  <header>
-    <div class="brand">
-      <div class="brand-badge">🎛️</div>
-      <span>DummyDeck Config Studio</span>
-    </div>
-    <div class="pair-bar">
-      <span>WS: <span class="pill" id="ws-url">loading…</span></span>
-      <span class="nav" id="nav" hidden>
-        <button id="nav-deck" class="active" onclick="showView('deck')">Deck</button>
-        <button id="nav-int" onclick="showView('integrations')">Integrations</button>
-      </span>
-      <span id="pin-wrap" hidden>PIN: <span class="pill pin" id="pair-pin">------</span></span>
-      <button id="logout-btn" hidden onclick="logout()">Lock</button>
-    </div>
-  </header>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 11V8a4 4 0 018 0v3" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M11 18h2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-tap" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="13" y="4" width="7" height="7" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="4" y="13" width="7" height="7" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="13" y="13" width="7" height="7" rx="2" fill="currentColor"/></symbol>
+  <symbol id="logo" viewBox="0 0 32 32"><circle cx="16" cy="16" r="14.5" fill="#111214" stroke="#f2c21b" stroke-width="2"/><path d="M16 2.5A13.5 13.5 0 0 1 29.5 16H16zM16 29.5A13.5 13.5 0 0 1 2.5 16H16z" fill="#f2c21b"/><circle cx="16" cy="16" r="2.2" fill="#111214"/></symbol>
+</svg>
 
-  <section id="login" class="panel" hidden>
-    <h2 style="margin:0 0 6px;">Enter pairing PIN</h2>
-    <div class="hint">Shown in the terminal where <code>dummydeck_server.py</code> is running, or in Config Studio on that PC.</div>
-    <form onsubmit="submitPin(event)">
-      <input id="pin-input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="••••••" required />
-      <button class="primary" type="submit" style="width:100%">Unlock</button>
-    </form>
-    <div class="status" id="login-status"></div>
+<!-- login -->
+<section class="login" id="login" hidden>
+  <form class="panel card" id="login-form">
+    <svg width="64" height="64"><use href="#logo"/></svg>
+    <h1>DummyDeck</h1>
+    <p>Enter the 6-digit pairing PIN. It's shown in the terminal where <code>dummydeck_server.py</code> runs.</p>
+    <input id="pin-input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="••••••" required aria-label="Pairing PIN">
+    <button class="btn y" type="submit" style="width:100%;margin-top:14px;min-height:46px">Unlock Config Studio</button>
+    <div class="result err" id="login-status"></div>
+  </form>
+</section>
+
+<header class="top" id="top" hidden>
+  <div class="brand"><svg width="30" height="30"><use href="#logo"/></svg><div>DummyDeck<small>Config Studio</small></div></div>
+  <div class="seg" role="tablist">
+    <button id="nav-deck" class="on" role="tab">Deck</button>
+    <button id="nav-int" role="tab">Integrations</button>
+  </div>
+  <span class="chip" id="phones-chip" title="Phones connected right now"><span class="dot" id="phones-dot"></span><b id="phones-count">0</b> <span id="phones-word">phones</span></span>
+  <span class="chip addr" title="Address for the phone app"><svg width="16" height="16"><use href="#i-phone"/></svg><span id="ws-url">…</span></span>
+  <button class="chip pin" id="pin-chip" hidden title="Pairing PIN (click to copy)">PIN <b id="pair-pin">------</b></button>
+  <button class="btn icon ghost" id="lock-btn" hidden title="Lock (forget PIN in this browser)" aria-label="Lock"><svg width="18" height="18"><use href="#i-lock"/></svg></button>
+</header>
+
+<!-- deck editor -->
+<main class="deck" id="deck-view" hidden>
+  <section>
+    <div class="tabs" id="tabs"></div>
+    <div class="pagebar">
+      <div class="grow"><label class="f" for="p-name">Page name</label><input id="p-name" maxlength="40"></div>
+      <div class="num"><label class="f" for="p-rows">Rows</label><input id="p-rows" type="number" min="1" max="8"></div>
+      <div class="num"><label class="f" for="p-cols">Columns</label><input id="p-cols" type="number" min="1" max="10"></div>
+      <div class="row">
+        <button class="btn icon" id="move-left" title="Move page left" aria-label="Move page left"><svg width="18" height="18"><use href="#i-left"/></svg></button>
+        <button class="btn icon" id="move-right" title="Move page right" aria-label="Move page right"><svg width="18" height="18"><use href="#i-right"/></svg></button>
+        <button class="btn icon danger" id="del-page" title="Delete page" aria-label="Delete page"><svg width="18" height="18"><use href="#i-trash"/></svg></button>
+      </div>
+    </div>
+    <div class="device">
+      <div class="device-head"><span><b id="dev-page">General</b> · <span id="dev-count">0 pads</span></span><span id="dev-live">Live lights show what's on right now</span></div>
+      <div class="grid" id="grid"></div>
+    </div>
   </section>
 
-  <main id="app" hidden>
-    <section class="panel">
-      <div class="toolbar">
-        <div class="tabs" id="profile-tabs"></div>
-        <div style="display:flex; gap:8px; align-items:center;">
-          <span class="dirty" id="dirty-flag" hidden>● Unsaved changes</span>
-          <button onclick="addProfile()">+ Page</button>
-          <button onclick="reloadProfiles()" title="Discard unsaved changes">Revert</button>
-          <button class="primary" id="save-btn" onclick="saveProfiles()">Save &amp; Sync</button>
-        </div>
-      </div>
+  <aside class="panel insp" id="insp">
+    <div class="empty-state" id="insp-empty">
+      <svg width="44" height="44"><use href="#i-tap"/></svg>
+      <div><b style="color:var(--ink)">Pick a pad</b><br>Click any pad to set its icon, colour and action. Empty pads become new buttons.</div>
+    </div>
+    <div id="insp-form" hidden>
+      <h2 id="insp-title">Pad</h2>
+      <div class="sub" id="insp-sub"></div>
 
-      <div class="page-settings" id="page-settings">
-        <div class="grow">
-          <label for="p-name">Page name</label>
-          <input id="p-name" maxlength="40" oninput="updatePage()" />
-        </div>
-        <div>
-          <label for="p-rows">Rows</label>
-          <input id="p-rows" type="number" min="1" max="8" onchange="resizePage()" />
-        </div>
-        <div>
-          <label for="p-cols">Columns</label>
-          <input id="p-cols" type="number" min="1" max="10" onchange="resizePage()" />
-        </div>
-        <div style="display:flex; gap:6px;">
-          <button onclick="movePage(-1)" title="Move page left">◀</button>
-          <button onclick="movePage(1)" title="Move page right">▶</button>
-          <button class="danger" onclick="deletePage()">Delete page</button>
-        </div>
-      </div>
-
-      <div class="deck-grid" id="deck-grid"></div>
-      <div class="status" id="grid-status">Click any pad to edit or test it. Save &amp; Sync pushes changes live to connected phones.</div>
-    </section>
-
-    <aside class="panel">
-      <h3 style="margin:0 0 8px; font-size:1rem;">Pad Inspector</h3>
-      <div id="inspector-empty" style="color:var(--muted); font-size:0.86rem;">
-        Select a pad in the grid to configure its label, icon, color, and action.
-      </div>
-      <div id="inspector-form" hidden>
-        <div class="row-2">
-          <div>
-            <label for="f-icon">Icon / Emoji</label>
-            <input id="f-icon" maxlength="16" placeholder="🎙️" oninput="updateSelected()" />
-          </div>
-          <div>
-            <label for="f-color">Accent Color</label>
-            <input id="f-color" type="color" value="#6366f1" oninput="updateSelected()" />
+      <div class="sec">
+        <h3>Look</h3>
+        <div class="preview"><div class="pad" id="pv"><span class="ic"></span><span class="lb"></span></div>
+          <div style="flex:1">
+            <label class="f" for="f-label" style="margin-top:0">Label</label><input id="f-label" maxlength="40" placeholder="Mute Mic">
+            <label class="f" for="f-icon">Icon (emoji or short text)</label><input id="f-icon" maxlength="16" placeholder="🎙️">
           </div>
         </div>
-        <label for="f-label">Label</label>
-        <input id="f-label" maxlength="40" placeholder="Mute Mic" oninput="updateSelected()" />
+        <label class="f">Colour</label>
+        <div class="swatches" id="swatches"></div>
+      </div>
 
-        <label for="f-type">Action Type</label>
-        <select id="f-type" onchange="onTypeChange()">
-          <option value="hotkey">Hotkey / Media Key</option>
-          <option value="url">Open URL</option>
-          <option value="webhook">HTTP Webhook</option>
-          <option value="text">Type Text Snippet</option>
-          <option value="page">Switch Deck Page</option>
-          <option value="multi">Multi-Action Sequence</option>
-          <option value="shell">Shell Command</option>
+      <div class="sec">
+        <h3>Action</h3>
+        <label class="f" for="f-type">Type</label>
+        <select id="f-type">
+          <optgroup label="Computer">
+            <option value="hotkey">Hotkey / media key</option>
+            <option value="text">Type text</option>
+            <option value="url">Open URL</option>
+            <option value="webhook">HTTP webhook</option>
+            <option value="shell">Shell command</option>
+          </optgroup>
+          <optgroup label="Deck">
+            <option value="page">Switch page</option>
+            <option value="multi">Multi-step sequence</option>
+          </optgroup>
           <optgroup label="Apps" id="app-types"></optgroup>
         </select>
 
         <div id="value-wrap">
-          <label for="f-value" id="f-value-label">Value</label>
-          <input id="f-value" oninput="updateSelected()" />
-          <select id="f-page" onchange="updateSelected()" hidden></select>
+          <label class="f" for="f-value" id="f-value-label">Value</label>
+          <input id="f-value">
+          <select id="f-page" hidden></select>
           <div class="hint" id="f-value-hint"></div>
         </div>
-
         <div id="webhook-extra" hidden>
-          <label for="f-method">HTTP Method</label>
-          <select id="f-method" onchange="updateSelected()">
-            <option>POST</option><option>GET</option><option>PUT</option><option>PATCH</option><option>DELETE</option>
-          </select>
-          <label for="f-headers">Headers (one per line, <code>Name: value</code>)</label>
-          <textarea id="f-headers" rows="2" placeholder="Authorization: Bearer YOUR_TOKEN" oninput="updateSelected()"></textarea>
-          <label for="f-body">Body (optional, JSON or text)</label>
-          <textarea id="f-body" rows="3" placeholder='{"entity_id":"light.studio"}' oninput="updateSelected()"></textarea>
+          <label class="f" for="f-method">Method</label>
+          <select id="f-method"><option>POST</option><option>GET</option><option>PUT</option><option>PATCH</option><option>DELETE</option></select>
+          <label class="f" for="f-headers">Headers (one per line, <code>Name: value</code>)</label>
+          <textarea id="f-headers" rows="2" placeholder="Authorization: Bearer YOUR_TOKEN"></textarea>
+          <label class="f" for="f-body">Body (JSON or text, optional)</label>
+          <textarea id="f-body" rows="3" placeholder='{"entity_id":"light.studio"}'></textarea>
         </div>
-
+        <div id="multi-extra" hidden>
+          <label class="f" for="f-steps">Steps (JSON list of actions)</label>
+          <textarea id="f-steps" rows="9"></textarea>
+          <div class="hint">e.g. <code>{"type":"obs","op":"scene","scene":"BRB"}</code>, <code>{"type":"delay","value":500}</code></div>
+        </div>
         <div id="app-extra" hidden>
-          <label for="f-op">Action</label>
-          <select id="f-op" onchange="onOpChange()"></select>
+          <label class="f" for="f-op">Action</label>
+          <select id="f-op"></select>
           <div id="app-params"></div>
           <div class="hint" id="app-hint"></div>
         </div>
-
-        <div id="multi-extra" hidden>
-          <label for="f-steps">Steps (JSON array of actions)</label>
-          <textarea id="f-steps" rows="9" oninput="updateSelected()"></textarea>
-          <div class="hint">
-            Each step is an action, e.g. <code>{"type":"hotkey","value":"ctrl+shift+m"}</code>,
-            <code>{"type":"delay","value":500}</code>, <code>{"type":"webhook","url":"…"}</code>.
-          </div>
-        </div>
-
-        <div class="actions-row">
-          <button class="primary" onclick="testSelected()">Test Action</button>
-          <button class="danger" onclick="clearSelected()">Clear Pad</button>
-        </div>
-        <div class="status" id="inspector-status"></div>
       </div>
 
-      <div class="clients" id="clients-box">Connected phones: 0</div>
-    </aside>
-  </main>
+      <div class="row" style="margin-top:18px">
+        <button class="btn y" id="test-btn"><svg width="16" height="16"><use href="#i-play"/></svg>Test on PC</button>
+        <button class="btn danger" id="clear-btn"><svg width="16" height="16"><use href="#i-trash"/></svg>Clear pad</button>
+      </div>
+      <div class="result" id="insp-result"></div>
+    </div>
+  </aside>
+</main>
 
-  <section id="integrations-view" hidden>
-    <p class="hint" style="margin:0 0 14px;">
-      Connect DummyDeck to your streaming apps. Their actions then appear under <b>Action Type</b> in the Deck editor,
-      and buttons such as scenes, mutes and expressions light up on your phone when they are on.
-    </p>
-    <div class="int-grid" id="int-grid"></div>
-  </section>
+<!-- integrations -->
+<section class="ints" id="int-view" hidden>
+  <div class="ints-head">
+    <div>
+      <h1>Integrations</h1>
+      <p>Connect your streaming apps. Their actions show up in the pad editor, and buttons for scenes, mutes and expressions light up on your phone while they're on.</p>
+    </div>
+    <span class="chip"><span class="dot ok"></span><b id="int-count">0</b> connected</span>
+  </div>
+  <div class="igrid" id="igrid"></div>
+</section>
 
-  <script>
-    const PIN_KEY = "dummydeck_pin";
-    const TYPE_INFO = {
-      hotkey: { label: "Keys", placeholder: "ctrl+shift+m", hint: "Combine with +. Named keys: enter, escape, tab, space, f1–f24, up/down/left/right, media_play_pause, media_next, media_previous, volume_up, volume_down, volume_mute. cmd/win/super = the OS key." },
-      url: { label: "URL", placeholder: "https://twitch.tv/dashboard", hint: "Opens in the PC's default browser." },
-      webhook: { label: "URL", placeholder: "http://127.0.0.1:8123/api/services/light/toggle", hint: "" },
-      text: { label: "Text to type", placeholder: "Thanks for watching!", hint: "Typed into the focused window on the PC." },
-      page: { label: "Target page", placeholder: "", hint: "Switches the phone that pressed the pad." },
-      multi: { label: "", placeholder: "", hint: "" },
-      shell: { label: "Command", placeholder: 'notify-send "Live!"', hint: "Only runs if the server was started with --allow-shell." },
-    };
+<div class="savebar" id="savebar" hidden>
+  <span>Unsaved changes</span>
+  <button class="btn ghost" id="revert-btn">Revert</button>
+  <button class="btn y" id="save-btn">Save &amp; sync to phones</button>
+</div>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<div class="scrim" id="scrim" hidden>
+  <form class="dialog" id="dialog">
+    <h2 id="dlg-title"></h2>
+    <p id="dlg-body"></p>
+    <input id="dlg-input" hidden style="margin-top:14px" maxlength="40">
+    <div class="row"><button type="button" class="btn ghost" id="dlg-cancel">Cancel</button><button type="submit" class="btn y" id="dlg-ok">OK</button></div>
+  </form>
+</div>
 
-    let pin = null;
-    let info = {};
-    let profiles = [];
-    let activeProfileIdx = 0;
-    let selectedSlot = null; // {row, col}
-    let dirty = false;
+<script>
+{
+const PIN_KEY = "dummydeck_pin";
+const DEMO = window.DD_DEMO || null;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const SWATCHES = ["#ef4444", "#f97316", "#f2c21b", "#22c55e", "#14b8a6", "#3b82f6", "#6366f1", "#a855f7", "#ec4899", "#475569"];
+const APP_LOOK = {
+  obs: ["#302e31", "OBS"], vts: ["#e0527f", "VTS"], dummytuber: ["#f2c21b", "DT"], twitch: ["#9146ff", "TW"],
+  discord: ["#5865f2", "DC"], goxlr: ["#e2483d", "GX"], goxlr_app: ["#3b3f45", "GX"], streamerbot: ["#2f80ed", "SB"],
+};
+const TYPE_INFO = {
+  hotkey: { label: "Keys", ph: "ctrl+shift+m", hint: "Join keys with +. Named keys: enter, escape, tab, space, f1–f24, arrows, media_play_pause, media_next, media_previous, volume_up/down/mute. cmd/win/super = the OS key." },
+  url: { label: "URL", ph: "https://dashboard.twitch.tv", hint: "Opens in the PC's default browser." },
+  webhook: { label: "URL", ph: "http://127.0.0.1:8123/api/services/light/toggle", hint: "" },
+  text: { label: "Text to type", ph: "Thanks for watching!", hint: "Typed into whatever window has focus on the PC." },
+  page: { label: "Target page", ph: "", hint: "Switches the phone that pressed it." },
+  shell: { label: "Command", ph: 'notify-send "Live!"', hint: "Runs only if the server was started with --allow-shell." },
+};
 
-    const $ = (id) => document.getElementById(id);
+let pin = null, info = {};
+let profiles = [], active = 0, sel = null, dirty = false;
+let integrations = [], byName = {}, states = {}, phones = [];
+const optionCache = {};
 
-    function setStatus(id, msg, kind = "") {
-      const el = $(id);
-      el.textContent = msg;
-      el.className = "status " + kind;
+// ---------------------------------------------------------------- transport
+async function api(method, path, body) {
+  if (DEMO) return DEMO.api(method, path, body);
+  const headers = { "X-DummyDeck-Pin": pin || "" };
+  const opts = { method, headers };
+  if (body !== undefined) { headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
+  const res = await fetch(path, opts);
+  let data = {};
+  try { data = await res.json(); } catch (_) {}
+  if (res.status === 401) { showLogin("That PIN didn't work. Enter the current one."); throw new Error("PIN required"); }
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}
+
+// One WebSocket carries live updates (button states, phones, integration status, layout changes).
+let ws = null, wsRetry = 1000, wsRejected = false;
+function connectLive() {
+  if (DEMO) { DEMO.subscribe(onLive); return; }
+  if (ws) return;
+  wsRejected = false;
+  ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
+  ws.onopen = () => ws.send(JSON.stringify({ type: "auth", pin, client: "studio", device_name: "Config Studio" }));
+  ws.onmessage = (e) => { try { onLive(JSON.parse(e.data)); } catch (_) {} };
+  ws.onclose = () => { ws = null; if (pin && !wsRejected) { setTimeout(connectLive, wsRetry); wsRetry = Math.min(wsRetry * 2, 15000); } };
+}
+function onLive(m) {
+  if (m.type === "auth_ok") { wsRetry = 1000; return; }
+  if (m.type === "auth_error") { wsRejected = true; ws && ws.close(); return; }
+  if (m.type === "button_states") {
+    for (const [k, v] of Object.entries(m.states)) { if (v === null) delete states[k]; else states[k] = v; }
+    renderGrid(); renderPreview(); return;
+  }
+  if (m.type === "clients") { phones = m.clients || []; renderPhones(); return; }
+  if (m.type === "integrations") { setIntegrations(m.integrations); return; }
+  if (m.type === "profiles_updated" && !dirty) {
+    profiles = m.profiles; active = Math.min(active, profiles.length - 1); render();
+  }
+}
+
+// ---------------------------------------------------------------- feedback
+function toast(msg, kind = "info") {
+  const t = document.createElement("div");
+  t.className = "toast " + kind;
+  t.innerHTML = '<span class="dot"></span><span></span>';
+  t.lastChild.textContent = msg;
+  $("toasts").appendChild(t);
+  setTimeout(() => t.remove(), kind === "err" ? 6000 : 3200);
+}
+function ask({ title, body = "", input = null, ok = "OK", danger = false }) {
+  return new Promise((resolve) => {
+    $("dlg-title").textContent = title;
+    $("dlg-body").textContent = body;
+    $("dlg-input").hidden = input === null;
+    $("dlg-input").value = input || "";
+    $("dlg-ok").textContent = ok;
+    $("dlg-ok").className = "btn " + (danger ? "danger" : "y");
+    $("scrim").hidden = false;
+    (input === null ? $("dlg-ok") : $("dlg-input")).focus();
+    const done = (v) => { $("scrim").hidden = true; $("dialog").onsubmit = null; $("dlg-cancel").onclick = null; resolve(v); };
+    $("dialog").onsubmit = (e) => { e.preventDefault(); done(input === null ? true : $("dlg-input").value.trim()); };
+    $("dlg-cancel").onclick = () => done(null);
+  });
+}
+function setDirty(v) { dirty = v; $("savebar").hidden = !v; }
+addEventListener("beforeunload", (e) => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
+addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !$("scrim").hidden) $("dlg-cancel").click();
+  if ((e.ctrlKey || e.metaKey) && e.key === "s" && dirty) { e.preventDefault(); save(); }
+});
+
+// ---------------------------------------------------------------- auth
+async function boot() {
+  try { info = DEMO ? DEMO.info() : await fetch("/api/info").then((r) => r.json()); }
+  catch (err) { document.body.textContent = "Can't reach the DummyDeck server: " + err.message; return; }
+  const ip = (info.lan_ips && info.lan_ips[0]) || location.hostname;
+  $("ws-url").textContent = `${ip}:${info.port}`;
+  if (info.pin) { pin = info.pin; $("pair-pin").textContent = info.pin; $("pin-chip").hidden = false; }
+  else { try { pin = localStorage.getItem(PIN_KEY); } catch (_) {} }
+  if (!pin) return showLogin("");
+  try { await enter(); } catch (err) { if (err.message !== "PIN required") showLogin(err.message); }
+}
+function showLogin(msg) {
+  for (const id of ["top", "deck-view", "int-view", "savebar"]) $(id).hidden = true;
+  $("login").hidden = false;
+  $("login-status").textContent = msg;
+  $("pin-input").focus();
+}
+$("login-form").onsubmit = async (e) => {
+  e.preventDefault();
+  pin = $("pin-input").value.trim();
+  try { await enter(); try { localStorage.setItem(PIN_KEY, pin); } catch (_) {} }
+  catch (err) { if (err.message !== "PIN required") $("login-status").textContent = err.message; }
+};
+$("lock-btn").onclick = async () => {
+  if (dirty && !(await ask({ title: "Discard unsaved changes?", ok: "Discard", danger: true }))) return;
+  setDirty(false);
+  try { localStorage.removeItem(PIN_KEY); } catch (_) {}
+  pin = null; ws && ws.close();
+  showLogin("");
+};
+$("pin-chip").onclick = async () => {
+  try { await navigator.clipboard.writeText(info.pin); toast("PIN copied", "ok"); } catch (_) { toast("PIN: " + info.pin); }
+};
+async function enter() {
+  const [data, ints] = await Promise.all([api("GET", "/api/profiles"), api("GET", "/api/integrations")]);
+  profiles = data.profiles || [];
+  active = 0; sel = null; setDirty(false);
+  setIntegrations(ints.integrations || []);
+  $("login").hidden = true;
+  $("top").hidden = false;
+  $("lock-btn").hidden = !!info.pin;
+  phones = info.connected_clients || [];
+  renderPhones();
+  show(location.hash === "#integrations" ? "int" : "deck");
+  render();
+  try { states = (await api("GET", "/api/button-states")).states || {}; renderGrid(); } catch (_) {}
+  connectLive();
+}
+
+// ---------------------------------------------------------------- views
+function show(view) {
+  $("deck-view").hidden = view !== "deck";
+  $("int-view").hidden = view !== "int";
+  $("nav-deck").classList.toggle("on", view === "deck");
+  $("nav-int").classList.toggle("on", view === "int");
+  $("savebar").hidden = !dirty || view !== "deck";
+  if (view === "int") renderIntegrations();
+}
+$("nav-deck").onclick = () => { history.replaceState(null, "", "#deck"); show("deck"); };
+$("nav-int").onclick = () => { history.replaceState(null, "", "#integrations"); show("int"); };
+function renderPhones() {
+  $("phones-count").textContent = phones.length;
+  $("phones-word").textContent = phones.length === 1 ? "phone" : "phones";
+  $("phones-dot").className = "dot" + (phones.length ? " ok" : "");
+  $("phones-chip").title = phones.length ? "Connected: " + phones.map((p) => p.device_name).join(", ") : "No phones connected";
+}
+
+// ---------------------------------------------------------------- deck rendering
+const cur = () => profiles[active];
+function render() { renderTabs(); renderPageBar(); renderGrid(); renderInspector(); }
+function renderTabs() {
+  const tabs = $("tabs");
+  tabs.innerHTML = profiles.map((p, i) => `<button class="tab${i === active ? " on" : ""}" data-i="${i}">${esc(p.name || p.id)}</button>`).join("")
+    + '<button class="btn icon ghost" id="add-page" title="Add page" aria-label="Add page"><svg width="18" height="18"><use href="#i-plus"/></svg></button>';
+  tabs.querySelectorAll(".tab").forEach((b) => (b.onclick = () => { active = +b.dataset.i; sel = null; render(); }));
+  $("add-page").onclick = addPage;
+}
+function renderPageBar() {
+  const p = cur(); if (!p) return;
+  $("p-name").value = p.name; $("p-rows").value = p.rows; $("p-cols").value = p.cols;
+}
+function padHTML(btn, key, selected) {
+  if (!btn) return `<button class="pad empty${selected ? " sel" : ""}" data-k="${key}" aria-label="Empty pad"><svg width="22" height="22"><use href="#i-plus"/></svg></button>`;
+  const on = states[`${cur().id}/${btn.id}`] === true;
+  const app = byName[btn.action.type];
+  const tag = app ? (APP_LOOK[btn.action.type] || [0, app.title])[1] : "";
+  return `<button class="pad${on ? " on" : ""}${selected ? " sel" : ""}" data-k="${key}" style="--c:${esc(btn.color)}">`
+    + (on ? '<span class="onb">ON</span>' : "") + (tag ? `<span class="tag">${esc(tag)}</span>` : "")
+    + `<span class="ic">${esc(btn.icon || "⬡")}</span><span class="lb">${esc(btn.label)}</span></button>`;
+}
+function renderGrid() {
+  const p = cur(); if (!p) return;
+  const grid = $("grid");
+  grid.style.gridTemplateColumns = `repeat(${p.cols}, minmax(0, 1fr))`;
+  grid.style.setProperty("--cols", p.cols);
+  let html = "";
+  for (let r = 0; r < p.rows; r++) for (let c = 0; c < p.cols; c++) {
+    const btn = p.buttons.find((b) => b.row === r && b.col === c);
+    html += padHTML(btn, `${r},${c}`, sel && sel.row === r && sel.col === c);
+  }
+  grid.innerHTML = html;
+  grid.querySelectorAll(".pad").forEach((el) => (el.onclick = () => {
+    const [row, col] = el.dataset.k.split(",").map(Number);
+    sel = { row, col }; renderGrid(); renderInspector();
+  }));
+  $("dev-page").textContent = p.name || p.id;
+  $("dev-count").textContent = `${p.buttons.length} of ${p.rows * p.cols} pads`;
+  $("dev-live").hidden = !Object.keys(states).length;
+}
+function selected(create = false) {
+  if (!sel) return null;
+  const p = cur();
+  let btn = p.buttons.find((b) => b.row === sel.row && b.col === sel.col);
+  if (!btn && create) {
+    let id = `${p.id}_${sel.row}_${sel.col}`;
+    while (p.buttons.some((b) => b.id === id)) id += "x";
+    btn = { id, row: sel.row, col: sel.col, label: "New pad", icon: "⚡", color: "#f2c21b", action: { type: "hotkey", value: "" } };
+    p.buttons.push(btn);
+  }
+  return btn;
+}
+
+// ---------------------------------------------------------------- inspector
+function renderSwatches(color) {
+  $("swatches").innerHTML = SWATCHES.map((c) => `<button class="sw${c === color ? " on" : ""}" style="background:${c}" data-c="${c}" aria-label="Colour ${c}"></button>`).join("")
+    + `<input type="color" class="sw-custom" id="f-color" value="${esc(color)}" aria-label="Custom colour">`;
+  $("swatches").querySelectorAll(".sw").forEach((b) => (b.onclick = () => { $("f-color").value = b.dataset.c; update(); renderSwatches(b.dataset.c); }));
+  $("f-color").oninput = () => update();
+}
+function renderPreview() {
+  const btn = selected(false);
+  const pv = $("pv");
+  pv.style.setProperty("--c", btn ? btn.color : "#f2c21b");
+  pv.querySelector(".ic").textContent = btn ? (btn.icon || "⬡") : "⚡";
+  pv.querySelector(".lb").textContent = btn ? btn.label : "New pad";
+  pv.classList.toggle("on", !!btn && states[`${cur().id}/${btn.id}`] === true);
+}
+function renderInspector() {
+  if (!sel || !cur()) { $("insp-empty").hidden = false; $("insp-form").hidden = true; return; }
+  $("insp-empty").hidden = true; $("insp-form").hidden = false;
+  const btn = selected(false);
+  const a = btn ? btn.action : { type: "hotkey", value: "" };
+  $("insp-title").textContent = btn ? btn.label || "Untitled pad" : "New pad";
+  $("insp-sub").textContent = `Row ${sel.row + 1}, column ${sel.col + 1}` + (btn ? "" : " · empty: edit anything to create it");
+  $("f-icon").value = btn ? btn.icon || "" : "";
+  $("f-label").value = btn ? btn.label || "" : "";
+  renderSwatches(btn ? btn.color || "#f2c21b" : "#f2c21b");
+  $("f-type").value = a.type;
+  $("f-value").value = a.type === "webhook" ? a.url || a.value || "" : a.value ?? "";
+  $("f-method").value = a.method || "POST";
+  $("f-headers").value = a.headers ? Object.entries(a.headers).map(([k, v]) => `${k}: ${v}`).join("\n") : "";
+  $("f-body").value = a.body == null ? "" : typeof a.body === "string" ? a.body : JSON.stringify(a.body);
+  $("f-steps").value = JSON.stringify(a.steps || [], null, 2);
+  fillPages(a.type === "page" ? a.value : "");
+  if (byName[a.type]) renderAppFields(a.type, a);
+  showFields(a.type);
+  renderPreview();
+  setResult("");
+}
+function setResult(msg, kind = "") { $("insp-result").textContent = msg; $("insp-result").className = "result " + kind; }
+function fillPages(selectedId) {
+  const ids = profiles.map((p) => p.id);
+  if (selectedId && !ids.includes(selectedId)) ids.unshift(selectedId);
+  $("f-page").innerHTML = ids.map((id) => {
+    const p = profiles.find((x) => x.id === id);
+    return `<option value="${esc(id)}">${esc(p ? p.name : id + " (missing)")}</option>`;
+  }).join("");
+  $("f-page").value = selectedId || ids[0] || "";
+}
+function showFields(type) {
+  const app = !!byName[type];
+  $("app-extra").hidden = !app;
+  $("webhook-extra").hidden = type !== "webhook";
+  $("multi-extra").hidden = type !== "multi";
+  $("value-wrap").hidden = app || type === "multi";
+  if (app) return;
+  const t = TYPE_INFO[type] || TYPE_INFO.hotkey;
+  $("f-value").hidden = type === "page";
+  $("f-page").hidden = type !== "page";
+  $("f-value-label").textContent = t.label;
+  $("f-value").placeholder = t.ph;
+  $("f-value-hint").textContent = t.hint + (type === "shell" && !info.shell_enabled ? " It's currently off." : "");
+}
+function buildAction() {
+  const type = $("f-type").value, val = $("f-value").value;
+  if (byName[type]) {
+    const a = { type, op: $("f-op").value };
+    for (const el of document.querySelectorAll("#app-params [data-param]")) {
+      if (el.value !== "") a[el.dataset.param] = el.dataset.kind === "number" ? Number(el.value) : el.value;
     }
+    return a;
+  }
+  if (type === "webhook") {
+    const a = { type, url: val, method: $("f-method").value };
+    if ($("f-body").value.trim()) a.body = $("f-body").value;
+    const headers = {};
+    for (const line of $("f-headers").value.split("\n")) { const i = line.indexOf(":"); if (i > 0) headers[line.slice(0, i).trim()] = line.slice(i + 1).trim(); }
+    if (Object.keys(headers).length) a.headers = headers;
+    return a;
+  }
+  if (type === "page") return { type, value: $("f-page").value };
+  if (type === "multi") {
+    const steps = JSON.parse($("f-steps").value || "[]");
+    if (!Array.isArray(steps)) throw new Error("Steps must be a JSON list");
+    steps.forEach((s, i) => { if (!s || typeof s !== "object" || !s.type) throw new Error(`Step ${i + 1} needs a "type"`); });
+    return { type, steps };
+  }
+  return { type, value: val };
+}
+function update() {
+  const btn = selected(true); if (!btn) return;
+  btn.icon = $("f-icon").value;
+  btn.color = $("f-color").value;
+  btn.label = $("f-label").value;
+  try { btn.action = buildAction(); setResult(""); }
+  catch (err) { setResult("Steps not applied yet: " + err.message, "warn"); }
+  $("insp-title").textContent = btn.label || "Untitled pad";
+  setDirty(true);
+  renderGrid(); renderPreview();
+}
+for (const id of ["f-icon", "f-label", "f-value", "f-headers", "f-body", "f-steps"]) $(id).oninput = update;
+for (const id of ["f-method", "f-page"]) $(id).onchange = update;
+$("f-type").onchange = async () => {
+  const type = $("f-type").value;
+  if (type === "page") fillPages(profiles[0] && profiles[0].id);
+  if (type === "multi" && !$("f-steps").value.trim().startsWith("[")) $("f-steps").value = "[]";
+  if (byName[type]) await renderAppFields(type, { type });
+  showFields(type);
+  update();
+};
+$("test-btn").onclick = async () => {
+  const btn = selected(false);
+  if (!btn) return setResult("This pad is empty: give it an action first.", "warn");
+  setResult("Running…");
+  try { const d = await api("POST", "/api/test", { action: btn.action }); setResult(d.message || "Done", d.ok ? "ok" : "err"); }
+  catch (err) { setResult(err.message, "err"); }
+};
+$("clear-btn").onclick = () => {
+  if (!sel) return;
+  const p = cur();
+  p.buttons = p.buttons.filter((b) => !(b.row === sel.row && b.col === sel.col));
+  sel = null; setDirty(true); render();
+};
 
-    function setDirty(v) {
-      dirty = v;
-      $("dirty-flag").hidden = !v;
+// ---------------------------------------------------------------- pages
+$("p-name").oninput = () => { cur().name = $("p-name").value; setDirty(true); renderTabs(); $("dev-page").textContent = cur().name; };
+async function resize() {
+  const p = cur();
+  const rows = Math.max(1, Math.min(8, parseInt($("p-rows").value, 10) || p.rows));
+  const cols = Math.max(1, Math.min(10, parseInt($("p-cols").value, 10) || p.cols));
+  const lost = p.buttons.filter((b) => b.row >= rows || b.col >= cols);
+  if (lost.length && !(await ask({ title: `Remove ${lost.length} pad${lost.length > 1 ? "s" : ""}?`, body: "They're outside the smaller grid:\n" + lost.map((b) => b.label || b.id).join(", "), ok: "Remove", danger: true }))) { renderPageBar(); return; }
+  p.rows = rows; p.cols = cols;
+  p.buttons = p.buttons.filter((b) => b.row < rows && b.col < cols);
+  if (sel && (sel.row >= rows || sel.col >= cols)) sel = null;
+  setDirty(true); render();
+}
+$("p-rows").onchange = resize; $("p-cols").onchange = resize;
+function move(d) {
+  const j = active + d; if (j < 0 || j >= profiles.length) return;
+  [profiles[active], profiles[j]] = [profiles[j], profiles[active]];
+  active = j; setDirty(true); renderTabs();
+}
+$("move-left").onclick = () => move(-1); $("move-right").onclick = () => move(1);
+$("del-page").onclick = async () => {
+  const p = cur();
+  if (profiles.length <= 1) return toast("A deck needs at least one page.", "err");
+  const refs = [];
+  const scan = (a, where) => { if (!a) return; if (a.type === "page" && a.value === p.id) refs.push(where); (a.steps || []).forEach((s) => scan(s, where)); };
+  profiles.forEach((q) => q !== p && q.buttons.forEach((b) => scan(b.action, `${q.name} › ${b.label || b.id}`)));
+  let body = `It has ${p.buttons.length} pad${p.buttons.length === 1 ? "" : "s"}.`;
+  if (refs.length) body += `\n\nThese pads switch to it and will stop working:\n${refs.join("\n")}`;
+  if (!(await ask({ title: `Delete "${p.name}"?`, body, ok: "Delete page", danger: true }))) return;
+  profiles.splice(active, 1);
+  active = Math.max(0, active - 1); sel = null; setDirty(true); render();
+};
+async function addPage() {
+  const name = await ask({ title: "New page", body: "Pages show as tabs on the phone.", input: "Apps", ok: "Add page" });
+  if (!name) return;
+  const base = name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") || "page";
+  let id = base, n = 2;
+  while (profiles.some((p) => p.id === id)) id = `${base}_${n++}`;
+  const c = cur();
+  profiles.push({ id, name, rows: c ? c.rows : 3, cols: c ? c.cols : 4, buttons: [] });
+  active = profiles.length - 1; sel = null; setDirty(true); render();
+}
+async function save() {
+  $("save-btn").disabled = true;
+  try {
+    const data = await api("PUT", "/api/profiles", { profiles });
+    profiles = data.profiles; setDirty(false); render();
+    toast(phones.length ? `Saved and synced to ${phones.length} phone${phones.length > 1 ? "s" : ""}` : "Saved", "ok");
+  } catch (err) { toast("Not saved: " + err.message, "err"); }
+  finally { $("save-btn").disabled = false; }
+}
+$("save-btn").onclick = save;
+$("revert-btn").onclick = async () => {
+  if (!(await ask({ title: "Discard your changes?", body: "The deck goes back to what's saved on the PC.", ok: "Discard", danger: true }))) return;
+  try { profiles = (await api("GET", "/api/profiles")).profiles; active = Math.min(active, profiles.length - 1); sel = null; setDirty(false); render(); }
+  catch (err) { toast(err.message, "err"); }
+};
+
+// ---------------------------------------------------------------- app actions in the editor
+function setIntegrations(list) {
+  integrations = list;
+  byName = Object.fromEntries(list.map((i) => [i.name, i]));
+  const current = $("f-type").value;
+  $("app-types").innerHTML = list.map((i) => `<option value="${esc(i.name)}">${esc(i.title)}${i.status === "connected" ? "" : i.enabled ? " (not connected)" : " (off)"}</option>`).join("");
+  if (current) $("f-type").value = current;
+  $("int-count").textContent = list.filter((i) => i.status === "connected").length;
+  if (!$("int-view").hidden) renderIntegrations();
+  else renderGrid();
+}
+async function appOptions(name) {
+  const c = optionCache[name];
+  if (c && Date.now() - c.at < 10000) return c.options;
+  let options = {};
+  try { options = (await api("GET", `/api/integrations/${name}/options`)).options || {}; } catch (_) {}
+  optionCache[name] = { at: Date.now(), options };
+  return options;
+}
+async function renderAppFields(name, action) {
+  const integ = byName[name];
+  const opSel = $("f-op");
+  opSel.innerHTML = Object.entries(integ.ops).map(([k, op]) => `<option value="${esc(k)}">${esc(op.label)}${op.stateful ? "  ●" : ""}</option>`).join("");
+  opSel.value = action.op && integ.ops[action.op] ? action.op : Object.keys(integ.ops)[0];
+  await renderAppParams(name, action);
+}
+$("f-op").onchange = async () => { const name = $("f-type").value; await renderAppParams(name, { type: name, op: $("f-op").value }); update(); };
+async function renderAppParams(name, action) {
+  const integ = byName[name];
+  const op = integ.ops[$("f-op").value];
+  let hint = op.stateful ? "● Lights up on your phone while it's on." : "";
+  if (!integ.enabled) hint = `${integ.title} is off. Switch it on under Integrations.`;
+  else if (integ.status !== "connected") hint = `${integ.title}: ${statusText(integ)}${integ.status_message ? " · " + integ.status_message : ""}`;
+  $("app-hint").textContent = hint;
+  const options = op.params.some((p) => p.options) ? await appOptions(name) : {};
+  const box = $("app-params");
+  box.innerHTML = "";
+  for (const p of op.params) {
+    const id = `ap-${p.key}`;
+    const l = document.createElement("label");
+    l.className = "f"; l.htmlFor = id;
+    l.textContent = p.label + (p.optional ? " (optional)" : "");
+    let el;
+    if (p.choices && p.choices.length) {
+      el = document.createElement("select");
+      el.innerHTML = p.choices.map((c) => `<option>${esc(c)}</option>`).join("");
+      el.onchange = update;
+    } else {
+      el = document.createElement("input");
+      if (p.kind === "number") el.type = "number";
+      el.oninput = update;
+      const list = options[p.options] || [];
+      if (list.length) {
+        const dl = document.createElement("datalist");
+        dl.id = `dl-${name}-${p.key}`;
+        dl.innerHTML = list.map((v) => `<option value="${esc(v)}"></option>`).join("");
+        box.appendChild(dl);
+        el.setAttribute("list", dl.id);
+        el.placeholder = "Pick or type…";
+      } else if (p.options && integ.status !== "connected") el.placeholder = "Connect the app to see choices";
     }
+    el.id = id; el.dataset.param = p.key; el.dataset.kind = p.kind;
+    el.value = action[p.key] ?? p.default ?? "";
+    box.append(l, el);
+  }
+}
 
-    window.addEventListener("beforeunload", (e) => {
-      if (dirty) { e.preventDefault(); e.returnValue = ""; }
-    });
+// ---------------------------------------------------------------- integrations view
+function statusText(i) {
+  return { connected: "Connected", connecting: "Connecting…", waiting: "Waiting for you", error: "Error", disconnected: "Not connected",
+           disabled: "Off", stopped: "Off", "needs setup": "Needs setup" }[i.status] || i.status;
+}
+const statusDot = (s) => (s === "connected" ? "ok" : s === "waiting" || s === "connecting" || s === "needs setup" ? "warn" : s === "error" || s === "disconnected" ? "bad" : "");
+function renderIntegrations(rebuild = false) {
+  const grid = $("igrid");
+  const sameCards = grid.children.length === integrations.length
+    && integrations.every((i, n) => grid.children[n].dataset.name === i.name);
+  if (sameCards && !rebuild) { integrations.forEach(updateCard); return; }
+  grid.innerHTML = "";
+  for (const i of integrations) grid.appendChild(card(i));
+}
+function updateCard(i) {
+  const c = document.querySelector(`.icard[data-name="${i.name}"]`); if (!c) return;
+  c.querySelector(".status").innerHTML = `<span class="dot ${statusDot(i.status)}"></span>${esc(statusText(i))}`;
+  fillMsg(c.querySelector(".imsg"), i);
+}
+function fillMsg(el, i) {
+  const x = i.extra || {};
+  el.className = "imsg" + (i.status === "error" || i.status === "disconnected" ? " bad" : ["waiting", "needs setup"].includes(i.status) ? " warn" : "");
+  if (x.user_code) {
+    el.innerHTML = `Open <a href="${esc(x.verification_uri)}" target="_blank" rel="noopener">${esc(x.verification_uri.replace(/^https?:\/\//, "").split("?")[0])}</a> and enter<br><span class="code">${esc(x.user_code)}</span>`;
+    el.hidden = false; return;
+  }
+  const msg = i.status_message || (x.signed_in_as ? `Signed in as ${x.signed_in_as}` : "");
+  el.textContent = msg;
+  el.hidden = !msg;
+}
+function card(i) {
+  const [bg, mono] = APP_LOOK[i.name] || ["#3b3f45", i.title.slice(0, 2)];
+  const c = document.createElement("article");
+  c.className = "panel icard"; c.dataset.name = i.name;
+  const fields = i.fields.map((f) => {
+    const id = `int-${i.name}-${f.key}`;
+    const val = i.settings[f.key] ?? "";
+    const type = f.secret ? "password" : f.kind === "number" ? "number" : "text";
+    return `<label class="f" for="${id}">${esc(f.label)}</label><input id="${id}" data-field="${esc(f.key)}" type="${type}" value="${esc(val)}"${f.secret && val ? ' placeholder="(saved)"' : ""}>`
+      + (f.help ? `<div class="hint">${esc(f.help)}</div>` : "");
+  }).join("");
+  c.innerHTML = `<div class="ihead"><div class="logo" style="background:${bg};${bg === "#f2c21b" ? "color:#1b1600" : ""}">${esc(mono)}</div>
+      <div class="t"><h3>${esc(i.title)}</h3><div class="status"></div></div>
+      <label class="toggle" title="Enabled"><input type="checkbox" data-enabled ${i.enabled ? "checked" : ""} aria-label="Enable ${esc(i.title)}"><i></i></label></div>
+    <p class="idesc">${esc(i.description)}</p>
+    <div class="imsg" hidden></div>
+    <details class="more"${i.enabled && i.status !== "connected" ? " open" : ""}><summary>Settings</summary>${fields}</details>
+    <div class="row iforms" style="margin-top:14px">
+      <button class="btn y" data-act="save">Save &amp; connect</button>
+      ${i.has_login ? (i.extra && i.extra.signed_in_as ? '<button class="btn ghost" data-act="logout">Sign out</button>' : '<button class="btn" data-act="login">Sign in</button>') : ""}
+    </div>`;
+  updateCardTo(c, i);
+  c.querySelector('[data-act="save"]').onclick = () => saveInt(c, i);
+  c.querySelector("[data-enabled]").onchange = () => saveInt(c, i);
+  c.querySelectorAll('[data-act="login"],[data-act="logout"]').forEach((b) => (b.onclick = () => login(c, i, b.dataset.act)));
+  return c;
+}
+function updateCardTo(c, i) {
+  c.querySelector(".status").innerHTML = `<span class="dot ${statusDot(i.status)}"></span>${esc(statusText(i))}`;
+  fillMsg(c.querySelector(".imsg"), i);
+}
+async function saveInt(c, i) {
+  const settings = {};
+  c.querySelectorAll("[data-field]").forEach((el) => (settings[el.dataset.field] = el.value));
+  const enabled = c.querySelector("[data-enabled]").checked;
+  try {
+    const d = await api("PUT", `/api/integrations/${i.name}`, { enabled, settings });
+    document.activeElement && document.activeElement.blur();
+    byName[i.name] = d; integrations = integrations.map((x) => (x.name === i.name ? d : x));
+    delete optionCache[i.name];
+    renderIntegrations(true); setIntegrations(integrations);
+    toast(enabled ? `${i.title}: connecting…` : `${i.title} switched off`, "info");
+  } catch (err) { toast(`${i.title}: ${err.message}`, "err"); }
+}
+async function login(c, i, which) {
+  toast(which === "login" ? `${i.title}: starting sign-in, watch for a prompt` : `${i.title}: signing out`, "info");
+  try { await api("POST", `/api/integrations/${i.name}/${which}`, {}); }
+  catch (err) { toast(`${i.title}: ${err.message}`, "err"); }
+}
 
-    async function api(method, path, body) {
-      const headers = { "X-DummyDeck-Pin": pin || "" };
-      const opts = { method, headers };
-      if (body !== undefined) {
-        headers["Content-Type"] = "application/json";
-        opts.body = JSON.stringify(body);
-      }
-      const res = await fetch(path, opts);
-      let data = {};
-      try { data = await res.json(); } catch (_) {}
-      if (res.status === 401) { showLogin("PIN rejected. Enter the current PIN."); throw new Error("PIN required"); }
-      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-      return data;
-    }
-
-    // ------------------------------------------------------------------ auth
-
-    async function boot() {
-      try {
-        info = await fetch("/api/info").then((r) => r.json());
-      } catch (err) {
-        document.body.textContent = "Cannot reach the DummyDeck server: " + err.message;
-        return;
-      }
-      const ip = (info.lan_ips && info.lan_ips[0]) || location.hostname;
-      $("ws-url").textContent = `ws://${ip}:${info.port}/ws`;
-      if (info.pin) {
-        pin = info.pin; // opened on the server PC itself
-        $("pair-pin").textContent = info.pin;
-        $("pin-wrap").hidden = false;
-      } else {
-        pin = localStorage.getItem(PIN_KEY);
-      }
-      if (!pin) return showLogin("");
-      await enterApp();
-    }
-
-    function showLogin(msg) {
-      $("app").hidden = true;
-      $("integrations-view").hidden = true;
-      $("nav").hidden = true;
-      $("login").hidden = false;
-      $("logout-btn").hidden = true;
-      setStatus("login-status", msg, msg ? "err" : "");
-      $("pin-input").focus();
-    }
-
-    async function submitPin(ev) {
-      ev.preventDefault();
-      pin = $("pin-input").value.trim();
-      try {
-        await enterApp();
-        localStorage.setItem(PIN_KEY, pin);
-      } catch (err) {
-        if (err.message !== "PIN required") setStatus("login-status", err.message, "err");
-      }
-    }
-
-    function logout() {
-      if (dirty && !confirm("Discard unsaved changes?")) return;
-      setDirty(false);
-      localStorage.removeItem(PIN_KEY);
-      pin = null;
-      showLogin("");
-    }
-
-    async function enterApp() {
-      const data = await api("GET", "/api/profiles");
-      profiles = data.profiles || [];
-      activeProfileIdx = 0;
-      selectedSlot = null;
-      setDirty(false);
-      $("login").hidden = true;
-      $("app").hidden = false;
-      $("logout-btn").hidden = !!info.pin;
-      $("nav").hidden = false;
-      await loadIntegrations();
-      render();
-      refreshClients();
-      refreshButtonStates();
-    }
-
-    async function reloadProfiles() {
-      if (dirty && !confirm("Discard unsaved changes?")) return;
-      try {
-        const data = await api("GET", "/api/profiles");
-        profiles = data.profiles;
-        activeProfileIdx = Math.min(activeProfileIdx, profiles.length - 1);
-        selectedSlot = null;
-        setDirty(false);
-        render();
-        setStatus("grid-status", "Reloaded from server.", "");
-      } catch (err) {
-        setStatus("grid-status", "Error: " + err.message, "err");
-      }
-    }
-
-    // ------------------------------------------------------------------ rendering
-
-    function currentProfile() { return profiles[activeProfileIdx]; }
-
-    function render() {
-      renderTabs();
-      renderPageSettings();
-      renderGrid();
-      renderInspector();
-    }
-
-    function renderTabs() {
-      const tabs = $("profile-tabs");
-      tabs.innerHTML = "";
-      profiles.forEach((p, idx) => {
-        const b = document.createElement("button");
-        b.className = "tab" + (idx === activeProfileIdx ? " active" : "");
-        b.textContent = p.name || p.id;
-        b.onclick = () => { activeProfileIdx = idx; selectedSlot = null; render(); };
-        tabs.appendChild(b);
-      });
-    }
-
-    function renderPageSettings() {
-      const p = currentProfile();
-      if (!p) return;
-      $("p-name").value = p.name;
-      $("p-rows").value = p.rows;
-      $("p-cols").value = p.cols;
-    }
-
-    function renderGrid() {
-      const p = currentProfile();
-      if (!p) return;
-      const grid = $("deck-grid");
-      grid.style.gridTemplateColumns = `repeat(${p.cols}, minmax(0, 1fr))`;
-      grid.innerHTML = "";
-      for (let r = 0; r < p.rows; r++) {
-        for (let c = 0; c < p.cols; c++) {
-          const btn = p.buttons.find((b) => b.row === r && b.col === c);
-          const el = document.createElement("div");
-          const isSel = selectedSlot && selectedSlot.row === r && selectedSlot.col === c;
-          el.className = "pad" + (btn ? "" : " empty") + (isSel ? " selected" : "");
-          if (btn) {
-            el.style.background = `linear-gradient(155deg, ${btn.color}dd, ${btn.color}66)`;
-            el.innerHTML = `<div class="pad-type"></div><div class="pad-icon"></div><div class="pad-label"></div>`;
-            el.querySelector(".pad-type").textContent = (integrationsByName[btn.action.type] || {}).title || btn.action.type;
-            const st = buttonStates[`${p.id}/${btn.id}`];
-            if (st === true) {
-              el.classList.add("on");
-              const b = document.createElement("div");
-              b.className = "on-badge";
-              b.textContent = "ON";
-              el.appendChild(b);
-            }
-            el.querySelector(".pad-icon").textContent = btn.icon || "⬡";
-            el.querySelector(".pad-label").textContent = btn.label || "";
-          } else {
-            el.innerHTML = `<div class="pad-label" style="color:var(--muted)">+</div>`;
-          }
-          el.onclick = () => { selectedSlot = { row: r, col: c }; renderGrid(); renderInspector(); };
-          grid.appendChild(el);
-        }
-      }
-    }
-
-    function getSelectedButton(create = false) {
-      if (!selectedSlot) return null;
-      const p = currentProfile();
-      let btn = p.buttons.find((b) => b.row === selectedSlot.row && b.col === selectedSlot.col);
-      if (!btn && create) {
-        let id = `${p.id}_${selectedSlot.row}_${selectedSlot.col}`;
-        while (p.buttons.some((b) => b.id === id)) id += "x";
-        btn = {
-          id, row: selectedSlot.row, col: selectedSlot.col,
-          label: "New Pad", icon: "⚡", color: "#6366f1",
-          action: { type: "hotkey", value: "" },
-        };
-        p.buttons.push(btn);
-      }
-      return btn;
-    }
-
-    function headersToText(h) {
-      return h ? Object.entries(h).map(([k, v]) => `${k}: ${v}`).join("\n") : "";
-    }
-
-    function textToHeaders(t) {
-      const out = {};
-      for (const line of t.split("\n")) {
-        const i = line.indexOf(":");
-        if (i > 0) out[line.slice(0, i).trim()] = line.slice(i + 1).trim();
-      }
-      return out;
-    }
-
-    function fillPageSelect(selected) {
-      const sel = $("f-page");
-      sel.innerHTML = "";
-      const ids = profiles.map((p) => p.id);
-      if (selected && !ids.includes(selected)) ids.unshift(selected);
-      for (const id of ids) {
-        const p = profiles.find((x) => x.id === id);
-        const o = document.createElement("option");
-        o.value = id;
-        o.textContent = p ? `${p.name} (${id})` : `${id} — missing!`;
-        sel.appendChild(o);
-      }
-      sel.value = selected || ids[0] || "";
-    }
-
-    function showTypeFields(type) {
-      const isApp = !!integrationsByName[type];
-      $("app-extra").hidden = !isApp;
-      if (isApp) {
-        $("webhook-extra").hidden = true;
-        $("multi-extra").hidden = true;
-        $("value-wrap").hidden = true;
-        return;
-      }
-      const info = TYPE_INFO[type] || TYPE_INFO.hotkey;
-      $("webhook-extra").hidden = type !== "webhook";
-      $("multi-extra").hidden = type !== "multi";
-      $("value-wrap").hidden = type === "multi";
-      $("f-value").hidden = type === "page";
-      $("f-page").hidden = type !== "page";
-      $("f-value-label").textContent = info.label;
-      $("f-value").placeholder = info.placeholder;
-      let hint = info.hint;
-      if (type === "shell" && !window.__shellEnabled) hint += " (currently disabled)";
-      $("f-value-hint").textContent = hint;
-    }
-
-    function renderInspector() {
-      if (!selectedSlot) {
-        $("inspector-empty").hidden = false;
-        $("inspector-form").hidden = true;
-        return;
-      }
-      $("inspector-empty").hidden = true;
-      $("inspector-form").hidden = false;
-
-      const btn = getSelectedButton(false);
-      const a = btn ? btn.action : { type: "hotkey", value: "" };
-      $("f-icon").value = btn ? (btn.icon || "") : "";
-      $("f-color").value = btn ? (btn.color || "#6366f1") : "#6366f1";
-      $("f-label").value = btn ? (btn.label || "") : "";
-      $("f-type").value = a.type;
-      $("f-value").value = a.type === "webhook" ? (a.url || a.value || "") : (a.value ?? "");
-      $("f-method").value = a.method || "POST";
-      $("f-headers").value = headersToText(a.headers);
-      $("f-body").value = a.body == null ? "" : (typeof a.body === "string" ? a.body : JSON.stringify(a.body));
-      $("f-steps").value = JSON.stringify(a.steps || [], null, 2);
-      fillPageSelect(a.type === "page" ? a.value : "");
-      if (integrationsByName[a.type]) renderAppFields(a.type, a);
-      showTypeFields(a.type);
-      setStatus("inspector-status", "");
-    }
-
-    // ------------------------------------------------------------------ editing
-
-    async function onTypeChange() {
-      const type = $("f-type").value;
-      if (integrationsByName[type]) await renderAppFields(type, { type });
-      if (type === "page") fillPageSelect(profiles[0] && profiles[0].id);
-      if (type === "multi" && !$("f-steps").value.trim().startsWith("[")) $("f-steps").value = "[]";
-      showTypeFields(type);
-      updateSelected();
-    }
-
-    function buildAction() {
-      const type = $("f-type").value;
-      if (integrationsByName[type]) {
-        const a = { type, op: $("f-op").value };
-        for (const el of document.querySelectorAll("#app-params [data-param]")) {
-          if (el.value !== "") a[el.dataset.param] = el.dataset.kind === "number" ? Number(el.value) : el.value;
-        }
-        return a;
-      }
-      const val = $("f-value").value;
-      if (type === "webhook") {
-        const a = { type, url: val, method: $("f-method").value };
-        const body = $("f-body").value;
-        if (body.trim()) a.body = body;
-        const headers = textToHeaders($("f-headers").value);
-        if (Object.keys(headers).length) a.headers = headers;
-        return a;
-      }
-      if (type === "page") return { type, value: $("f-page").value };
-      if (type === "multi") {
-        const steps = JSON.parse($("f-steps").value || "[]");
-        if (!Array.isArray(steps)) throw new Error("Steps must be a JSON array");
-        steps.forEach((s, i) => {
-          if (!s || typeof s !== "object" || !s.type) throw new Error(`Step ${i + 1} needs a "type"`);
-        });
-        return { type, steps };
-      }
-      return { type, value: val };
-    }
-
-    function updateSelected() {
-      const btn = getSelectedButton(true);
-      if (!btn) return;
-      btn.icon = $("f-icon").value;
-      btn.color = $("f-color").value;
-      btn.label = $("f-label").value;
-      try {
-        btn.action = buildAction();
-        setStatus("inspector-status", "");
-      } catch (err) {
-        // Keep the last valid action; tell the user what is wrong with the JSON.
-        setStatus("inspector-status", "Steps not saved yet: " + err.message, "warn");
-      }
-      setDirty(true);
-      renderGrid();
-    }
-
-    function clearSelected() {
-      if (!selectedSlot) return;
-      const p = currentProfile();
-      p.buttons = p.buttons.filter((b) => !(b.row === selectedSlot.row && b.col === selectedSlot.col));
-      selectedSlot = null;
-      setDirty(true);
-      render();
-    }
-
-    function updatePage() {
-      const p = currentProfile();
-      p.name = $("p-name").value;
-      setDirty(true);
-      renderTabs();
-    }
-
-    function resizePage() {
-      const p = currentProfile();
-      const rows = Math.max(1, Math.min(8, parseInt($("p-rows").value, 10) || p.rows));
-      const cols = Math.max(1, Math.min(10, parseInt($("p-cols").value, 10) || p.cols));
-      const lost = p.buttons.filter((b) => b.row >= rows || b.col >= cols);
-      if (lost.length && !confirm(`Shrinking the grid removes ${lost.length} pad(s): ${lost.map((b) => b.label || b.id).join(", ")}. Continue?`)) {
-        renderPageSettings();
-        return;
-      }
-      p.rows = rows;
-      p.cols = cols;
-      p.buttons = p.buttons.filter((b) => b.row < rows && b.col < cols);
-      if (selectedSlot && (selectedSlot.row >= rows || selectedSlot.col >= cols)) selectedSlot = null;
-      setDirty(true);
-      render();
-    }
-
-    function movePage(delta) {
-      const j = activeProfileIdx + delta;
-      if (j < 0 || j >= profiles.length) return;
-      [profiles[activeProfileIdx], profiles[j]] = [profiles[j], profiles[activeProfileIdx]];
-      activeProfileIdx = j;
-      setDirty(true);
-      renderTabs();
-    }
-
-    function deletePage() {
-      const p = currentProfile();
-      if (profiles.length <= 1) return alert("A deck needs at least one page.");
-      const refs = [];
-      for (const q of profiles) {
-        for (const b of q.buttons) {
-          if (JSON.stringify(b.action).includes(`"value":"${p.id}"`) && q !== p) refs.push(`${q.name} › ${b.label || b.id}`);
-        }
-      }
-      let msg = `Delete page "${p.name}" and its ${p.buttons.length} pad(s)?`;
-      if (refs.length) msg += `\n\nThese pads switch to it and will stop working:\n${refs.join("\n")}`;
-      if (!confirm(msg)) return;
-      profiles.splice(activeProfileIdx, 1);
-      activeProfileIdx = Math.max(0, activeProfileIdx - 1);
-      selectedSlot = null;
-      setDirty(true);
-      render();
-    }
-
-    function addProfile() {
-      const name = prompt("New page name:", "Apps");
-      if (!name) return;
-      const base = name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") || "page";
-      let id = base, n = 2;
-      while (profiles.some((p) => p.id === id)) id = `${base}_${n++}`;
-      const cur = currentProfile();
-      profiles.push({ id, name, rows: cur ? cur.rows : 3, cols: cur ? cur.cols : 4, buttons: [] });
-      activeProfileIdx = profiles.length - 1;
-      selectedSlot = null;
-      setDirty(true);
-      render();
-    }
-
-    async function saveProfiles() {
-      $("save-btn").disabled = true;
-      try {
-        const data = await api("PUT", "/api/profiles", { profiles });
-        profiles = data.profiles;
-        setDirty(false);
-        render();
-        setStatus("grid-status", "Saved and synced to all connected phones.", "ok");
-      } catch (err) {
-        setStatus("grid-status", "Not saved: " + err.message, "err");
-      } finally {
-        $("save-btn").disabled = false;
-      }
-    }
-
-    async function testSelected() {
-      const btn = getSelectedButton(false);
-      if (!btn) return setStatus("inspector-status", "Nothing to test on an empty pad.", "warn");
-      try {
-        const data = await api("POST", "/api/test", { action: btn.action });
-        setStatus("inspector-status", data.message || "Done", data.ok ? "ok" : "err");
-      } catch (err) {
-        setStatus("inspector-status", err.message, "err");
-      }
-    }
-
-    async function refreshClients() {
-      if ($("app").hidden) return;
-      try {
-        const res = await fetch("/api/info", { headers: { "X-DummyDeck-Pin": pin || "" } });
-        const i = await res.json();
-        window.__shellEnabled = i.shell_enabled;
-        const list = i.connected_clients || [];
-        const names = list.map((c) => c.device_name).join(", ");
-        $("clients-box").textContent = `Connected phones: ${list.length}` + (names ? ` (${names})` : "");
-      } catch (_) {
-        $("clients-box").textContent = "Server unreachable";
-      }
-    }
-
-    setInterval(refreshClients, 4000);
-    setInterval(refreshButtonStates, 1500);
-    setInterval(() => { if (!$("integrations-view").hidden) loadIntegrations(true); }, 2500);
-
-    // ------------------------------------------------------------------ integrations
-
-    let integrations = [];
-    let integrationsByName = {};
-    let buttonStates = {};
-    const optionCache = {};
-
-    async function loadIntegrations(renderCards = false) {
-      try {
-        const data = await api("GET", "/api/integrations");
-        integrations = data.integrations || [];
-        integrationsByName = Object.fromEntries(integrations.map((i) => [i.name, i]));
-        const group = $("app-types");
-        const current = $("f-type").value;
-        group.innerHTML = "";
-        for (const i of integrations) {
-          const o = document.createElement("option");
-          o.value = i.name;
-          o.textContent = i.title + (i.enabled ? "" : " (off)");
-          group.appendChild(o);
-        }
-        if (current) $("f-type").value = current;
-        if (renderCards || !$("integrations-view").hidden) renderIntegrations();
-      } catch (_) {}
-    }
-
-    async function refreshButtonStates() {
-      if ($("app").hidden || !pin) return;
-      try {
-        const data = await api("GET", "/api/button-states");
-        const next = data.states || {};
-        if (JSON.stringify(next) !== JSON.stringify(buttonStates)) {
-          buttonStates = next;
-          renderGrid();
-        }
-      } catch (_) {}
-    }
-
-    function showView(view) {
-      $("app").hidden = view !== "deck";
-      $("integrations-view").hidden = view !== "integrations";
-      $("nav-deck").classList.toggle("active", view === "deck");
-      $("nav-int").classList.toggle("active", view === "integrations");
-      if (view === "integrations") loadIntegrations(true);
-    }
-
-    function statusText(i) {
-      return { connected: "Connected", connecting: "Connecting…", waiting: "Waiting", error: "Error",
-               disconnected: "Not connected", disabled: "Off", stopped: "Off", "needs setup": "Needs setup" }[i.status] || i.status;
-    }
-
-    // Cards are rebuilt on each poll; keep what the user is typing.
-    function renderIntegrations() {
-      const grid = $("int-grid");
-      const focused = document.activeElement && document.activeElement.closest(".int-card");
-      if (focused) {
-        // Only refresh status lines while someone is editing a card.
-        for (const i of integrations) updateCardStatus(i);
-        return;
-      }
-      grid.innerHTML = "";
-      for (const i of integrations) grid.appendChild(buildCard(i));
-    }
-
-    function updateCardStatus(i) {
-      const card = document.querySelector(`.int-card[data-name="${i.name}"]`);
-      if (!card) return;
-      const badge = card.querySelector(".badge");
-      badge.className = "badge " + i.status;
-      badge.textContent = statusText(i);
-      fillCardMessage(card.querySelector(".int-msg"), i);
-    }
-
-    function fillCardMessage(el, i) {
-      el.innerHTML = "";
-      el.className = "int-msg" + (["error", "disconnected", "needs setup", "waiting"].includes(i.status) ? " warn" : "");
-      const x = i.extra || {};
-      if (x.user_code) {
-        el.append("Open ");
-        const a = document.createElement("a");
-        a.href = x.verification_uri;
-        a.target = "_blank";
-        a.rel = "noopener";
-        a.textContent = x.verification_uri.replace(/^https?:\/\//, "").split("?")[0];
-        el.append(a, " and enter ");
-        const c = document.createElement("span");
-        c.className = "int-code";
-        c.textContent = x.user_code;
-        el.append(c);
-        return;
-      }
-      el.textContent = i.status_message || (i.status === "connected" ? "Ready." : "");
-    }
-
-    function buildCard(i) {
-      const card = document.createElement("div");
-      card.className = "panel int-card";
-      card.dataset.name = i.name;
-      const h = document.createElement("h3");
-      const t = document.createElement("span");
-      t.textContent = i.title;
-      const badge = document.createElement("span");
-      badge.className = "badge " + i.status;
-      badge.textContent = statusText(i);
-      h.append(t, badge);
-      const d = document.createElement("p");
-      d.className = "desc";
-      d.textContent = i.description;
-      card.append(h, d);
-
-      const en = document.createElement("label");
-      en.className = "check";
-      const cb = document.createElement("input");
-      cb.type = "checkbox";
-      cb.checked = i.enabled;
-      cb.dataset.enabled = "1";
-      en.append(cb, "Enabled");
-      card.append(en);
-
-      for (const f of i.fields) {
-        const l = document.createElement("label");
-        l.textContent = f.label;
-        const inp = document.createElement("input");
-        inp.dataset.field = f.key;
-        inp.type = f.secret ? "password" : f.kind === "number" ? "number" : "text";
-        inp.value = i.settings[f.key] ?? "";
-        if (f.secret) inp.placeholder = i.settings[f.key] ? "(saved)" : "";
-        if (f.help) inp.title = f.help;
-        card.append(l, inp);
-        if (f.help) {
-          const hint = document.createElement("div");
-          hint.className = "hint";
-          hint.textContent = f.help;
-          card.append(hint);
-        }
-      }
-
-      const row = document.createElement("div");
-      row.className = "actions-row";
-      const save = document.createElement("button");
-      save.className = "primary";
-      save.textContent = "Save & Connect";
-      save.onclick = () => saveIntegration(card, i);
-      row.append(save);
-      if (i.has_login) {
-        const login = document.createElement("button");
-        login.textContent = "Sign in";
-        login.onclick = () => integrationLogin(card, i, "login");
-        const out = document.createElement("button");
-        out.className = "danger";
-        out.textContent = "Sign out";
-        out.onclick = () => integrationLogin(card, i, "logout");
-        row.append(login, out);
-      }
-      card.append(row);
-      const msg = document.createElement("div");
-      fillCardMessage(msg, i);
-      card.append(msg);
-      return card;
-    }
-
-    async function saveIntegration(card, i) {
-      const settings = {};
-      for (const inp of card.querySelectorAll("[data-field]")) settings[inp.dataset.field] = inp.value;
-      const enabled = card.querySelector("[data-enabled]").checked;
-      try {
-        await api("PUT", `/api/integrations/${i.name}`, { enabled, settings });
-        document.activeElement && document.activeElement.blur();
-        await loadIntegrations(true);
-      } catch (err) {
-        card.querySelector(".int-msg").textContent = "Not saved: " + err.message;
-      }
-    }
-
-    async function integrationLogin(card, i, which) {
-      const msg = card.querySelector(".int-msg");
-      msg.textContent = which === "login" ? "Starting sign-in… (check the app for a prompt)" : "Signing out…";
-      try {
-        await api("POST", `/api/integrations/${i.name}/${which}`, {});
-        document.activeElement && document.activeElement.blur();
-        await loadIntegrations(true);
-      } catch (err) {
-        msg.textContent = err.message;
-        msg.className = "int-msg warn";
-      }
-    }
-
-    async function appOptions(name) {
-      const c = optionCache[name];
-      if (c && Date.now() - c.at < 10000) return c.options;
-      try {
-        const data = await api("GET", `/api/integrations/${name}/options`);
-        optionCache[name] = { at: Date.now(), options: data.options || {} };
-      } catch (_) {
-        optionCache[name] = { at: Date.now(), options: {} };
-      }
-      return optionCache[name].options;
-    }
-
-    async function renderAppFields(name, action) {
-      const integ = integrationsByName[name];
-      const opSel = $("f-op");
-      opSel.innerHTML = "";
-      for (const [key, op] of Object.entries(integ.ops)) {
-        const o = document.createElement("option");
-        o.value = key;
-        o.textContent = op.label + (op.stateful ? " ●" : "");
-        opSel.appendChild(o);
-      }
-      opSel.value = action.op && integ.ops[action.op] ? action.op : Object.keys(integ.ops)[0];
-      await renderAppParams(name, action);
-    }
-
-    async function onOpChange() {
-      const name = $("f-type").value;
-      await renderAppParams(name, { type: name, op: $("f-op").value });
-      updateSelected();
-    }
-
-    async function renderAppParams(name, action) {
-      const integ = integrationsByName[name];
-      const op = integ.ops[$("f-op").value];
-      const box = $("app-params");
-      box.innerHTML = "";
-      let hint = op.stateful ? "● This button lights up on your phone while it is on." : "";
-      if (!integ.enabled) hint = `${integ.title} is off. Turn it on under Integrations.`;
-      else if (integ.status !== "connected") hint = `${integ.title}: ${statusText(integ)}${integ.status_message ? " — " + integ.status_message : ""}`;
-      $("app-hint").textContent = hint;
-      const needsOptions = op.params.some((p) => p.options);
-      const options = needsOptions ? await appOptions(name) : {};
-      for (const p of op.params) {
-        const l = document.createElement("label");
-        l.textContent = p.label + (p.optional ? " (optional)" : "");
-        let el;
-        if (p.choices && p.choices.length) {
-          el = document.createElement("select");
-          for (const c of p.choices) {
-            const o = document.createElement("option");
-            o.value = c;
-            o.textContent = c;
-            el.appendChild(o);
-          }
-          el.onchange = updateSelected;
-        } else {
-          el = document.createElement("input");
-          if (p.kind === "number") el.type = "number";
-          el.oninput = updateSelected;
-          const list = options[p.options] || [];
-          if (list.length) {
-            const dl = document.createElement("datalist");
-            dl.id = `dl-${name}-${p.key}`;
-            for (const v of list) {
-              const o = document.createElement("option");
-              o.value = v;
-              dl.appendChild(o);
-            }
-            box.appendChild(dl);
-            el.setAttribute("list", dl.id);
-            el.placeholder = "Pick or type…";
-          }
-        }
-        el.dataset.param = p.key;
-        el.dataset.kind = p.kind;
-        const v = action[p.key] ?? p.default ?? "";
-        el.value = v;
-        box.append(l, el);
-      }
-    }
-    boot();
-  </script>
+addEventListener("hashchange", () => { if (!$("top").hidden) show(location.hash === "#integrations" ? "int" : "deck"); });
+boot();
+}
+</script>
 </body>
 </html>

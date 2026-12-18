@@ -1,7 +1,7 @@
 <resources>
     <style name="Theme.DummyDeck" parent="android:Theme.Material.NoActionBar">
-        <item name="android:statusBarColor">#07090E</item>
-        <item name="android:navigationBarColor">#07090E</item>
-        <item name="android:windowBackground">#07090E</item>
+        <item name="android:statusBarColor">#0D0E10</item>
+        <item name="android:navigationBarColor">#0D0E10</item>
+        <item name="android:windowBackground">#0D0E10</item>
     </style>
 </resources>

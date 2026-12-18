@@ -66,10 +66,7 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     // Real org.json for JVM unit tests (Android's copy is a stub off-device).
     testImplementation("org.json:json:20240303")
-    testImplementation("org.robolectric:robolectric:4.14.1") {
-        // Native graphics runtime (only needed for pixel screenshots); a ~100 MB download.
-        exclude(group = "org.robolectric", module = "nativeruntime-dist-compat")
-    }
+    testImplementation("org.robolectric:robolectric:4.14.1")
     testImplementation("androidx.test.ext:junit:1.2.1")
     testImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-test-manifest")

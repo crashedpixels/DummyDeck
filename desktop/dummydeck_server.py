@@ -142,6 +142,7 @@ class WsClient:
     active_profile_id: str = "default"
     button_states: Dict[str, bool] = field(default_factory=dict)
     device_name: str = "Unknown device"
+    kind: str = "phone"  # "phone" or "studio" (Config Studio's live connection)
     connected_at: float = field(default_factory=time.time)
 
     async def send_json(self, obj: Dict[str, Any]) -> None:
@@ -187,9 +188,10 @@ class DummyDeckServer:
         self.integrations = IntegrationManager(
             settings=dict(config.get("integrations") or {}),
             save=self._save_integrations,
-            on_change=self.push_button_states,
+            on_change=self._on_integrations_change,
         )
         self.executor = ActionExecutor(allow_shell=allow_shell, integrations=self.integrations)
+        self._last_integrations = ""
         self.limiter = limiter or AuthRateLimiter()
         hostname = (socket.gethostname() or "").lower()
         self.allowed_hostnames = {"localhost", hostname, f"{hostname}.local"} | {
@@ -219,6 +221,30 @@ class DummyDeckServer:
 
     def has_profile(self, profile_id: str) -> bool:
         return any(p["id"] == profile_id for p in self.store.profiles)
+
+    def phones(self) -> List[Dict[str, str]]:
+        return [
+            {"device_name": c.device_name, "remote": c.remote}
+            for c in self.clients
+            if c.authenticated and c.kind == "phone"
+        ]
+
+    async def push_studio(self, message: Dict[str, Any]) -> None:
+        """Send to Config Studio tabs only."""
+        for client in list(self.clients):
+            if client.authenticated and client.kind == "studio":
+                try:
+                    await client.send_json(message)
+                except OSError:
+                    self.clients.discard(client)
+
+    async def _on_integrations_change(self) -> None:
+        await self.push_button_states()
+        described = self.integrations.describe()
+        key = json.dumps(described, sort_keys=True, default=str)
+        if key != self._last_integrations:
+            self._last_integrations = key
+            await self.push_studio({"type": "integrations", "integrations": described})
 
     def _save_integrations(self, data: Dict[str, Any]) -> None:
         self.config["integrations"] = data
@@ -445,6 +471,8 @@ class DummyDeckServer:
                 writer.close()
             except OSError:
                 pass
+            if client.authenticated and client.kind == "phone":
+                await self.push_studio({"type": "clients", "clients": self.phones()})
             log.info("WebSocket closed: %s (%s)", remote, client.device_name)
 
     async def _handle_ws_message(self, client: WsClient, msg: Dict[str, Any]) -> bool:
@@ -478,6 +506,7 @@ class DummyDeckServer:
             self.limiter.success(client.remote_ip)
             client.authenticated = True
             client.device_name = str(msg.get("device_name", "Android Device"))[:64]
+            client.kind = "studio" if msg.get("client") == "studio" else "phone"
             requested = str(msg.get("active_profile_id", ""))
             if self.has_profile(requested):
                 client.active_profile_id = requested
@@ -495,6 +524,11 @@ class DummyDeckServer:
             client.button_states = self.compute_button_states()
             if client.button_states:
                 await client.send_json({"type": "button_states", "states": client.button_states})
+            if client.kind == "studio":
+                await client.send_json({"type": "clients", "clients": self.phones()})
+                await client.send_json({"type": "integrations", "integrations": self.integrations.describe()})
+            else:
+                await self.push_studio({"type": "clients", "clients": self.phones()})
             return True
 
         if not client.authenticated:
@@ -596,11 +630,7 @@ class DummyDeckServer:
                     "is_local": is_local,
                 }
                 if authed:
-                    payload["connected_clients"] = [
-                        {"device_name": c.device_name, "remote": c.remote}
-                        for c in self.clients
-                        if c.authenticated
-                    ]
+                    payload["connected_clients"] = self.phones()
                 if is_local:
                     payload["pin"] = self.pin
                 await self._send_http_json(writer, 200, payload)

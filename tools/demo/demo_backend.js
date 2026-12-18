@@ -1,0 +1,138 @@
+// In-page stand-in for the DummyDeck server, used only by the published demo of Config Studio.
+// The real page (desktop/static/index.html) talks to window.DD_DEMO instead of HTTP/WebSocket.
+// __INTEGRATIONS__ and __PROFILES__ are filled in by tools/demo/build_demo.py from the real code.
+(function () {
+  const integrations = __INTEGRATIONS__;
+  let profiles = __PROFILES__;
+  const clone = (x) => JSON.parse(JSON.stringify(x));
+  const sim = {
+    scene: "Main", muted: { "Mic/Aux": false, "Desktop Audio": false }, stream: false, record: false,
+    sources: { "Main/Webcam": true, "Main/Chat Box": true },
+    expressions: { happy: false, angry: false, smug: false }, discord: { mute: false, deaf: false }, live: true,
+  };
+  const OPTIONS = {
+    obs: { scenes: ["Main", "BRB", "Camera Only", "Starting Soon"], inputs: ["Mic/Aux", "Desktop Audio"], sources: ["Webcam", "Chat Box", "Alerts"] },
+    vts: { hotkeys: ["Wave", "Blush", "Spin"], expressions: ["Smile.exp3.json", "Angry.exp3.json"], models: ["CrashDummyVillain"] },
+    dummytuber: { expressions: ["happy", "angry", "smug"], reactions: ["bonk", "nod", "shake", "wave", "laugh", "spin_eyes"], motions: ["tour", "sway", "look", "talk", "stop"], backgrounds: ["color", "green", "magenta", "checker"] },
+    goxlr: { profiles: ["Default", "Gaming", "Podcast"], mic_profiles: ["SM7B", "Broadcast"] },
+    goxlr_app: { profiles: ["Default", "Gaming"] },
+    streamerbot: { actions: ["Hype Train", "Sound: Airhorn", "First Chatter"] },
+  };
+  let listener = () => {};
+  const push = (m) => setTimeout(() => listener(clone(m)), 0);
+
+  function stateOf(a) {
+    const conn = (n) => (integrations.find((i) => i.name === n) || {}).status === "connected";
+    if (!conn(a.type)) return null;
+    if (a.type === "obs") {
+      if (a.op === "scene") return sim.scene === a.scene;
+      if (a.op === "mute") return !!sim.muted[a.input];
+      if (a.op === "source") return sim.sources[`${a.scene}/${a.source}`] ?? null;
+      if (a.op === "stream") return sim.stream;
+      if (a.op === "record") return sim.record;
+    }
+    if (a.type === "dummytuber" && a.op === "expression") return !!sim.expressions[a.name];
+    if (a.type === "discord" && a.op === "mute") return sim.discord.mute;
+    if (a.type === "discord" && a.op === "deafen") return sim.discord.deaf;
+    if (a.type === "twitch" && a.op === "live") return sim.live;
+    return null;
+  }
+  function states() {
+    const out = {};
+    for (const p of profiles) for (const b of p.buttons) { const s = stateOf(b.action); if (s !== null) out[`${p.id}/${b.id}`] = s; }
+    return out;
+  }
+  let last = {};
+  function pushStates() {
+    const now = states(), diff = {};
+    for (const k of new Set([...Object.keys(now), ...Object.keys(last)])) if (now[k] !== last[k]) diff[k] = k in now ? now[k] : null;
+    last = now;
+    if (Object.keys(diff).length) push({ type: "button_states", states: diff });
+  }
+  const flip = (cur, mode) => (mode === "on" ? true : mode === "off" ? false : !cur);
+
+  function run(a) {
+    const integ = integrations.find((i) => i.name === a.type);
+    if (integ) {
+      if (!integ.enabled) return { ok: false, message: `${integ.title} is turned off in DummyDeck's Integrations` };
+      if (integ.status !== "connected") return { ok: false, message: `${integ.title} is not connected (${integ.status_message || integ.status})` };
+    }
+    switch (a.type) {
+      case "obs":
+        if (a.op === "scene") { sim.scene = a.scene; return { ok: true, message: `Scene: ${a.scene}` }; }
+        if (a.op === "mute") { sim.muted[a.input] = flip(sim.muted[a.input], a.mode); return { ok: true, message: `${a.input} ${sim.muted[a.input] ? "muted" : "unmuted"}` }; }
+        if (a.op === "source") { const k = `${a.scene}/${a.source}`; sim.sources[k] = flip(sim.sources[k], a.mode); return { ok: true, message: `${a.source} ${sim.sources[k] ? "shown" : "hidden"}` }; }
+        if (a.op === "stream") { sim.stream = flip(sim.stream, a.mode); return { ok: true, message: `Stream ${sim.stream ? "started" : "stopped"}` }; }
+        if (a.op === "record") { sim.record = flip(sim.record, a.mode); return { ok: true, message: `Recording ${sim.record ? "started" : "stopped"}` }; }
+        return { ok: true, message: `OBS: ${a.op}` };
+      case "dummytuber":
+        if (a.op === "expression") { const on = flip(sim.expressions[a.name], a.mode); for (const k in sim.expressions) sim.expressions[k] = false; sim.expressions[a.name] = on; return { ok: true, message: `${a.name} ${on ? "on" : "off"}` }; }
+        if (a.op === "clear_expressions") { for (const k in sim.expressions) sim.expressions[k] = false; return { ok: true, message: "Expressions cleared" }; }
+        return { ok: true, message: `DummyTuber: ${a.op} ${a.name || a.mode || ""}`.trim() };
+      case "discord":
+        if (a.op === "mute") { sim.discord.mute = flip(sim.discord.mute, a.mode); return { ok: true, message: sim.discord.mute ? "Muted" : "Unmuted" }; }
+        if (a.op === "deafen") { sim.discord.deaf = flip(sim.discord.deaf, a.mode); return { ok: true, message: sim.discord.deaf ? "Deafened" : "Undeafened" }; }
+        return { ok: true, message: `Discord: ${a.op}` };
+      case "twitch":
+        if (a.op === "clip") return { ok: true, message: "Clip created (demo)" };
+        if (a.op === "live") return { ok: true, message: sim.live ? "Live" : "Offline" };
+        return { ok: true, message: `Twitch: ${a.op}` };
+      case "page": return { ok: true, message: `Switched to page '${a.value}'` };
+      case "multi": { for (const s of a.steps || []) run(s); return { ok: true, message: `Ran ${(a.steps || []).length} steps` }; }
+      case "hotkey": return { ok: true, message: `Pressed ${a.value || "(no keys set)"} on the PC (demo)` };
+      case "text": return { ok: true, message: `Typed ${String(a.value || "").length} chars (demo)` };
+      case "url": return { ok: true, message: `Opened ${a.value} (demo)` };
+      case "webhook": return { ok: true, message: `${a.method || "POST"} ${a.url || ""} (demo)` };
+      case "shell": return { ok: false, message: "Shell actions are disabled. Restart the server with --allow-shell." };
+      default: return { ok: true, message: `${a.type}: ${a.op || ""} (demo)` };
+    }
+  }
+
+  async function api(method, path, body) {
+    await new Promise((r) => setTimeout(r, 120));
+    if (path === "/api/profiles" && method === "GET") return { profiles: clone(profiles) };
+    if (path === "/api/profiles" && method === "PUT") { profiles = clone(body.profiles); pushStates(); return { ok: true, profiles: clone(profiles) }; }
+    if (path === "/api/button-states") { last = states(); return { states: clone(last) }; }
+    if (path === "/api/test") { const r = run(body.action || {}); pushStates(); return r; }
+    if (path === "/api/integrations") return { integrations: clone(integrations) };
+    const m = path.match(/^\/api\/integrations\/([a-z_]+)(?:\/(\w+))?$/);
+    if (m) {
+      const integ = integrations.find((i) => i.name === m[1]);
+      if (!integ) throw new Error("Unknown integration");
+      if (!m[2] && method === "PUT") {
+        integ.enabled = !!body.enabled;
+        for (const [k, v] of Object.entries(body.settings || {})) if (k in integ.settings && v !== "••••••••") integ.settings[k] = v;
+        integ.status = integ.enabled ? "connecting" : "disabled"; integ.status_message = "";
+        if (integ.enabled) setTimeout(() => {
+          const needsLogin = integ.has_login && !(integ.extra || {}).signed_in_as;
+          integ.status = needsLogin ? "needs setup" : "connected";
+          integ.status_message = needsLogin ? "Press Sign in" : "";
+          push({ type: "integrations", integrations: clone(integrations) }); pushStates();
+        }, 900);
+        push({ type: "integrations", integrations: clone(integrations) }); pushStates();
+        return clone(integ);
+      }
+      if (m[2] === "options") return { options: OPTIONS[integ.name] || {} };
+      if (m[2] === "login") {
+        if (integ.name === "twitch") {
+          integ.extra = { user_code: "WDJB-MJHT", verification_uri: "https://www.twitch.tv/activate" };
+          integ.status = "waiting"; integ.status_message = "";
+          setTimeout(() => { integ.extra = { signed_in_as: "crashdummy" }; integ.status = "connected"; integ.status_message = "Signed in as crashdummy"; push({ type: "integrations", integrations: clone(integrations) }); pushStates(); }, 6000);
+        } else {
+          integ.extra = { signed_in_as: "crashdummy" }; integ.status = "connected"; integ.status_message = "Signed in as crashdummy";
+        }
+        push({ type: "integrations", integrations: clone(integrations) }); pushStates();
+        return { ok: true };
+      }
+      if (m[2] === "logout") { integ.extra = {}; integ.status = "needs setup"; integ.status_message = "Press Sign in"; push({ type: "integrations", integrations: clone(integrations) }); pushStates(); return { ok: true }; }
+    }
+    throw new Error("Not available in the demo");
+  }
+
+  window.DD_DEMO = {
+    info: () => ({ server_name: "Studio-PC", server_version: "1.2.0", port: 8790, lan_ips: ["192.168.1.42"], shell_enabled: false, is_local: true, pin: "482910",
+                   connected_clients: [{ device_name: "Pixel 8", remote: "192.168.1.57" }] }),
+    api,
+    subscribe(fn) { listener = fn; last = states(); },
+  };
+})();

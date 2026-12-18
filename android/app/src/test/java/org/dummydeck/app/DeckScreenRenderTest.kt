@@ -20,14 +20,15 @@ import org.dummydeck.app.ui.screens.ConnectScreen
 import org.dummydeck.app.ui.screens.DeckScreen
 import org.dummydeck.app.ui.theme.DummyDeckTheme
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 /**
- * Lays out the real screens at phone sizes and checks every pad row fits on screen.
- * Pixel screenshots are written to app/build/screenshots only when Robolectric native
- * graphics is available (add @GraphicsMode(NATIVE) and the nativeruntime dependency).
+ * Lays out the real screens at phone sizes, checks every pad row fits on screen,
+ * and writes pixel screenshots to app/build/screenshots.
  */
 @RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class DeckScreenRenderTest {
     @get:Rule
     val compose = createComposeRule()

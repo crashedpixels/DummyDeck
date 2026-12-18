@@ -21,9 +21,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
@@ -36,8 +43,15 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.dummydeck.app.model.DeckButtonItem
+import org.dummydeck.app.ui.theme.DeckLine
+import org.dummydeck.app.ui.theme.DeckYellow
+import org.dummydeck.app.ui.theme.DeckYellowInk
 
-private val OnColor = Color(0xFFFDE047)
+/** Short tag shown on pads that drive an app (same as Config Studio). */
+private val APP_TAGS = mapOf(
+    "obs" to "OBS", "vts" to "VTS", "dummytuber" to "DT", "twitch" to "TW",
+    "discord" to "DC", "goxlr" to "GX", "goxlr_app" to "GX", "streamerbot" to "SB",
+)
 
 @Composable
 fun DeckPad(
@@ -51,44 +65,60 @@ fun DeckPad(
     val haptic = LocalHapticFeedback.current
     val interaction = remember { MutableInteractionSource() }
     val isPressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (isPressed) 0.93f else 1f, label = "padScale")
-    val shape = RoundedCornerShape((size.value * 0.18f).coerceIn(8f, 22f).dp)
+    val scale by animateFloatAsState(if (isPressed) 0.94f else 1f, label = "padScale")
+    val corner = (size.value * 0.2f).coerceIn(8f, 24f).dp
+    val shape = RoundedCornerShape(corner)
 
     if (item == null) {
+        // Empty slot: a faint dashed outline, like an unassigned key.
         Box(
             modifier = modifier
                 .size(size)
-                .clip(shape)
-                .background(Color(0xFF0E121B))
-                .border(1.dp, Color(0xFF1D2433), shape)
+                .drawBehind {
+                    val stroke = 1.5.dp.toPx()
+                    drawRoundRect(
+                        color = DeckLine,
+                        topLeft = Offset(stroke / 2, stroke / 2),
+                        size = Size(this.size.width - stroke, this.size.height - stroke),
+                        cornerRadius = CornerRadius(corner.toPx()),
+                        style = Stroke(width = stroke, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(10f, 8f)))
+                    )
+                }
         )
         return
     }
 
-    val baseColor = remember(item.colorHex) {
-        runCatching { Color(android.graphics.Color.parseColor(item.colorHex)) }
-            .getOrDefault(Color(0xFF334155))
+    val base = remember(item.colorHex) {
+        runCatching { Color(android.graphics.Color.parseColor(item.colorHex)) }.getOrDefault(Color(0xFF475569))
     }
+    val top = remember(base) { lerp(base, Color.White, 0.08f) }
+    val bottom = remember(base) { lerp(base, Color.Black, 0.45f) }
     val iconSize = (size.value * 0.34f).coerceIn(14f, 48f).sp
     val labelSize = (size.value * 0.12f).coerceIn(9f, 15f).sp
+    val chipSize = (size.value * 0.085f).coerceIn(8f, 11f).sp
+    val tag = APP_TAGS[item.actionType]
 
     Box(
         modifier = modifier
             .size(size)
             .scale(scale)
             .alpha(if (enabled) 1f else 0.45f)
-            .clip(shape)
-            .background(
-                Brush.linearGradient(
-                    listOf(baseColor.copy(alpha = 0.92f), baseColor.copy(alpha = 0.48f))
-                )
+            .shadow(
+                elevation = if (isOn) 14.dp else 6.dp,
+                shape = shape,
+                ambientColor = if (isOn) DeckYellow else Color.Black,
+                spotColor = if (isOn) DeckYellow else Color.Black
             )
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(top, bottom)))
+            // Top sheen, like a lit key cap.
+            .background(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.12f), 0.35f to Color.Transparent))
             .border(
                 width = if (isOn) 3.dp else if (isPressed) 2.dp else 1.dp,
                 color = when {
-                    isOn -> OnColor
+                    isOn -> DeckYellow
                     isPressed -> Color.White
-                    else -> Color.White.copy(alpha = 0.16f)
+                    else -> Color.White.copy(alpha = 0.10f)
                 },
                 shape = shape
             )
@@ -108,14 +138,23 @@ fun DeckPad(
         if (isOn) {
             Text(
                 text = "ON",
-                color = Color(0xFF1A1A1A),
-                fontSize = (size.value * 0.09f).coerceIn(8f, 12f).sp,
+                color = DeckYellowInk,
+                fontSize = chipSize,
                 fontWeight = FontWeight.ExtraBold,
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .background(OnColor, RoundedCornerShape(5.dp))
+                    .background(DeckYellow, RoundedCornerShape(5.dp))
                     .padding(horizontal = 4.dp)
                     .semantics { contentDescription = "on" }
+            )
+        }
+        if (tag != null && size >= 60.dp) {
+            Text(
+                text = tag,
+                color = Color.White.copy(alpha = 0.75f),
+                fontSize = chipSize,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.align(Alignment.TopEnd)
             )
         }
         Column(
@@ -124,13 +163,7 @@ fun DeckPad(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             if (item.icon.isNotBlank()) {
-                Text(
-                    text = item.icon,
-                    fontSize = iconSize,
-                    lineHeight = iconSize,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1
-                )
+                Text(text = item.icon, fontSize = iconSize, lineHeight = iconSize, textAlign = TextAlign.Center, maxLines = 1)
             }
             if (item.label.isNotBlank() && size >= 52.dp) {
                 Text(
@@ -138,7 +171,7 @@ fun DeckPad(
                     color = Color.White,
                     fontSize = labelSize,
                     lineHeight = labelSize * 1.15f,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Bold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center,

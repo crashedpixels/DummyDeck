@@ -2,10 +2,12 @@ package org.dummydeck.app.ui.theme
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -58,7 +60,10 @@ private val DeckTypography = Typography(
 
 @Composable
 fun DummyDeckTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = DummyDeckColorScheme, typography = DeckTypography, content = content)
+    MaterialTheme(colorScheme = DummyDeckColorScheme, typography = DeckTypography) {
+        // Text outside a Material Surface would otherwise default to black.
+        CompositionLocalProvider(LocalContentColor provides DeckInk, content = content)
+    }
 }
 
 /** The crash-test target used as DummyDeck's logo. */

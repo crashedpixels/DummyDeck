@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -37,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -87,11 +89,23 @@ fun DeckScreen(
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Top bar: brand + server, page pills, then controls.
+        // Top bar: brand + server and controls; page pills beside them on wide screens, below on narrow ones.
+        val wide = LocalConfiguration.current.screenWidthDp >= 600
+        val pills: @Composable (Modifier) -> Unit = { mod ->
+            Row(
+                modifier = mod.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                profiles.forEach { profile ->
+                    PagePill(profile.name, selected = profile.id == activeProfile?.id) { onSelectProfile(profile.id) }
+                }
+            }
+        }
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             BrandMark(26.dp)
             Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f, fill = false)) {
+            Column(if (wide) Modifier.widthIn(max = 220.dp) else Modifier.weight(1f)) {
                 Text(serverName, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(7.dp).background(if (reconnecting == null) DeckSuccess else DeckWarn, CircleShape))
@@ -103,15 +117,9 @@ fun DeckScreen(
                     )
                 }
             }
-            Spacer(Modifier.width(12.dp))
-            Row(
-                modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                profiles.forEach { profile ->
-                    PagePill(profile.name, selected = profile.id == activeProfile?.id) { onSelectProfile(profile.id) }
-                }
+            if (wide) {
+                Spacer(Modifier.width(16.dp))
+                pills(Modifier.weight(1f))
             }
             IconButton(
                 onClick = onToggleKeepScreenOn,
@@ -123,6 +131,7 @@ fun DeckScreen(
                 Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = "Disconnect")
             }
         }
+        if (!wide) pills(Modifier.fillMaxWidth())
 
         if (reconnecting != null) ReconnectBanner(reconnecting, onRetryNow)
 

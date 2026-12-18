@@ -47,6 +47,18 @@ python3 dummydeck_server.py --host 0.0.0.0 --port 8790 --allow-shell
 - `--discovery-port <n>`: UDP discovery port (default `42069`).
 - `--verbose`: debug logging.
 
+## Use it without a phone: the browser deck
+
+Open **`http://localhost:8790/deck`** on the PC, or click **Open deck** in Config Studio. It's the same deck as the phone app:
+- page tabs, plus folders with a Back button;
+- live ON lights, cycle pads and image pads;
+- feedback after each press.
+
+It also has desktop extras:
+- **Keyboard:** keys **1–9, 0** (then Q–P) press pads in reading order. **Backspace** or **Esc** leaves a folder, **← / →** change page, and **F** goes full screen. The keyboard button shows each pad's key.
+- **Install as an app:** in Chrome or Edge, use the install icon in the address bar to get a DummyDeck window of its own.
+- **Other devices:** iPhone, iPad and other tablets can open `http://<pc-ip>:8790/deck`. Enter the PIN once and it's remembered.
+
 ## Quick Start (Android App)
 
 **Android Studio:** open `android/`, let Gradle sync, and press **Run** with a device (Android 8.0 / API 26 or newer) on the same Wi-Fi.

@@ -34,10 +34,11 @@ from wsproto import accept_key as ws_accept_key
 from wsproto import encode_frame as ws_encode_frame
 from wsproto import read_frame as ws_read_frame
 
-SERVER_VERSION = "1.5.0"
+SERVER_VERSION = "1.6.0"
 
 
 log = logging.getLogger("dummydeck.server")
+mimetypes.add_type("application/manifest+json", ".webmanifest")
 
 AUTH_TIMEOUT_S = 15
 MAX_IMAGE_BYTES = 1536 * 1024
@@ -808,7 +809,7 @@ class DummyDeckServer:
                 return
 
             if method == "GET":
-                rel = "index.html" if path in {"/", "/index.html"} else path.lstrip("/")
+                rel = {"/": "index.html", "/deck": "deck.html"}.get(path, path.lstrip("/"))
                 target = (self.static_dir / rel).resolve()
                 if not str(target).startswith(str(self.static_dir.resolve())) or not target.is_file():
                     await self._send_http_json(writer, 404, {"error": "Not found"})
@@ -979,6 +980,7 @@ async def run_server(args: argparse.Namespace) -> None:
     print(f"  DummyDeck Server — {app.server_name}")
     print("=" * 54)
     print(f"  Config Studio : http://localhost:{args.port}")
+    print(f"  Browser deck  : http://localhost:{args.port}/deck  (no phone needed)")
     for ip in lan_ips:
         print(f"  Android WS    : ws://{ip}:{args.port}/ws")
     print(f"  Pairing PIN   : {app.pin}")

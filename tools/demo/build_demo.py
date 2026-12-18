@@ -155,6 +155,15 @@ def build(out_path: Path, shots_dir: "Path | None" = None) -> None:
         page = page.replace("</body>", phone_section(shots_dir, out_path.parent) + "\n</body>", 1)
     out_path.write_text(page, encoding="utf-8")
     print(f"wrote {out_path} ({len(page) // 1024} KB)")
+    # The browser deck, wired to the same stand-in backend.
+    deck = (ROOT / "desktop/static/deck.html").read_text(encoding="utf-8")
+    marker = "<script>\n{\nconst DEMO"
+    assert marker in deck, "deck script marker not found"
+    deck = deck.replace(marker, f"<script>\n{backend}\n</script>\n{marker}", 1)
+    deck = deck.replace('<link rel="manifest" href="manifest.webmanifest">', "")
+    deck = deck.replace('href="icons/icon-192.png"', f'href="data:image/png;base64,{__import__("base64").b64encode((ROOT / "desktop/static/icons/icon-192.png").read_bytes()).decode()}"')
+    (out_path.parent / "deck.html").write_text(deck, encoding="utf-8")
+    print(f"wrote {out_path.parent / 'deck.html'} ({len(deck) // 1024} KB)")
 
 
 if __name__ == "__main__":

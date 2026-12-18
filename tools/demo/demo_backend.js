@@ -153,7 +153,7 @@
   }
 
   window.DD_DEMO = {
-    info: () => ({ server_name: "Studio-PC", server_version: "1.5.0", port: 8790, lan_ips: ["192.168.1.42"], shell_enabled: false, is_local: true, pin: "482910",
+    info: () => ({ server_name: "Studio-PC", server_version: "1.6.0", port: 8790, lan_ips: ["192.168.1.42"], shell_enabled: false, is_local: true, pin: "482910",
                    connected_clients: [{ device_name: "Pixel 8", remote: "192.168.1.57" }] }),
     api,
     subscribe(fn) {
@@ -163,5 +163,51 @@
       push({ type: "button_steps", steps });
     },
     imageUrl: (id) => images[id] || "",
+    // The browser deck's connection: the same messages the real server sends a phone.
+    deck(onMessage) {
+      const tops = () => profiles.filter((p) => !p.folder);
+      const me = { active: tops()[0].id, stack: [] };
+      const out = (m) => setTimeout(() => onMessage(clone(m)), 0);
+      const page = () => out({ type: "set_profile", profile_id: me.active, can_go_back: me.stack.length > 0 });
+      const stepsNow = () => { const s = {}; for (const pg of profiles) for (const b of pg.buttons) if (b.action.type === "cycle") s[`${pg.id}/${b.id}`] = (cycleAt[`${pg.id}/${b.id}`] || 0) % b.action.steps.length; return s; };
+      const prev = listener;
+      listener = (m) => { prev(m); if (m.type === "button_states" || m.type === "button_steps") onMessage(m); };
+      return {
+        send(m) {
+          if (m.type === "auth") {
+            if (m.active_profile_id && profiles.some((p) => p.id === m.active_profile_id)) me.active = m.active_profile_id;
+            out({ type: "auth_ok", server_name: "Studio-PC", profiles, active_profile_id: me.active });
+            out({ type: "button_states", states: states() });
+            out({ type: "button_steps", steps: stepsNow() });
+          } else if (m.type === "set_profile") { me.active = m.profile_id; me.stack = []; }
+          else if (m.type === "back") {
+            if (me.stack.length) me.active = me.stack.pop(); else if ((profiles.find((p) => p.id === me.active) || {}).folder) me.active = tops()[0].id;
+            page();
+          } else if (m.type === "press") {
+            const pg = profiles.find((p) => p.id === m.profile_id);
+            const b = pg && pg.buttons.find((x) => x.id === m.button_id);
+            if (!b) return;
+            let a = b.action, r;
+            if (a.type === "cycle") {
+              const k = `${pg.id}/${b.id}`, i = (cycleAt[k] || 0) % a.steps.length;
+              a = a.steps[i].action; r = run(a);
+              if (r.ok) { cycleAt[k] = (i + 1) % b.action.steps.length; push({ type: "button_steps", steps: { [k]: cycleAt[k] } }); }
+            } else r = run(a);
+            if (r.ok && a.type === "folder") { me.stack.push(me.active); me.active = a.value; page(); r.message = "Opened folder"; }
+            else if (r.ok && a.type === "page") {
+              const t = tops(), base = me.stack[0] || me.active, i = Math.max(0, t.findIndex((p) => p.id === base));
+              if (a.to === "back") { if (me.stack.length) me.active = me.stack.pop(); else if ((profiles.find((p) => p.id === me.active) || {}).folder) me.active = t[0].id; }
+              else if (a.to === "next") { me.active = t[(i + 1) % t.length].id; me.stack = []; }
+              else if (a.to === "prev") { me.active = t[(i - 1 + t.length) % t.length].id; me.stack = []; }
+              else if (a.to === "home") { me.active = t[0].id; me.stack = []; }
+              else { me.active = a.value; me.stack = []; }
+              page(); r.message = r.message.replace(/ \(switches.*\)$/, "");
+            }
+            out({ type: "action_result", button_id: b.id, ok: r.ok, message: r.message });
+            pushStates();
+          }
+        },
+      };
+    },
   };
 })();

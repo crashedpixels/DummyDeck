@@ -311,6 +311,20 @@ class HttpSecurityTests(ServerTestCase):
         status, _ = await self.http("GET", "/../dummydeck_server.py")
         self.assertEqual(status, 404)
 
+    async def test_browser_deck_routes(self) -> None:
+        reader, writer = await asyncio.open_connection("127.0.0.1", self.port)
+        writer.write(f"GET /deck HTTP/1.1\r\nHost: 127.0.0.1:{self.port}\r\n\r\n".encode())
+        raw = (await reader.read()).decode(errors="replace")
+        writer.close()
+        self.assertIn("200 OK", raw.split("\r\n")[0])
+        self.assertIn('<link rel="manifest"', raw)
+        reader, writer = await asyncio.open_connection("127.0.0.1", self.port)
+        writer.write(f"GET /manifest.webmanifest HTTP/1.1\r\nHost: 127.0.0.1:{self.port}\r\n\r\n".encode())
+        raw = (await reader.read()).decode(errors="replace")
+        writer.close()
+        self.assertIn("Content-Type: application/manifest+json", raw)
+        self.assertIn('"start_url": "/deck"', raw)
+
     async def test_frame_protection_headers(self) -> None:
         reader, writer = await asyncio.open_connection("127.0.0.1", self.port)
         writer.write(f"GET / HTTP/1.1\r\nHost: 127.0.0.1:{self.port}\r\n\r\n".encode())

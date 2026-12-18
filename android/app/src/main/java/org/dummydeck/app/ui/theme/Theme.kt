@@ -79,6 +79,5 @@ fun BrandMark(size: Dp, modifier: Modifier = Modifier) {
         drawArc(DeckYellow, startAngle = -90f, sweepAngle = 90f, useCenter = true, topLeft = topLeft, size = box)
         drawArc(DeckYellow, startAngle = 90f, sweepAngle = 90f, useCenter = true, topLeft = topLeft, size = box)
         drawCircle(DeckYellow, radius = inner, style = Stroke(stroke))
-        drawCircle(Color(0xFF111214), radius = r * 0.15f)
     }
 }

@@ -1,10 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Crash-test target: yellow ring, yellow top-right and bottom-left quadrants. Fits the 66dp safe zone. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#FFFFFFFF" android:pathData="M32.5,38.0h7.0a3.5,3.5 0 0 1 3.5,3.5v7.0a3.5,3.5 0 0 1 -3.5,3.5h-7.0a3.5,3.5 0 0 1 -3.5,-3.5v-7.0a3.5,3.5 0 0 1 3.5,-3.5z" />
-    <path android:fillColor="#B3FFFFFF" android:pathData="M50.5,38.0h7.0a3.5,3.5 0 0 1 3.5,3.5v7.0a3.5,3.5 0 0 1 -3.5,3.5h-7.0a3.5,3.5 0 0 1 -3.5,-3.5v-7.0a3.5,3.5 0 0 1 3.5,-3.5z" />
-    <path android:fillColor="#B3FFFFFF" android:pathData="M68.5,38.0h7.0a3.5,3.5 0 0 1 3.5,3.5v7.0a3.5,3.5 0 0 1 -3.5,3.5h-7.0a3.5,3.5 0 0 1 -3.5,-3.5v-7.0a3.5,3.5 0 0 1 3.5,-3.5z" />
-    <path android:fillColor="#B3FFFFFF" android:pathData="M32.5,56.0h7.0a3.5,3.5 0 0 1 3.5,3.5v7.0a3.5,3.5 0 0 1 -3.5,3.5h-7.0a3.5,3.5 0 0 1 -3.5,-3.5v-7.0a3.5,3.5 0 0 1 3.5,-3.5z" />
-    <path android:fillColor="#B3FFFFFF" android:pathData="M50.5,56.0h7.0a3.5,3.5 0 0 1 3.5,3.5v7.0a3.5,3.5 0 0 1 -3.5,3.5h-7.0a3.5,3.5 0 0 1 -3.5,-3.5v-7.0a3.5,3.5 0 0 1 3.5,-3.5z" />
-    <path android:fillColor="#B3FFFFFF" android:pathData="M68.5,56.0h7.0a3.5,3.5 0 0 1 3.5,3.5v7.0a3.5,3.5 0 0 1 -3.5,3.5h-7.0a3.5,3.5 0 0 1 -3.5,-3.5v-7.0a3.5,3.5 0 0 1 3.5,-3.5z" />
+    <path android:strokeColor="#F2C21B" android:strokeWidth="5" android:fillColor="#00000000"
+        android:pathData="M54,22.5A31.5,31.5 0 1,1 53.99,22.5Z" />
+    <path android:fillColor="#F2C21B" android:pathData="M54,54L54,25.5A28.5,28.5 0 0,1 82.5,54Z" />
+    <path android:fillColor="#F2C21B" android:pathData="M54,54L54,82.5A28.5,28.5 0 0,1 25.5,54Z" />
 </vector>

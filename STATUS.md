@@ -1,6 +1,6 @@
 # DummyDeck: Project Status
 
-_Last updated: 2026-12-18 (v1.5.0)._ This file tracks what works, how it was checked, and what's next. DummyDeck was called "OpenDeck" up to v1.1; it was renamed because an established open-source project already uses that name.
+_Last updated: 2026-12-18 (v1.6.0)._ This file tracks what works, how it was checked, and what's next. DummyDeck was called "OpenDeck" up to v1.1; it was renamed because an established open-source project already uses that name.
 
 ## TL;DR
 
@@ -49,6 +49,14 @@ Integrations are set up in Config Studio → Integrations. The setup guide is [`
 ---
 
 ## History
+
+### v1.6
+- **Browser deck** (`/deck`): use DummyDeck with no phone, on the PC or any browser (including iPhone and iPad).
+  - **Same as the app:** it speaks the same protocol as the Android app, with tabs, folders and Back, live ON lights, cycles and images.
+  - **Desktop extras:** keyboard shortcuts, full screen, and it can be installed as an app (web manifest and icons). It also has a PIN screen for other devices.
+  - **Studio:** it has an **Open deck** button, and its counter now counts "devices".
+- **Logo:** removed the dark centre dot that left a notch in the crash-test target. The Android launcher icon is now the crash-test target too, and the pages have favicons.
+- **Demo:** includes the browser deck.
 
 ### v1.5
 - **Pad images:** fill the whole pad or use as an icon. They're uploaded in Config Studio (shrunk in the browser), stored on the PC by content hash, and cached on each phone.

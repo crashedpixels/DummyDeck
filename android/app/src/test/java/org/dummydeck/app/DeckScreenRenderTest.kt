@@ -207,7 +207,8 @@ class DeckScreenRenderTest {
         val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
         view.draw(android.graphics.Canvas(bitmap))
         val out = File("build/screenshots").apply { mkdirs() }
-        File(out, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        val suffix = if (android.os.Build.VERSION.SDK_INT < 35) "-api${android.os.Build.VERSION.SDK_INT}" else ""
+        File(out, "$name$suffix.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
     private fun assertAllRowsVisible() {

@@ -973,9 +973,22 @@ class DummyDeckServer:
 
 async def run_server(args: argparse.Namespace) -> None:
     base_dir = Path(__file__).resolve().parent
-    config_path = Path(args.config) if args.config else base_dir / "config.json"
-    profiles_path = Path(args.profiles) if args.profiles else base_dir / "profiles.json"
     static_dir = base_dir / "static"
+    data_dir = Path(args.data_dir).expanduser() if args.data_dir else None
+    if data_dir is not None:
+        # Packaged installs (the AppImage) keep settings outside the read-only app folder.
+        data_dir.mkdir(parents=True, exist_ok=True)
+        default_dir = data_dir
+    else:
+        default_dir = base_dir
+    config_path = Path(args.config) if args.config else default_dir / "config.json"
+    profiles_path = Path(args.profiles) if args.profiles else default_dir / "profiles.json"
+    if not args.images and data_dir is not None:
+        args.images = str(data_dir / "images")
+    if not profiles_path.exists() and (base_dir / "profiles.json").exists() and profiles_path != base_dir / "profiles.json":
+        # First start with a fresh data folder: begin from the sample deck.
+        profiles_path.parent.mkdir(parents=True, exist_ok=True)
+        profiles_path.write_bytes((base_dir / "profiles.json").read_bytes())
 
     config = load_or_create_config(config_path, reset_pin=args.reset_pin)
     store = ProfileStore(profiles_path)
@@ -1038,6 +1051,11 @@ def parse_args() -> argparse.Namespace:
         type=int,
         default=DISCOVERY_PORT,
         help=f"UDP discovery port (default: {DISCOVERY_PORT})",
+    )
+    parser.add_argument(
+        "--data-dir",
+        default=os.environ.get("DUMMYDECK_DATA") or None,
+        help="Folder for config.json, profiles.json and images (default: next to this script; env DUMMYDECK_DATA)",
     )
     parser.add_argument("--config", default=None, help="Path to config.json")
     parser.add_argument("--profiles", default=None, help="Path to profiles.json")

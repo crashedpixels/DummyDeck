@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=DummyDeck
+GenericName=Stream deck
+Comment=Use phones, tablets, browsers and Nest Hubs as a stream deck
+Exec=DummyDeck
+Icon=dummydeck
+Categories=AudioVideo;Utility;
+Keywords=stream;deck;obs;twitch;macro;
+Terminal=false
+StartupWMClass=DummyDeck

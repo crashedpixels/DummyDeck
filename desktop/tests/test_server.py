@@ -527,3 +527,40 @@ class CastKeyTests(ServerTestCase):
         self.assertNotEqual(first["cast_key"], first["pin"])
         self.assertEqual(srv.load_or_create_config(path)["cast_key"], first["cast_key"])
         self.assertNotEqual(srv.load_or_create_config(path, reset_pin=True)["cast_key"], first["cast_key"])
+
+
+class DataDirTests(unittest.TestCase):
+    """--data-dir (used by the AppImage) keeps settings out of the app folder and seeds the sample deck."""
+
+    def test_fresh_data_dir_is_seeded(self) -> None:
+        import socket as _socket
+        import subprocess
+        import time as _time
+        import urllib.request
+
+        with _socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        with tempfile.TemporaryDirectory() as tmp:
+            data = Path(tmp) / "data"
+            proc = subprocess.Popen(
+                [sys.executable, srv.__file__, "--host", "127.0.0.1", "--port", str(port), "--discovery-port", "0", "--data-dir", str(data)],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+            try:
+                info = None
+                for _ in range(100):
+                    try:
+                        req = urllib.request.Request(f"http://127.0.0.1:{port}/api/info", headers={"Host": f"127.0.0.1:{port}"})
+                        info = json.loads(urllib.request.urlopen(req, timeout=1).read())
+                        break
+                    except OSError:
+                        _time.sleep(0.1)
+                self.assertIsNotNone(info, "server did not start")
+                config = json.loads((data / "config.json").read_text())
+                self.assertEqual(info["pin"], config["pin"])
+                sample = json.loads((Path(srv.__file__).parent / "profiles.json").read_text())
+                self.assertEqual(json.loads((data / "profiles.json").read_text()), sample)
+            finally:
+                proc.terminate()
+                proc.wait(5)

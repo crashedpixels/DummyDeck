@@ -56,8 +56,15 @@ Integrations are set up in Config Studio → Integrations. The setup guide is [`
   - **Keeps it on screen:** casts on start and re-casts when the display drops back to its clock. A **Cast deck** pad lights up while it's showing. It can mute the cast chime, and it lists the displays it sees when the name is wrong.
   - **Cast key:** the display gets a deck-only key in the link's #fragment, never the PIN. The key can't open Config Studio or the REST API, and wrong keys count towards the rate limit.
   - **Cast mode in the browser deck:** no keyboard hints, full-screen or edit buttons. Taps work even if the display sends raw touches only (one tap is one press). An outdated link explains itself instead of asking for a PIN.
+- **Linux AppImage** (`dist/DummyDeck-1.7.0-x86_64.AppImage`, built by `packaging/appimage/build.sh`): bundles Python 3.12 and pychromecast.
+  - **Launcher window** (`desktop/dummydeck_app.py`): shows the PIN, the address phones use and what's connected. It has buttons for Config Studio, the deck, the settings folder and the log.
+  - **Server lifetime:** closing the window, or the launcher being killed, stops the server. A second launch opens Config Studio in the running one. `--server` runs without a window.
+  - **Settings folder:** the new `--data-dir` option (env `DUMMYDECK_DATA`) keeps settings in `~/.local/share/dummydeck` and seeds it with the sample deck.
+  - **Checked here:** on a virtual display (window, live device list, Quit, kill, SIGTERM, second launch) and in server mode. Not yet run on a real desktop.
+- **DummyTuber:** its DummyDeck support branch is merged into its `main` (on top of 1.0.13). DummyTuber's own Add-page code was re-run against the 1.7 server.
+- **Android 1.7.0:** shows the Nest Hub "NH" tag on pads. All 33 Android tests pass on Android 10 and 15.
 - **Studio:** integration settings can now be checkboxes. The server reads `"false"`/`"off"` as off.
-- 7 new Nest Hub tests (simulated display) and 3 cast-key tests: 85 desktop tests.
+- 8 new Nest Hub tests (simulated display), 3 cast-key tests and a data-folder test: 86 desktop tests.
 
 ### v1.6
 - **Browser deck** (`/deck`): use DummyDeck with no phone, on the PC or any browser (including iPhone and iPad).

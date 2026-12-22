@@ -7,9 +7,27 @@ DummyDeck turns any Android phone or tablet into a customizable macro pad and st
 
 See [`STATUS.md`](STATUS.md) for what works today and what is planned.
 
-## Quick Start (Desktop Server)
+## Quick Start: Linux AppImage
 
-Requires **Python 3.9+**. No `pip install` is needed.
+Download `DummyDeck-<version>-x86_64.AppImage`, make it executable and run it:
+
+```bash
+chmod +x DummyDeck-1.7.0-x86_64.AppImage
+./DummyDeck-1.7.0-x86_64.AppImage
+```
+
+Nothing else to install: it carries its own Python and the Nest Hub support. A small **DummyDeck window** shows the pairing PIN, the address phones use and what's connected, with buttons for Config Studio and the browser deck. Closing it stops DummyDeck. The first start opens Config Studio in your browser.
+
+- Settings, pages and images live in `~/.local/share/dummydeck` (button **Settings folder**), so they survive updates. The log is `server.log` there.
+- Run `./DummyDeck-…AppImage --server` to run only the server in a terminal (no window). Any other option, such as `--port 8791` or `--allow-shell`, goes to the server.
+- Linux key sending still uses the system's own tools (`xdotool` on X11, `wtype` on Wayland, `playerctl` for media keys).
+- If it doesn't start with a FUSE error, run it with `--appimage-extract-and-run`, or install your distribution's `fuse3` package.
+
+To build it: `packaging/appimage/build.sh <portable-python-3.12-dir> <appimagetool> [runtime]` (details in the script).
+
+## Quick Start (Desktop Server from source)
+
+Requires **Python 3.9+**. No `pip install` is needed (`pip install pychromecast` only for the Nest Hub). `python3 dummydeck_app.py` opens the same window as the AppImage.
 
 ```bash
 cd desktop

@@ -1,0 +1,6 @@
+#!/bin/sh
+# DummyDeck AppImage entry point: the bundled Python runs the launcher window.
+# Pass --server to run only the server in the terminal (no window); other options go to the server.
+HERE="$(dirname "$(readlink -f "$0")")"
+# -E -s: ignore the host's PYTHON* variables and user packages; everything needed is bundled.
+exec "$HERE/usr/python/bin/python3" -E -s "$HERE/usr/share/dummydeck/dummydeck_app.py" "$@"

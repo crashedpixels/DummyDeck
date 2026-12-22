@@ -1,0 +1,38 @@
+# Releasing DummyDeck
+
+Releases are built by GitHub Actions (`.github/workflows/release.yml`): pushing a version tag
+tests everything, builds the Linux AppImage and the Android APK, and publishes both on the
+repository's Releases page with checksums.
+
+## Once: the APK signing key
+
+The APK must always be signed with the same key, or Android refuses to install it over an
+earlier version. The workflow reads the key from a repository secret:
+
+1. GitHub → the repository → **Settings → Secrets and variables → Actions → New repository secret**.
+2. Name: `ANDROID_KEYSTORE_B64`. Value: the keystore file, base64-encoded on one line
+   (`base64 -w0 debug.keystore`).
+
+The workflow checks that every APK it builds has the certificate fingerprint in
+`EXPECTED_CERT_SHA256`, so a wrong key fails the build instead of shipping an APK that can't update.
+Without the secret, the release still gets the AppImage; add the secret and use **Re-run failed jobs**
+on that run to add the APK.
+
+Keep a copy of the keystore somewhere safe. If it's lost, every user has to uninstall the app once
+to move to a new key.
+
+## Each release
+
+1. Set the same version in `desktop/dummydeck_server.py` (`SERVER_VERSION`) and
+   `android/app/build.gradle.kts` (`versionName`; also increase `versionCode` by 1).
+2. Optional: describe the changes in `packaging/release-notes/vX.Y.Z.md`. It's added under the download instructions.
+3. Commit, then tag and push:
+
+   ```bash
+   git tag v1.7.1
+   git push origin main v1.7.1
+   ```
+
+The workflow refuses a tag that doesn't match the version in the code.
+
+To try the build without releasing: **Actions → Release → Run workflow**. The files are kept as the run's artifacts.

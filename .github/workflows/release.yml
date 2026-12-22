@@ -1,0 +1,157 @@
+# Builds the Linux AppImage and the Android APK, and publishes them as a GitHub release.
+#
+#   Push a tag such as v1.7.1  ->  test, build, release "DummyDeck 1.7.1" with both files.
+#   Run it by hand (Actions -> Release -> Run workflow) -> test build: files are kept as run artifacts, no release.
+#
+# The APK is signed with the key in the ANDROID_KEYSTORE_B64 secret, so it installs over earlier
+# releases. See packaging/RELEASING.md.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # Certificate of the key the app has always been signed with (public, not a secret).
+  # A release APK signed with anything else could not update installed copies.
+  EXPECTED_CERT_SHA256: ef0ef107aaa6357c82d811d3e9f01a032669df143cd6effd29e95a8bc1b087b3
+
+jobs:
+  check:
+    name: Desktop tests and version check
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Versions agree
+        id: version
+        run: |
+          server=$(sed -n 's/^SERVER_VERSION = "\(.*\)"/\1/p' desktop/dummydeck_server.py)
+          app=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' android/app/build.gradle.kts)
+          echo "server $server, app $app, ref $GITHUB_REF_NAME"
+          [ "$server" = "$app" ] || { echo "::error::desktop/dummydeck_server.py says $server but android/app/build.gradle.kts says $app"; exit 1; }
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$server" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $server (expected v$server)"; exit 1
+          fi
+          echo "version=$server" >> "$GITHUB_OUTPUT"
+      - name: Desktop tests
+        run: python -m unittest discover -s desktop/tests
+
+  appimage:
+    name: Linux AppImage
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Portable Python 3.12 (python-build-standalone, with Tk)
+        run: |
+          export UV_PYTHON_INSTALL_DIR="$RUNNER_TEMP/python"
+          uv python install 3.12
+          dir=$(find "$UV_PYTHON_INSTALL_DIR" -maxdepth 1 -type d -name 'cpython-3.12.*-linux-x86_64-gnu' | head -1)
+          [ -x "$dir/bin/python3" ] || { echo "::error::No portable Python found"; exit 1; }
+          echo "PY_DIR=$dir" >> "$GITHUB_ENV"
+      - name: appimagetool and runtime
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/appimagetool" https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          curl -fsSL -o "$RUNNER_TEMP/runtime" https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64
+          chmod +x "$RUNNER_TEMP/appimagetool"
+      - name: Build
+        run: packaging/appimage/build.sh "$PY_DIR" "$RUNNER_TEMP/appimagetool" "$RUNNER_TEMP/runtime"
+      - name: Smoke test (bundled packages, server starts from a fresh settings folder)
+        run: |
+          dist/appimage-build/DummyDeck.AppDir/usr/python/bin/python3 -E -s -c "import pychromecast, tkinter, ssl; print('bundle ok')"
+          app=$(ls dist/DummyDeck-*-x86_64.AppImage)
+          HOME="$RUNNER_TEMP/home" APPIMAGE_EXTRACT_AND_RUN=1 "$app" --server --port 8799 --discovery-port 0 > "$RUNNER_TEMP/server.log" 2>&1 &
+          for _ in $(seq 40); do
+            if curl -fs -H "Host: 127.0.0.1:8799" http://127.0.0.1:8799/api/info; then ok=1; break; fi
+            sleep 1
+          done
+          kill %1 || true
+          [ -n "${ok:-}" ] || { cat "$RUNNER_TEMP/server.log"; echo "::error::The AppImage's server did not start"; exit 1; }
+          test -f "$RUNNER_TEMP/home/.local/share/dummydeck/profiles.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: appimage
+          path: dist/DummyDeck-*-x86_64.AppImage
+          if-no-files-found: error
+
+  apk:
+    name: Android APK
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error title=Missing signing key::Add the repository secret ANDROID_KEYSTORE_B64 (see packaging/RELEASING.md), then re-run this job. Without it the APK could not update installed copies."
+            exit 1
+          fi
+          mkdir -p ~/.android
+          printf '%s' "$KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+      - name: Android tests and build
+        working-directory: android
+        run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
+      - name: Check the signature and name the APK
+        run: |
+          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          fp=$("$apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          [ "$fp" = "$EXPECTED_CERT_SHA256" ] || { echo "::error::APK signed with $fp, expected $EXPECTED_CERT_SHA256 (wrong ANDROID_KEYSTORE_B64?)"; exit 1; }
+          mkdir -p out && cp "$apk" "out/DummyDeck-${{ needs.check.outputs.version }}.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: out/*.apk
+          if-no-files-found: error
+
+  release:
+    name: Publish release
+    needs: [check, appimage, apk]
+    # Publish even if only the AppImage built (e.g. the signing secret is missing); re-running the
+    # APK job later adds the APK to the same release.
+    if: always() && github.ref_type == 'tag' && needs.appimage.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Create or update the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          (cd out && sha256sum -- * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          sed "s/{{VERSION}}/$VERSION/g" packaging/release-notes/template.md > notes.md
+          if [ -f "packaging/release-notes/$tag.md" ]; then
+            printf '\n' >> notes.md
+            cat "packaging/release-notes/$tag.md" >> notes.md
+          fi
+          if ! gh release view "$tag" > /dev/null 2>&1; then
+            gh release create "$tag" --verify-tag --title "DummyDeck $VERSION" --notes-file notes.md
+          fi
+          gh release upload "$tag" out/* --clobber

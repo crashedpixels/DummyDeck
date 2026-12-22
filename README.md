@@ -7,9 +7,13 @@ DummyDeck turns any Android phone or tablet into a customizable macro pad and st
 
 See [`STATUS.md`](STATUS.md) for what works today and what is planned.
 
+## Download
+
+Get the Linux AppImage and the Android APK from the **[Releases page](https://github.com/crashedpixels/DummyDeck/releases/latest)**. They're built and published by GitHub Actions when a version is tagged ([how releases are made](packaging/RELEASING.md)).
+
 ## Quick Start: Linux AppImage
 
-Download `DummyDeck-<version>-x86_64.AppImage`, make it executable and run it:
+Download `DummyDeck-<version>-x86_64.AppImage` from Releases, make it executable and run it:
 
 ```bash
 chmod +x DummyDeck-1.7.0-x86_64.AppImage

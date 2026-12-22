@@ -61,6 +61,7 @@ Integrations are set up in Config Studio → Integrations. The setup guide is [`
   - **Server lifetime:** closing the window, or the launcher being killed, stops the server. A second launch opens Config Studio in the running one. `--server` runs without a window.
   - **Settings folder:** the new `--data-dir` option (env `DUMMYDECK_DATA`) keeps settings in `~/.local/share/dummydeck` and seeds it with the sample deck.
   - **Checked here:** on a virtual display (window, live device list, Quit, kill, SIGTERM, second launch) and in server mode. Not yet run on a real desktop.
+- **Releases:** `.github/workflows/release.yml` tests, builds and publishes the AppImage and APK when a `v*` tag is pushed. It checks the APK's signing certificate. How to release: `packaging/RELEASING.md`.
 - **DummyTuber:** its DummyDeck support branch is merged into its `main` (on top of 1.0.13). DummyTuber's own Add-page code was re-run against the 1.7 server.
 - **Android 1.7.0:** shows the Nest Hub "NH" tag on pads. All 33 Android tests pass on Android 10 and 15.
 - **Studio:** integration settings can now be checkboxes. The server reads `"false"`/`"off"` as off.

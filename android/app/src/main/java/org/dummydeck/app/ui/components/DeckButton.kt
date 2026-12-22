@@ -58,7 +58,7 @@ val LocalPadImages = compositionLocalOf<Map<String, ImageBitmap>> { emptyMap() }
 /** Short tag shown on pads that drive an app (same as Config Studio). */
 private val APP_TAGS = mapOf(
     "obs" to "OBS", "vts" to "VTS", "dummytuber" to "DT", "twitch" to "TW",
-    "discord" to "DC", "goxlr" to "GX", "goxlr_app" to "GX", "streamerbot" to "SB",
+    "discord" to "DC", "goxlr" to "GX", "goxlr_app" to "GX", "streamerbot" to "SB", "nesthub" to "NH",
 )
 
 @Composable

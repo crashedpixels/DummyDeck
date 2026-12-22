@@ -73,6 +73,8 @@ footer{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 @media(max-width:700px){.tabs{order:3;flex-basis:100%}.who b{max-width:50vw}}
 @media(max-width:700px),(pointer:coarse){.hint,#keys-btn{display:none}}
+/* Cast display (Nest Hub): touch-only, already full screen, never edits */
+.cast .hint,.cast #keys-btn,.cast #full-btn,.cast #edit-link,.cast #login-form input,.cast #login-form .go{display:none}
 </style>
 </head>
 <body>
@@ -116,8 +118,13 @@ footer{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 {
 const DEMO = window.DD_DEMO || null;
 const PIN_KEY = "dummydeck_pin";
+// A cast link (from the Nest Hub integration) is /deck#cast=<deck-only key>&name=<display>.
+// Keep the key in memory only and take it out of the address bar.
+const castArgs = new URLSearchParams(location.hash.slice(1));
+const CAST = castArgs.get("cast") ? { key: castArgs.get("cast"), name: castArgs.get("name") || "Cast display" } : null;
+if (CAST) { history.replaceState(null, "", location.pathname); document.documentElement.classList.add("cast"); }
 const KEYS = ["1","2","3","4","5","6","7","8","9","0","q","w","e","r","t","y","u","i","o","p"];
-const APP_TAGS = { obs: "OBS", vts: "VTS", dummytuber: "DT", twitch: "TW", discord: "DC", goxlr: "GX", goxlr_app: "GX", streamerbot: "SB" };
+const APP_TAGS = { obs: "OBS", vts: "VTS", dummytuber: "DT", twitch: "TW", discord: "DC", goxlr: "GX", goxlr_app: "GX", streamerbot: "SB", nesthub: "NH" };
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const imgUrl = (id) => (DEMO ? DEMO.imageUrl(id) : `/images/${encodeURIComponent(id)}`);
@@ -128,7 +135,9 @@ let sock = null, retry = 1000, connected = false, rejected = false;
 // ---------------------------------------------------------------- connection (same protocol as the phone app)
 function connect() {
   const name = "Browser deck" + (/Edg\//.test(navigator.userAgent) ? " (Edge)" : /Chrome\//.test(navigator.userAgent) ? " (Chrome)" : /Firefox\//.test(navigator.userAgent) ? " (Firefox)" : /Safari\//.test(navigator.userAgent) ? " (Safari)" : "");
-  const hello = { type: "auth", pin, device_name: name, client_version: "deck-web", active_profile_id: activeId || undefined };
+  const hello = CAST
+    ? { type: "auth", cast_key: CAST.key, device_name: CAST.name, client_version: "deck-cast", active_profile_id: activeId || undefined }
+    : { type: "auth", pin, device_name: name, client_version: "deck-web", active_profile_id: activeId || undefined };
   if (DEMO) { sock = DEMO.deck(onMessage); sock.send(hello); return; }
   const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
   sock = { send: (m) => ws.readyState === 1 && ws.send(JSON.stringify(m)) };
@@ -146,7 +155,7 @@ function onMessage(m) {
   switch (m.type) {
     case "auth_ok":
       connected = true; retry = 1000; rejected = false;
-      try { localStorage.setItem(PIN_KEY, pin); } catch (_) {}
+      if (!CAST) { try { localStorage.setItem(PIN_KEY, pin); } catch (_) {} }
       $("login").hidden = true; $("app").hidden = false;
       $("server").textContent = m.server_name;
       profiles = m.profiles; activeId = m.active_profile_id; canGoBack = false;
@@ -154,7 +163,7 @@ function onMessage(m) {
       setConn(true); render(); break;
     case "auth_error":
       rejected = true;
-      try { localStorage.removeItem(PIN_KEY); } catch (_) {}
+      if (!CAST) { try { localStorage.removeItem(PIN_KEY); } catch (_) {} }
       showLogin(m.message || "That PIN didn't work."); break;
     case "profiles_updated":
       profiles = m.profiles;
@@ -274,15 +283,28 @@ function toggleFull() {
 $("full-btn").onclick = toggleFull;
 $("keys-btn").onclick = () => { $("grid").classList.toggle("keys"); $("keys-btn").style.color = $("grid").classList.contains("keys") ? "var(--y)" : ""; };
 if (DEMO) $("edit-link").href = "index.html";
-if (matchMedia("(pointer: coarse)").matches) $("result-text").textContent = "Tap a pad to run it";
+if (CAST || matchMedia("(pointer: coarse)").matches) $("result-text").textContent = "Tap a pad to run it";
+if (CAST) {
+  // Some cast displays deliver raw touches without synthesising clicks: turn a tap into a click.
+  let t0 = null;
+  addEventListener("touchstart", (e) => { const t = e.changedTouches[0]; t0 = { x: t.clientX, y: t.clientY }; }, { passive: true });
+  addEventListener("touchend", (e) => {
+    const t = e.changedTouches[0], el = e.target.closest && e.target.closest(".pad[data-id], [data-id], #back-btn");
+    if (!el || !t0 || Math.hypot(t.clientX - t0.x, t.clientY - t0.y) > 12) return;
+    e.preventDefault(); // stops the browser's own click, so a tap never presses twice
+    el.click();
+  }, { passive: false });
+}
 
 // ---------------------------------------------------------------- start
 function showLogin(msg) {
   $("app").hidden = true; $("login").hidden = false;
-  $("login-err").textContent = msg || ""; $("pin").focus();
+  $("login-err").textContent = msg || "";
+  if (!CAST) $("pin").focus();
 }
 $("login-form").onsubmit = (e) => { e.preventDefault(); pin = $("pin").value.trim(); rejected = false; connect(); };
 (async () => {
+  if (CAST) { connect(); return; }
   try {
     const info = DEMO ? DEMO.info() : await fetch("/api/info").then((r) => r.json());
     pin = info.pin || null; // only given to a browser on the PC itself

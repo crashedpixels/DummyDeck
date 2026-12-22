@@ -375,7 +375,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const SWATCHES = ["#ef4444", "#f97316", "#f2c21b", "#22c55e", "#14b8a6", "#3b82f6", "#6366f1", "#a855f7", "#ec4899", "#475569"];
 const APP_LOOK = {
   obs: ["#302e31", "OBS"], vts: ["#e0527f", "VTS"], dummytuber: ["#f2c21b", "DT"], twitch: ["#9146ff", "TW"],
-  discord: ["#5865f2", "DC"], goxlr: ["#e2483d", "GX"], goxlr_app: ["#3b3f45", "GX"], streamerbot: ["#2f80ed", "SB"],
+  discord: ["#5865f2", "DC"], goxlr: ["#e2483d", "GX"], goxlr_app: ["#3b3f45", "GX"], streamerbot: ["#2f80ed", "SB"], nesthub: ["#4285f4", "NH"],
 };
 const TYPE_INFO = {
   hotkey: { label: "Keys", ph: "ctrl+shift+m", hint: "Join keys with +. Named keys: enter, escape, tab, space, f1–f24, arrows, media_play_pause, media_next, media_previous, volume_up/down/mute. cmd/win/super = the OS key." },
@@ -1071,6 +1071,10 @@ function card(i) {
   const fields = i.fields.map((f) => {
     const id = `int-${i.name}-${f.key}`;
     const val = i.settings[f.key] ?? "";
+    if (f.kind === "checkbox") {
+      return `<label class="row" style="gap:8px;min-height:38px;margin-top:8px;font-size:14px;color:var(--muted)" for="${id}"><input id="${id}" data-field="${esc(f.key)}" type="checkbox"${val ? " checked" : ""}> ${esc(f.label)}</label>`
+        + (f.help ? `<div class="hint">${esc(f.help)}</div>` : "");
+    }
     const type = f.secret ? "password" : f.kind === "number" ? "number" : "text";
     return `<label class="f" for="${id}">${esc(f.label)}</label><input id="${id}" data-field="${esc(f.key)}" type="${type}" value="${esc(val)}"${f.secret && val ? ' placeholder="(saved)"' : ""}>`
       + (f.help ? `<div class="hint">${esc(f.help)}</div>` : "");
@@ -1097,7 +1101,7 @@ function updateCardTo(c, i) {
 }
 async function saveInt(c, i) {
   const settings = {};
-  c.querySelectorAll("[data-field]").forEach((el) => (settings[el.dataset.field] = el.value));
+  c.querySelectorAll("[data-field]").forEach((el) => (settings[el.dataset.field] = el.type === "checkbox" ? el.checked : el.value));
   const enabled = c.querySelector("[data-enabled]").checked;
   try {
     const d = await api("PUT", `/api/integrations/${i.name}`, { enabled, settings });

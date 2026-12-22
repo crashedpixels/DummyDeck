@@ -480,3 +480,50 @@ class SchemaTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CastKeyTests(ServerTestCase):
+    """The Nest Hub's cast link carries a deck-only key, never the PIN."""
+
+    KEY = "cast-key-0123456789abcdef"
+
+    async def asyncSetUp(self) -> None:
+        await super().asyncSetUp()
+        self.app.config["cast_key"] = self.KEY
+
+    async def test_cast_key_opens_the_deck(self) -> None:
+        c = await self.ws()
+        await c.send({"type": "auth", "cast_key": self.KEY, "device_name": "Office display"})
+        msg = await c.recv()
+        self.assertEqual(msg["type"], "auth_ok", msg)
+        self.assertEqual(self.app.phones()[0]["device_name"], "Office display")
+        await c.send({"type": "press", "button_id": "bad"})
+        self.assertEqual((await c.recv())["type"], "action_result")
+
+    async def test_cast_key_is_refused_for_studio_and_wrong_keys(self) -> None:
+        c = await self.ws()
+        await c.send({"type": "auth", "cast_key": self.KEY, "client": "studio"})
+        msg = await c.recv()
+        self.assertEqual(msg["code"], "invalid_pin")
+        c = await self.ws()
+        await c.send({"type": "auth", "cast_key": "stale"})
+        msg = await c.recv()
+        self.assertIn("cast link is out of date", msg["message"])
+        # Nor does it work as a PIN, on the WebSocket or the REST API.
+        c = await self.ws()
+        await c.send({"type": "auth", "pin": self.KEY})
+        self.assertEqual((await c.recv())["code"], "invalid_pin")
+        status, _ = await self.http("GET", "/api/profiles", {"X-DummyDeck-Pin": self.KEY})
+        self.assertIn(status, (401, 429))  # refused (by now also rate-limited: 3 wrong tries)
+
+    async def test_cast_url_and_key_generation(self) -> None:
+        self.app.port = 8790
+        url = self.app.cast_deck_url("Office display", "10.0.0.9")
+        self.assertEqual(url, f"http://10.0.0.9:8790/deck#cast={self.KEY}&name=Office%20display")
+        self.assertEqual(self.app.cast_deck_url("Hub", "fe80::1").split("/deck")[0], "http://[fe80::1]:8790")
+        path = Path(self.tmp.name) / "config.json"
+        first = srv.load_or_create_config(path)
+        self.assertGreaterEqual(len(first["cast_key"]), 16)
+        self.assertNotEqual(first["cast_key"], first["pin"])
+        self.assertEqual(srv.load_or_create_config(path)["cast_key"], first["cast_key"])
+        self.assertNotEqual(srv.load_or_create_config(path, reset_pin=True)["cast_key"], first["cast_key"])

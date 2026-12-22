@@ -17,6 +17,7 @@ from .base import SECRET_MASK, Integration, IntegrationError
 from .discord import DiscordIntegration
 from .dummytuber import DummyTuberIntegration
 from .goxlr import GoXLRAppIntegration, GoXLRUtilityIntegration
+from .nesthub import NestHubIntegration
 from .obs import OBSIntegration
 from .streamerbot import StreamerBotIntegration
 from .twitch import TwitchIntegration
@@ -35,6 +36,7 @@ REGISTRY: Dict[str, Type[Integration]] = {
         GoXLRUtilityIntegration,
         GoXLRAppIntegration,
         StreamerBotIntegration,
+        NestHubIntegration,
     )
 }
 
@@ -50,8 +52,11 @@ class IntegrationManager:
         save: Callable[[Dict[str, Dict[str, Any]]], None],
         on_change: Optional[Callable[[], Awaitable[None]]] = None,
         registry: Optional[Dict[str, Type[Integration]]] = None,
+        deck_url: Optional[Callable[[str, str], str]] = None,
     ) -> None:
         self._save = save
+        # Builds the browser-deck link a cast display opens: deck_url(device_name, host_override).
+        self.deck_url = deck_url or (lambda name, host="": f"http://{host or '127.0.0.1'}:8790/deck")
         self.on_change = on_change
         self.registry = registry or REGISTRY
         self.instances: Dict[str, Integration] = {
@@ -90,7 +95,8 @@ class IntegrationManager:
                 except (TypeError, ValueError):
                     raise ValueError(f"{f.label} must be a number") from None
             elif f.kind == "checkbox":
-                value = bool(value)
+                # JSON true/false from Studio; tolerate "false"/"0"/"off" from hand-written requests.
+                value = value if isinstance(value, bool) else str(value).strip().lower() in {"1", "true", "yes", "on"}
             else:
                 value = str(value).strip()
             clean[key] = value

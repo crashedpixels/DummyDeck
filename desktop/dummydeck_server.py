@@ -34,7 +34,7 @@ from wsproto import accept_key as ws_accept_key
 from wsproto import encode_frame as ws_encode_frame
 from wsproto import read_frame as ws_read_frame
 
-SERVER_VERSION = "1.6.0"
+SERVER_VERSION = "1.7.0"
 
 
 log = logging.getLogger("dummydeck.server")
@@ -133,6 +133,10 @@ def load_or_create_config(path: Path, reset_pin: bool = False) -> Dict[str, Any]
     if reset_pin or not str(config.get("pin", "")).strip():
         config["pin"] = f"{secrets.randbelow(900000) + 100000}"
         changed = True
+    if reset_pin or len(str(config.get("cast_key", ""))) < 16:
+        # Deck-only key for cast links (Nest Hub): can press pads, never edit, never the PIN.
+        config["cast_key"] = secrets.token_urlsafe(18)
+        changed = True
 
     if changed:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -201,6 +205,7 @@ class DummyDeckServer:
             settings=dict(config.get("integrations") or {}),
             save=self._save_integrations,
             on_change=self._on_integrations_change,
+            deck_url=self.cast_deck_url,
         )
         self.executor = ActionExecutor(allow_shell=allow_shell, integrations=self.integrations)
         self._last_integrations = ""
@@ -399,6 +404,20 @@ class DummyDeckServer:
     def pin_matches(self, supplied: str) -> bool:
         return bool(supplied) and secrets.compare_digest(supplied.encode(), self.pin.encode())
 
+    def cast_key_matches(self, supplied: str) -> bool:
+        key = str(self.config.get("cast_key", ""))
+        return bool(supplied) and bool(key) and secrets.compare_digest(supplied.encode(), key.encode())
+
+    def cast_deck_url(self, device_name: str, host: str = "") -> str:
+        """Browser-deck link for a cast display. The key rides in the #fragment, so it is never sent in HTTP requests."""
+        from urllib.parse import quote
+
+        host = host.strip() or get_lan_ips()[0]
+        if ":" in host and not host.startswith("["):
+            host = f"[{host}]"
+        frag = f"cast={quote(str(self.config.get('cast_key', '')))}&name={quote(device_name)}"
+        return f"http://{host}:{self.port}/deck#{frag}"
+
     @staticmethod
     def supplied_pin(headers: Dict[str, str]) -> str:
         pin = (headers.get("x-dummydeck-pin") or headers.get("x-opendeck-pin") or "").strip()
@@ -574,10 +593,20 @@ class DummyDeckServer:
                 )
                 await client.close(4029, "Rate limited")
                 return False
-            if not self.pin_matches(str(msg.get("pin", "")).strip()):
+            cast_key = str(msg.get("cast_key", "")).strip()
+            if cast_key:
+                # Cast displays get the deck only: never Config Studio's live channel.
+                ok = msg.get("client") != "studio" and self.cast_key_matches(cast_key)
+            else:
+                ok = self.pin_matches(str(msg.get("pin", "")).strip())
+            if not ok:
                 self.limiter.failure(client.remote_ip)
                 await client.send_json(
-                    {"type": "auth_error", "code": "invalid_pin", "message": "Invalid pairing PIN"}
+                    {
+                        "type": "auth_error",
+                        "code": "invalid_pin",
+                        "message": "This cast link is out of date. Cast again from DummyDeck." if cast_key else "Invalid pairing PIN",
+                    }
                 )
                 await client.close(4001, "Invalid PIN")
                 return False

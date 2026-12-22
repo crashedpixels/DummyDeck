@@ -1,6 +1,6 @@
 # DummyDeck: Project Status
 
-_Last updated: 2026-12-18 (v1.6.0)._ This file tracks what works, how it was checked, and what's next. DummyDeck was called "OpenDeck" up to v1.1; it was renamed because an established open-source project already uses that name.
+_Last updated: 2026-12-22 (v1.7.0)._ This file tracks what works, how it was checked, and what's next. DummyDeck was called "OpenDeck" up to v1.1; it was renamed because an established open-source project already uses that name.
 
 ## TL;DR
 
@@ -28,6 +28,7 @@ Integrations are set up in Config Studio → Integrations. The setup guide is [`
 | GoXLR Utility | WebSocket, port 14564 | Fader and cough mute, effects, profile, mic profile, volume | ✅ | Medium |
 | GoXLR App (official) | Stands in for the Stream Deck plugin on port 6805 | Profile, routing | — | Lower (reverse-engineered) |
 | Streamer.bot | WebSocket, port 8080 | Run any action | — | Medium |
+| Nest Hub (Cast displays) | Google Cast + DashCast (pychromecast) | Shows the deck on the display; Cast deck on/off | ✅ casting | Medium (touch pass-through unverified) |
 
 ---
 
@@ -49,6 +50,14 @@ Integrations are set up in Config Studio → Integrations. The setup guide is [`
 ---
 
 ## History
+
+### v1.7
+- **Nest Hub:** shows the browser deck on a Google Nest Hub or other Cast display, in place of a phone. It's a new integration (Config Studio → Integrations → Nest Hub, needs `pip install pychromecast`).
+  - **Keeps it on screen:** casts on start and re-casts when the display drops back to its clock. A **Cast deck** pad lights up while it's showing. It can mute the cast chime, and it lists the displays it sees when the name is wrong.
+  - **Cast key:** the display gets a deck-only key in the link's #fragment, never the PIN. The key can't open Config Studio or the REST API, and wrong keys count towards the rate limit.
+  - **Cast mode in the browser deck:** no keyboard hints, full-screen or edit buttons. Taps work even if the display sends raw touches only (one tap is one press). An outdated link explains itself instead of asking for a PIN.
+- **Studio:** integration settings can now be checkboxes. The server reads `"false"`/`"off"` as off.
+- 7 new Nest Hub tests (simulated display) and 3 cast-key tests: 85 desktop tests.
 
 ### v1.6
 - **Browser deck** (`/deck`): use DummyDeck with no phone, on the PC or any browser (including iPhone and iPad).

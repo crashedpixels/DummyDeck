@@ -710,3 +710,161 @@ class StudioChannelTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# --------------------------------------------------------------------------- Nest Hub (Cast)
+
+import types  # noqa: E402
+from unittest import mock  # noqa: E402
+
+from integrations import nesthub as nesthub_mod  # noqa: E402
+
+
+class FakeCast:
+    """Stands in for pychromecast.Chromecast: a display that runs one app at a time."""
+
+    def __init__(self, name: str) -> None:
+        self.name = name
+        self.app_id = None
+        self.status = types.SimpleNamespace(volume_level=0.6)
+        self.loaded: List[str] = []
+        self.volumes: List[float] = []
+        self.quits = 0
+        self.disconnected = False
+        self.handlers: List[Any] = []
+
+    def wait(self, timeout=None):
+        return None
+
+    def register_handler(self, h):
+        h.cast = self
+        self.handlers.append(h)
+
+    def set_volume(self, v):
+        self.volumes.append(v)
+        self.status.volume_level = v
+
+    def quit_app(self, timeout=None):
+        self.quits += 1
+        self.app_id = None
+
+    def disconnect(self, timeout=None):
+        self.disconnected = True
+
+
+class FakeDashCast:
+    def __init__(self) -> None:
+        self.cast = None
+
+    def load_url(self, url, *, force=False, reload_seconds=0, callback_function=None):
+        assert force, "the deck refuses iframes, so DashCast must load it as the page"
+        self.cast.loaded.append(url)
+        self.cast.app_id = nesthub_mod.DASHCAST_APP_ID
+
+
+def fake_pychromecast(casts: List[FakeCast]):
+    stopped: List[Any] = []
+    pc = types.ModuleType("pychromecast")
+    pc.discovery = types.SimpleNamespace(stop_discovery=lambda b: stopped.append(b))
+    pc.get_chromecasts = lambda timeout=None: (list(casts), "browser-all")
+    pc.get_listed_chromecasts = lambda friendly_names=None, discovery_timeout=None: (
+        [c for c in casts if c.name in (friendly_names or [])],
+        "browser-listed",
+    )
+    controllers = types.ModuleType("pychromecast.controllers")
+    dashcast = types.ModuleType("pychromecast.controllers.dashcast")
+    dashcast.DashCastController = FakeDashCast
+    pc.stopped = stopped
+    return {"pychromecast": pc, "pychromecast.controllers": controllers, "pychromecast.controllers.dashcast": dashcast}
+
+
+class NestHubTests(Base):
+    async def asyncSetUp(self) -> None:
+        await super().asyncSetUp()
+        self.mgr.deck_url = lambda name, host="": f"http://{host or '192.168.1.5'}:8790/deck#cast=KEY&name={name}"
+        self.hub = FakeCast("Office display")
+        self.casts = [self.hub, FakeCast("Kitchen display")]
+        self.modules = fake_pychromecast(self.casts)
+        patches = [
+            mock.patch.dict(sys.modules, self.modules),
+            mock.patch.object(nesthub_mod, "STATE_POLL_SECONDS", 0.02),
+            mock.patch.object(nesthub_mod.NestHubIntegration, "min_interval", 0),
+        ]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+
+    async def test_missing_package_says_how_to_install(self) -> None:
+        with mock.patch.dict(sys.modules, {"pychromecast": None}):
+            nh = await self.enable("nesthub", device="Office display")
+            await wait_until(lambda: nh.status == "error")
+        self.assertIn("pip install pychromecast", nh.status_message)
+
+    async def test_lists_displays_when_name_empty_or_wrong(self) -> None:
+        nh = await self.enable("nesthub")
+        await wait_until(lambda: nh.status == "error")
+        self.assertIn("Found: Kitchen display, Office display", nh.status_message)
+        nh = await self.enable("nesthub", device="Lounge")
+        await wait_until(lambda: nh.status == "error" and "Lounge" in nh.status_message)
+        self.assertIn("'Lounge' not found. Found: Kitchen display, Office display", nh.status_message)
+        self.assertIn("browser-listed", self.modules["pychromecast"].stopped)
+
+    async def test_auto_cast_toggle_and_light(self) -> None:
+        nh = await self.enable("nesthub", device="Office display")
+        await wait_until(lambda: nh.connected and nh.state.get("casting"))
+        self.assertEqual(self.hub.loaded, ["http://192.168.1.5:8790/deck#cast=KEY&name=Office display"])
+        self.assertEqual(nh.status_message, "Showing the deck")
+        pad = {"type": "nesthub", "op": "cast", "mode": "toggle"}
+        self.assertTrue(self.mgr.button_state(pad))
+
+        res = await self.mgr.execute(pad)
+        self.assertTrue(res.ok, res.message)
+        self.assertEqual(res.message, "Stopped casting to Office display")
+        self.assertEqual(self.hub.quits, 1)
+        self.assertFalse(self.mgr.button_state(pad))
+        await asyncio.sleep(0.1)
+        self.assertEqual(len(self.hub.loaded), 1, "the watchdog must not undo a deliberate stop")
+
+        res = await self.mgr.execute(dict(pad, mode="on"))
+        self.assertEqual(res.message, "Casting the deck to Office display")
+        self.assertEqual(len(self.hub.loaded), 2)
+        self.assertTrue(self.mgr.button_state(pad))
+
+    async def test_watchdog_recasts_and_address_override(self) -> None:
+        nh = await self.enable("nesthub", device="Office display", address="10.0.0.9", interval=0)
+        await wait_until(lambda: nh.state.get("casting"))
+        self.assertTrue(self.hub.loaded[0].startswith("http://10.0.0.9:8790/deck#"))
+        self.hub.app_id = "E8C28D3C"  # the display went back to its photo frame
+        await wait_until(lambda: len(self.hub.loaded) == 2)
+        await wait_until(lambda: nh.state.get("casting"))
+
+    async def test_no_auto_cast_no_watch(self) -> None:
+        nh = await self.enable("nesthub", device="Office display", auto_cast=False)
+        await wait_until(lambda: nh.connected)
+        await asyncio.sleep(0.1)
+        self.assertEqual(self.hub.loaded, [])
+        self.assertEqual(nh.status_message, "Connected, not casting")
+        nh = await self.enable("nesthub", auto_cast=True, watch=False)
+        await wait_until(lambda: nh.state.get("casting"))
+        self.hub.app_id = None
+        await asyncio.sleep(0.1)
+        self.assertEqual(len(self.hub.loaded), 1)
+
+    async def test_mute_chime_restores_volume(self) -> None:
+        with mock.patch.object(nesthub_mod.time, "sleep", lambda s: None):
+            nh = await self.enable("nesthub", device="Office display", mute_on_cast=True)
+            await wait_until(lambda: nh.state.get("casting"))
+        self.assertEqual(self.hub.volumes, [0.0, 0.6])
+
+    async def test_turning_off_takes_deck_off_display(self) -> None:
+        nh = await self.enable("nesthub", device="Office display")
+        await wait_until(lambda: nh.state.get("casting"))
+        await self.mgr.update("nesthub", False, {})
+        self.assertEqual(self.hub.quits, 1)
+        self.assertTrue(self.hub.disconnected)
+        self.assertEqual(nh.status, "disabled")
+
+    async def test_checkbox_settings_parse_text(self) -> None:
+        nh = await self.enable("nesthub", device="Office display", auto_cast="false", watch="on")
+        self.assertIs(nh.settings["auto_cast"], False)
+        self.assertIs(nh.settings["watch"], True)

@@ -57,6 +57,8 @@ The client must authenticate within **15 seconds** **(1.1)**, or the server clos
 
 `active_profile_id` is optional **(1.1)**. A reconnecting client sends it to get back to the page it was on.
 
+**Cast displays (1.7).** Instead of `pin`, a client may send `"cast_key"`: the deck-only key in `config.json`, which the Nest Hub integration puts in the link it casts (`/deck#cast=<key>&name=<display>`; the key stays in the URL fragment, so it never appears in HTTP requests). It gives the same deck access as the PIN, but is refused with `"client": "studio"` and is never accepted by the REST API. A wrong key gets `auth_error` with code `invalid_pin` and counts towards the rate limit. `--reset-pin` regenerates it.
+
 On success:
 
 ```json

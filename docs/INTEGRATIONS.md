@@ -84,6 +84,20 @@ Only **profile changes** and the **routing table** are supported. They're the pa
 2. If you turned on authentication there, copy the password into DummyDeck.
 3. The action list in Config Studio is filled from Streamer.bot.
 
+## Nest Hub (Google Cast displays)
+Shows the deck on a Google Nest Hub, Nest Hub Max or other Cast display, so it can sit on your desk in place of a phone. It works without the Android app.
+
+1. On the PC: `pip install pychromecast`, then restart DummyDeck. This is the only integration that needs an extra package.
+2. In Config Studio → Integrations → **Nest Hub**, type the display's name exactly as the Google Home app shows it (e.g. `Office display`), turn it on and press **Save & connect**. If you leave the name empty, the card lists the displays it can see.
+3. The deck appears on the display. DummyDeck re-casts it within 30 seconds if the display goes back to its clock or photo frame (turn off **Re-cast** to stop that).
+4. Optional pad: **Nest Hub → Cast deck** (toggle, on or off). It lights up while the deck is showing. **Mute the cast chime** silences the sound a display makes when casting starts.
+
+Good to know:
+- **Touch:** taps on the deck press pads if your display passes touches through to cast pages. Google doesn't guarantee this for DashCast (the public "show a web page" Cast app DummyDeck uses), so **test it on your display**. If taps don't register, the display still works as a live status screen: page tabs, pads and their ON lights stay in sync.
+- **Security:** the display gets a deck-only **cast key**, never your PIN. The key can press pads but can't open Config Studio or change anything. `--reset-pin` replaces the PIN and the key; re-cast afterwards.
+- **Network:** the display must reach the PC on port 8790. If the deck doesn't load, allow that port in the PC's firewall, or set **This PC's address** when the PC has several network adapters (VPNs and virtual machines add them).
+- Turning the integration off, or quitting DummyDeck, takes the deck off the display.
+
 ---
 
 ## How well each one is tested
@@ -94,6 +108,7 @@ Every integration is tested automatically against a simulated version of the app
   - Discord RPC: documented, but Discord's approval rules for testers change from time to time.
   - Streamer.bot's WebSocket handshake.
   - GoXLR Utility: built from its source code and its own Stream Deck plugin.
+- **Medium:** Nest Hub. DummyDeck's side is tested against a simulated display, and the cast page was checked in a browser at the Nest Hub's 1024×600 size with touch input. A real display, and whether its touch input reaches the page, still need checking.
 - **Lower:** the official GoXLR App. The protocol is reverse-engineered by the community and not documented.
 
 If something doesn't work with your real app, the card's message and the server log (`--verbose`) show what was sent and why it failed.

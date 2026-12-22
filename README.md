@@ -93,7 +93,7 @@ These are all set up in Config Studio's pad editor:
 
 ## App Integrations
 
-DummyDeck connects directly to **OBS Studio, VTube Studio, DummyTuber, Twitch, Discord, GoXLR (GoXLR Utility and the official GoXLR App) and Streamer.bot**. It talks to the same APIs Elgato's Stream Deck plugins use. Buttons such as the live scene, a muted mic or an active expression **light up on your phone**.
+DummyDeck connects directly to **OBS Studio, VTube Studio, DummyTuber, Twitch, Discord, GoXLR (GoXLR Utility and the official GoXLR App) and Streamer.bot**, and can show the deck on a **Google Nest Hub** (or other Cast display) instead of a phone. It talks to the same APIs Elgato's Stream Deck plugins use. Buttons such as the live scene, a muted mic or an active expression **light up on your phone**.
 
 Set them up in **Config Studio → Integrations**. Step-by-step setup for each app is in [`docs/INTEGRATIONS.md`](docs/INTEGRATIONS.md).
 
@@ -148,7 +148,7 @@ DummyDeck is licensed under the **GNU GPL v3** (see `LICENSE`). It started from 
 - `desktop/actions.py`: cross-platform action executor.
 - `desktop/profiles.py`: profile validation and storage.
 - `desktop/discovery.py`: UDP LAN discovery responder.
-- `desktop/integrations/`: app integrations (OBS, VTube Studio, DummyTuber, Twitch, Discord, GoXLR, Streamer.bot).
+- `desktop/integrations/`: app integrations (OBS, VTube Studio, DummyTuber, Twitch, Discord, GoXLR, Streamer.bot, Nest Hub).
 - `desktop/wsproto.py`: standard-library WebSocket client and server code.
 - `docs/INTEGRATIONS.md`: setup guide for each app.
 - `desktop/static/index.html`: Config Studio.

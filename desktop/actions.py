@@ -4,8 +4,9 @@ Every backend is tried in order of reliability for the current OS:
 
 * Windows: native ``SendInput`` through ``ctypes`` (standard library, no install needed).
 * macOS:   ``osascript`` / System Events key codes (needs Accessibility permission).
-* Linux:   ``playerctl`` / ``pactl`` for media and volume, then ``xdotool`` (X11) or
-           ``wtype`` (Wayland, wlroots compositors), then ``pyautogui``.
+* Linux:   D-Bus for media keys and, on Wayland, for keys and text (GNOME, KDE); X's own XTest on X11.
+           ``pactl`` / ``wpctl``, part of the sound system, for the volume. ``xdotool`` and ``wtype``
+           are only used where those don't work, such as ``wtype`` on Sway and Hyprland.
 
 ``pyautogui`` is always the last resort when it is installed.
 """
@@ -24,7 +25,11 @@ import urllib.parse
 import urllib.request
 import webbrowser
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Callable, Dict, List, Optional, Sequence
+
+import dbusproto
+import linux_keys
+import mpris
 
 log = logging.getLogger("dummydeck.actions")
 
@@ -332,9 +337,16 @@ def _is_wayland() -> bool:
 class ActionExecutor:
     """Executes DummyDeck button actions on Windows, macOS and Linux."""
 
-    def __init__(self, allow_shell: bool = False, integrations: Any = None) -> None:
+    def __init__(self, allow_shell: bool = False, integrations: Any = None,
+                 load_token: Callable[[], str] = lambda: "", save_token: Callable[[str], None] = lambda _token: None) -> None:
         self.allow_shell = allow_shell
         self.integrations = integrations  # IntegrationManager, for app action types
+        self._media = mpris.MediaKeys()
+        self._x11: Optional[linux_keys.X11Keyboard] = None
+        self._portal = linux_keys.PortalKeyboard(load_token, save_token)
+
+    async def close(self) -> None:
+        await self._portal.close()
 
     # Separated so tests can stub out process execution.
     def _run(self, cmd: List[str], timeout: float = 5) -> subprocess.CompletedProcess:
@@ -355,6 +367,10 @@ class ActionExecutor:
         value = action.get("value", "")
 
         try:
+            if action_type in {"hotkey", "text"} and SYSTEM == "linux":
+                res = await self._linux_builtin(action_type, str(value))
+                if res is not None:
+                    return res
             if action_type == "hotkey":
                 return await asyncio.to_thread(self._exec_hotkey, str(value))
             if action_type == "url":
@@ -451,10 +467,45 @@ class ActionExecutor:
             return res
         return ActionResult(False, f"'{combo}' needs pyautogui on macOS (pip install pyautogui)")
 
+    async def _linux_builtin(self, kind: str, value: str) -> Optional[ActionResult]:
+        """What Linux desktops can do by themselves. None: not on this one."""
+        if kind == "text":
+            if not value:
+                return None
+            chords, done = linux_keys.text_chords(value), f"Typed {len(value)} chars"
+        else:
+            keys = parse_combo(value)
+            if len(keys) == 1 and keys[0] in mpris.METHODS:
+                try:
+                    player = await self._media.press(keys[0])
+                    return ActionResult(True, f"Media: {player}") if player else ActionResult(False, "No music player is open")
+                except (OSError, dbusproto.DBusError, asyncio.TimeoutError) as exc:
+                    log.info("Media key over D-Bus: %s", exc)
+            if len(keys) == 1 and keys[0] in MEDIA_KEYS and (self._which("pactl") or self._which("wpctl")):
+                return None
+            chords, done = [[linux_keys.keysym(k) for k in keys]], f"Pressed {value}"
+        try:
+            await self._send_linux_keys(chords, typing=kind == "text")
+        except linux_keys.NotAllowed as exc:
+            return ActionResult(False, str(exc))
+        except linux_keys.Unsupported as exc:
+            log.info("Built-in keys: %s", exc)
+            return None
+        if kind == "text" and _is_wayland() and not value.isascii():
+            done += " (the desktop skips characters your keyboard layout doesn't have)"
+        return ActionResult(True, done)
+
+    async def _send_linux_keys(self, chords: List[List[int]], typing: bool) -> None:
+        if _is_wayland():
+            await self._portal.send(chords)
+            return
+        if self._x11 is None:
+            self._x11 = linux_keys.X11Keyboard()
+        await asyncio.to_thread(self._x11.send, chords, typing)
+
     def _hotkey_linux(self, combo: str, keys: List[str]) -> ActionResult:
-        mods, main = _split(keys)
-        if not mods and len(main) == 1 and main[0] in MEDIA_KEYS:
-            res = self._media_linux(main[0])
+        if len(keys) == 1 and keys[0] in MEDIA_KEYS:
+            res = self._volume_linux(keys[0])
             if res is not None:
                 return res
         if not _is_wayland() and self._which("xdotool"):
@@ -464,13 +515,15 @@ class ActionExecutor:
         res = self._hotkey_pyautogui(combo, keys)
         if res is not None:
             return res
-        hint = "wtype" if _is_wayland() else "xdotool"
-        return ActionResult(False, f"Install {hint} (or pyautogui) to press '{combo}' on Linux")
+        return ActionResult(False, self._no_keys_message())
 
-    def _media_linux(self, key: str) -> Optional[ActionResult]:
-        if key in {"playpause", "nexttrack", "prevtrack", "stop"} and self._which("playerctl"):
-            verb = {"playpause": "play-pause", "nexttrack": "next", "prevtrack": "previous", "stop": "stop"}[key]
-            return self._run_ok(["playerctl", verb], f"Media: {verb}")
+    @staticmethod
+    def _no_keys_message() -> str:
+        if _is_wayland():
+            return "This desktop has no built-in way to press keys for other apps. On Sway and Hyprland, install wtype"
+        return "No desktop session to press keys in"
+
+    def _volume_linux(self, key: str) -> Optional[ActionResult]:
         if key in {"volumeup", "volumedown", "volumemute"}:
             if self._which("pactl"):
                 if key == "volumemute":
@@ -556,10 +609,10 @@ class ActionExecutor:
                 return self._run_ok(["wtype", "--", text], done)
         if pyautogui is not None:
             if not text.isascii():
-                return ActionResult(False, "pyautogui can only type ASCII; install xdotool/wtype for Unicode")
+                return ActionResult(False, "pyautogui can only type ASCII")
             pyautogui.write(text, interval=0.01)
             return ActionResult(True, done)
-        return ActionResult(False, "Install xdotool/wtype (Linux) or pyautogui to type text")
+        return ActionResult(False, self._no_keys_message() if SYSTEM == "linux" else "Install pyautogui to type text")
 
     # ---- shell
 

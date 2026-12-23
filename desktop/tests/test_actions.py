@@ -7,6 +7,7 @@ import http.server
 import json
 import subprocess
 import sys
+import tempfile
 import threading
 import unittest
 from pathlib import Path
@@ -14,6 +15,8 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import dbusproto  # noqa: E402
+import linux_keys  # noqa: E402
 import actions  # noqa: E402
 from actions import ActionExecutor, parse_combo  # noqa: E402
 from profiles import ProfileStore  # noqa: E402
@@ -73,8 +76,10 @@ class KeyMappingTests(unittest.TestCase):
 
 
 class FakeExecutor(ActionExecutor):
-    def __init__(self, tools=(), **kw) -> None:
+    def __init__(self, tools=(), sent=None, **kw) -> None:
         super().__init__(**kw)
+        self.sent = sent
+        self._media = mock.Mock(press=mock.AsyncMock(return_value="spotify"))
         self.tools = set(tools)
         self.commands = []
 
@@ -84,6 +89,11 @@ class FakeExecutor(ActionExecutor):
     def _run(self, cmd, timeout=5):
         self.commands.append(cmd)
         return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    async def _send_linux_keys(self, chords, typing):  # never press keys on the computer the tests run on
+        if self.sent is None:
+            raise linux_keys.Unsupported("test")
+        self.sent += chords
 
 
 @mock.patch.object(actions, "SYSTEM", "linux")
@@ -101,11 +111,31 @@ class LinuxExecutorTests(unittest.TestCase):
 
             os.environ.pop(k, None)
 
-    def test_media_prefers_playerctl(self) -> None:
-        ex = FakeExecutor(tools={"playerctl", "xdotool"})
+    def test_media_keys_go_to_the_player(self) -> None:
+        ex = FakeExecutor()
         res = run(ex.execute({"type": "hotkey", "value": "media_play_pause"}))
-        self.assertTrue(res.ok)
-        self.assertEqual(ex.commands, [["playerctl", "play-pause"]])
+        self.assertEqual((res.ok, res.message), (True, "Media: spotify"))
+        ex._media.press.assert_awaited_once_with("playpause")
+        ex._media.press.return_value = None
+        self.assertFalse(run(ex.execute({"type": "hotkey", "value": "media_next"})).ok)
+        # Without D-Bus it's a key like any other
+        ex = FakeExecutor(sent=[])
+        ex._media.press.side_effect = OSError("no bus")
+        self.assertTrue(run(ex.execute({"type": "hotkey", "value": "media_next"})).ok)
+        self.assertEqual(ex.sent, [[0x1008FF17]])
+
+    def test_nothing_to_install(self) -> None:
+        ex = FakeExecutor(tools={"xdotool"}, sent=[])
+        for action, chords in (
+            ({"type": "hotkey", "value": "ctrl+shift+m"}, [[0xFFE3, 0xFFE1, ord("m")]]),
+            ({"type": "hotkey", "value": "volume_up"}, [[0x1008FF13]]),
+            ({"type": "hotkey", "value": "f13"}, [[0xFFCA]]),
+            ({"type": "text", "value": "aé✓\r\n"}, [[0x61], [0xE9], [0x01002713], [0xFF0D]]),
+        ):
+            ex.sent = []
+            self.assertTrue(run(ex.execute(action)).ok)
+            self.assertEqual(ex.sent, chords)
+        self.assertEqual(ex.commands, [])
 
     def test_volume_falls_back_to_wpctl(self) -> None:
         ex = FakeExecutor(tools={"wpctl"})
@@ -125,15 +155,113 @@ class LinuxExecutorTests(unittest.TestCase):
         run(ex.execute({"type": "text", "value": "héllo ✓"}))
         self.assertEqual(ex.commands, [["wtype", "--", "héllo ✓"]])
 
-    def test_no_tools_gives_install_hint(self) -> None:
-        res = run(FakeExecutor().execute({"type": "hotkey", "value": "ctrl+c"}))
-        self.assertFalse(res.ok)
-        self.assertIn("xdotool", res.message)
+    def test_no_way_to_press_keys(self) -> None:
+        import os
+
+        self.assertIn("No desktop session", run(FakeExecutor().execute({"type": "hotkey", "value": "ctrl+c"})).message)
+        os.environ["WAYLAND_DISPLAY"] = "wayland-0"
+        self.assertIn("wtype", run(FakeExecutor().execute({"type": "text", "value": "x"})).message)
 
     def test_bad_key_reports_error(self) -> None:
         res = run(FakeExecutor(tools={"xdotool"}).execute({"type": "hotkey", "value": "ctrl+nope"}))
         self.assertFalse(res.ok)
         self.assertIn("Unknown key", res.message)
+
+
+class FakePortalBus:
+    """A session bus with a desktop that has (or lacks) the remote desktop portal."""
+
+    def __init__(self, answer=0, portal=True) -> None:
+        self.answer, self.portal = answer, portal  # 0: allowed, 1: cancelled, None: nobody answers
+        self.keys, self.tokens = [], []
+
+    async def on_client(self, reader, writer) -> None:
+        try:
+            await reader.readline()
+            writer.write(b"OK 0\r\n")
+            await reader.readline()
+            self.writer = writer
+            while True:
+                msg = await dbusproto.read_message(reader)
+                member, reply = msg.fields["member"], ("", ())
+                if member == "Hello":
+                    reply = ("s", (":1.42",))
+                elif msg.fields.get("interface") == linux_keys.REMOTE and not self.portal:
+                    writer.write(dbusproto.encode(dbusproto.ERROR, 1, "s", ("No such interface",), reply_to=msg.serial, error="x.UnknownMethod"))
+                    continue
+                elif member == "NotifyKeyboardKeysym":
+                    self.keys.append(tuple(msg.body[2:]))
+                elif member in {"CreateSession", "SelectDevices", "Start"}:
+                    options = msg.body[-1]
+                    path = f"{linux_keys.PORTAL_PATH}/request/1_42/{options['handle_token']}"
+                    reply = ("o", (path,))
+                    code, results = 0, {}
+                    if member == "CreateSession":
+                        results = {"session_handle": ("s", "/session/1")}
+                    elif member == "SelectDevices":
+                        self.tokens.append(options.get("restore_token"))
+                    else:
+                        code, results = self.answer, {"devices": ("u", 1), "restore_token": ("s", f"token{len(self.tokens)}")}
+                    if code is not None:
+                        # Before the reply, as can happen
+                        writer.write(dbusproto.encode(dbusproto.SIGNAL, 1, "ua{sv}", (code, results), path=path, member="Response", interface="r"))
+                writer.write(dbusproto.encode(dbusproto.REPLY, 1, *reply, reply_to=msg.serial))
+        except (EOFError, ConnectionError):
+            pass
+        finally:
+            writer.close()
+
+    def end_session(self) -> None:
+        self.writer.write(dbusproto.encode(dbusproto.SIGNAL, 1, path="/session/1", member="Closed", interface="s"))
+
+
+@unittest.skipUnless(sys.platform.startswith("linux"), "Linux only")
+class PortalKeyboardTests(unittest.IsolatedAsyncioTestCase):
+    async def use(self, bus: FakePortalBus) -> linux_keys.PortalKeyboard:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        server = await asyncio.start_unix_server(bus.on_client, tmp.name + "/bus")
+        self.addCleanup(server.close)
+        env = mock.patch.dict("os.environ", {"DBUS_SESSION_BUS_ADDRESS": f"unix:path={tmp.name}/bus"})
+        env.start()
+        self.addCleanup(env.stop)
+        self.saved = []
+        keyboard = linux_keys.PortalKeyboard(lambda: self.saved[-1] if self.saved else "", self.saved.append)
+        self.addAsyncCleanup(keyboard.close)
+        return keyboard
+
+    async def test_asks_once_and_remembers(self) -> None:
+        bus = FakePortalBus()
+        keyboard = await self.use(bus)
+        await keyboard.send([[0xFFE3, 0x61], [0x62]])
+        self.assertEqual(bus.keys, [(0xFFE3, 1), (0x61, 1), (0x61, 0), (0xFFE3, 0), (0x62, 1), (0x62, 0)])
+        await keyboard.send([[0x63]])
+        self.assertEqual((bus.tokens, self.saved), ([None], ["token1"]))
+        bus.end_session()  # the user stopped it in the desktop's menu
+        for _ in range(100):
+            if not keyboard._session:
+                break
+            await asyncio.sleep(0.01)
+        await keyboard.send([[0x64]])
+        self.assertEqual((bus.tokens, self.saved), ([None, "token1"], ["token1", "token2"]))
+
+    async def test_refused_unanswered_and_missing(self) -> None:
+        bus = FakePortalBus(answer=1)
+        keyboard = await self.use(bus)
+        with self.assertRaises(linux_keys.NotAllowed):
+            await keyboard.send([[0x61]])
+        bus.answer = None
+        with mock.patch.object(linux_keys, "ANSWER_SECONDS", 0.3):
+            first = asyncio.create_task(keyboard.send([[0x61]]))
+            await asyncio.sleep(0.1)
+            with self.assertRaisesRegex(linux_keys.NotAllowed, "is asking"):
+                await keyboard.send([[0x61]])
+            with self.assertRaisesRegex(linux_keys.NotAllowed, "Nobody"):
+                await first
+        bus.portal = False
+        with self.assertRaises(linux_keys.Unsupported):
+            await keyboard.send([[0x61]])
+        self.assertEqual(bus.keys, [])
 
 
 @mock.patch.object(actions, "SYSTEM", "darwin")

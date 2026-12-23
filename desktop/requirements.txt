@@ -1,6 +1,6 @@
 # Optional. The DummyDeck server runs on the Python 3 standard library alone.
 # pyautogui is used as a fallback when no native key tool is available
-# (macOS media transport keys; Linux without xdotool/wtype).
+# (macOS media transport keys).
 pyautogui>=0.9.54
 # Nest Hub / Google Cast displays (Config Studio > Integrations > Nest Hub).
 pychromecast>=14

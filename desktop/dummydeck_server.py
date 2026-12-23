@@ -300,7 +300,10 @@ class DummyDeckServer:
         self._game_lock = asyncio.Lock()  # a game's end waits until its start is dealt with
         self._tasks: Set[asyncio.Task] = set()
         self._pad_pictures: Set[str] = set()  # images made by pads, deleted once replaced
-        self.executor = ActionExecutor(allow_shell=allow_shell, integrations=self.integrations)
+        self.executor = ActionExecutor(
+            allow_shell=allow_shell, integrations=self.integrations,
+            load_token=lambda: str(self.config.get("keyboard_permission") or ""), save_token=self._save_keyboard_permission,
+        )
         self._last_integrations = ""
         self.limiter = limiter or AuthRateLimiter()
         hostname = (socket.gethostname() or "").lower()
@@ -532,6 +535,10 @@ class DummyDeckServer:
                 await self._send_page_or_drop(client)
         await self.push_button_steps()
         return res
+
+    def _save_keyboard_permission(self, token: str) -> None:
+        self.config["keyboard_permission"] = token
+        self.save_config(self.config)
 
     def _start(self, work: Any) -> None:
         task = asyncio.get_running_loop().create_task(work)
@@ -1355,6 +1362,7 @@ async def run_server(args: argparse.Namespace) -> None:
         async with server:
             await server.serve_forever()
     finally:
+        await app.executor.close()
         await app.integrations.stop_all()
         if discovery is not None:
             discovery.close()

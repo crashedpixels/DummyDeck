@@ -497,7 +497,9 @@ class FakeSessionBus:
             while True:
                 msg = await dbusproto.read_message(reader)
                 member, answer = msg.fields["member"], ("", ())
-                if member == "ListNames":
+                if member == "Hello":
+                    answer = ("s", (":1.4",))
+                elif member == "ListNames":
                     answer = ("as", (["org.freedesktop.DBus", *self.players],))
                 elif member == "GetNameOwner":
                     answer = ("s", (self.players[msg.body[0]]["owner"],))
@@ -505,7 +507,7 @@ class FakeSessionBus:
                     p = next(p for p in self.players.values() if p["owner"] == msg.fields["destination"])
                     meta = {"mpris:length": ("x", 1), "xesam:title": ("s", p["title"]), "xesam:artist": ("as", p["artists"]), "mpris:artUrl": ("s", p.get("cover", ""))}
                     answer = ("a{sv}", ({"CanPlay": ("b", True), "Volume": ("d", 0.5), "PlaybackStatus": ("s", p["status"]), "Metadata": ("a{sv}", meta)},))
-                elif member not in {"Hello", "AddMatch"}:
+                elif member != "AddMatch":
                     self.calls.append((msg.fields["destination"], member))
                     if member == "Previous":
                         writer.write(dbusproto.encode(dbusproto.ERROR, 1, "s", ("no such song",), reply_to=msg.serial, error="org.x.Failed"))

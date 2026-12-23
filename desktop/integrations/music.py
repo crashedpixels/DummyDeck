@@ -14,14 +14,10 @@ from typing import Any, Dict, List, Optional
 
 import dbusproto
 from actions import USER_AGENT, ActionResult
+from mpris import IGNORED, PATH, PLAYER, PREFIX, PROPERTIES, app_name, list_players
 
 from .base import Integration, IntegrationError, Op
 
-PREFIX = "org.mpris.MediaPlayer2."
-PATH = "/org/mpris/MediaPlayer2"
-PLAYER = "org.mpris.MediaPlayer2.Player"
-PROPERTIES = "org.freedesktop.DBus.Properties"
-IGNORED = {PREFIX + "playerctld"}  # repeats another player
 MAX_COVER_BYTES = 1536 * 1024
 VERBS = {"play": ("PlayPause", "Play/pause"), "next": ("Next", "Next song"), "previous": ("Previous", "Previous song")}
 
@@ -77,13 +73,8 @@ class MusicIntegration(Integration):
         # Listen first, so no change is missed in between
         await bus.match(f"type='signal',interface='{PROPERTIES}',member='PropertiesChanged',path='{PATH}'")
         await bus.match(f"type='signal',sender='{dbusproto.BUS}',member='NameOwnerChanged',arg0namespace='{PREFIX[:-1]}'")
-        for name in (await self._ask_bus("ListNames"))[0]:
-            if name.startswith(PREFIX) and name not in IGNORED:
-                try:
-                    owner = (await self._ask_bus("GetNameOwner", "s", name))[0]
-                except dbusproto.DBusError:
-                    continue  # just closed
-                await self._read_player(owner, name)
+        for owner, name in await list_players(bus):
+            await self._read_player(owner, name)
         self.set_status("connected")
         self._show()
         while (msg := await bus.signals.get()) is not None:
@@ -99,10 +90,6 @@ class MusicIntegration(Integration):
                 await self._read_player(sender, self._players[sender]["name"])
             self._show()
         raise ConnectionError("the session bus closed the connection")
-
-    async def _ask_bus(self, member: str, signature: str = "", *args: Any) -> List[Any]:
-        assert self._bus is not None
-        return await self._bus.call(dbusproto.BUS, "/org/freedesktop/DBus", dbusproto.BUS, member, signature, *args)
 
     async def _read_player(self, owner: str, name: str) -> None:
         """Read all of it: some players only announce that something changed, not what."""
@@ -166,8 +153,7 @@ class MusicIntegration(Integration):
         try:
             await self._bus.call(self.state["owner"], PATH, PLAYER, method)
         except (dbusproto.DBusError, asyncio.TimeoutError) as exc:
-            name = self.state.get("name", PREFIX)[len(PREFIX):].split(".")[0]
-            return ActionResult(False, f"{name}: {exc or 'did not react'}")
+            return ActionResult(False, f"{app_name(self.state.get('name', PREFIX))}: {exc or 'did not react'}")
         return ActionResult(True, message)
 
     async def options(self) -> Dict[str, List[str]]:

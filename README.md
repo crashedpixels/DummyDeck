@@ -24,7 +24,7 @@ Nothing else to install: it carries its own Python and the Nest Hub support. A s
 
 - Settings, pages and images live in `~/.local/share/dummydeck` (button **Settings folder**), so they survive updates. The log is `server.log` there.
 - Run `./DummyDeck-…AppImage --server` to run only the server in a terminal (no window). Any other option, such as `--port 8791` or `--allow-shell`, goes to the server.
-- Linux key sending still uses the system's own tools (`xdotool` on X11, `wtype` on Wayland, `playerctl` for media keys).
+- Sending keys needs nothing extra either, except on Sway and Hyprland (see [below](#how-keys-and-text-are-sent)).
 - If it doesn't start with a FUSE error, run it with `--appimage-extract-and-run`, or install your distribution's `fuse3` package.
 
 To build it: `packaging/appimage/build.sh <portable-python-3.12-dir> <appimagetool> [runtime]` (details in the script).
@@ -47,12 +47,15 @@ Config Studio also works from another device on your network: open `http://<pc-i
 
 ### How keys and text are sent
 
-| OS | Hotkeys and media keys | Typing text | Setup needed |
+| OS | Hotkeys | Typing text | Setup needed |
 |---|---|---|---|
 | **Windows** | Native `SendInput` | Native, full Unicode | None |
 | **macOS** | `osascript` key codes; volume via AppleScript | `osascript` | Allow your terminal in *System Settings → Privacy & Security → Accessibility*. Play/next/previous keys need `pip install pyautogui`. |
-| **Linux (X11)** | `xdotool`; media via `playerctl`, volume via `pactl`/`wpctl` | `xdotool`, full Unicode | `sudo apt install xdotool playerctl` |
-| **Linux (Wayland)** | `wtype` (wlroots compositors such as Sway or Hyprland); media and volume as above | `wtype` | `sudo apt install wtype playerctl`. GNOME and KDE don't support `wtype`. |
+| **Linux (GNOME or KDE on Wayland)** | The desktop's remote desktop portal, over D-Bus | Same; characters your keyboard layout doesn't have are skipped | The desktop asks once. Allow it and leave **Remember** on. |
+| **Linux (X11)** | X's own XTest | XTest, full Unicode | None |
+| **Linux (Sway, Hyprland and similar)** | `wtype` | `wtype` | Install `wtype`: these desktops have no portal for this. |
+
+On Linux, media keys go straight to the player over D-Bus, and the volume is set with `wpctl` or `pactl`, which come with the sound system.
 
 `pyautogui` (`pip install -r desktop/requirements.txt`) is used as a fallback wherever the native tool is missing.
 
@@ -177,6 +180,7 @@ DummyDeck is licensed under the **GNU GPL v3** (see `LICENSE`). It started from 
 - `desktop/discovery.py`: UDP LAN discovery responder.
 - `desktop/integrations/`: app integrations (OBS, VTube Studio, DummyTuber, DummyPSC, DummyLauncher, Twitch, Discord, GoXLR, Streamer.bot, Home Assistant, music players, Nest Hub).
 - `desktop/dbusproto.py`: standard-library D-Bus client (music players).
+- `desktop/linux_keys.py`, `desktop/mpris.py`: key presses and media keys on Linux.
 - `desktop/wsproto.py`: standard-library WebSocket client and server code.
 - `docs/INTEGRATIONS.md`: setup guide for each app.
 - `desktop/static/index.html`: Config Studio.

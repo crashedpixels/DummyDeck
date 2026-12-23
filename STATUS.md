@@ -138,7 +138,7 @@ Integrations are set up in Config Studio → Integrations. The setup guide is [`
 - No TLS: LAN or VPN only.
 - Discord: each user creates their own Discord app and is a tester on it; voice changes revert when DummyDeck disconnects.
 - GoXLR App (official): only profile and routing; it can't run while Elgato's Stream Deck software is open.
-- Wayland: `wtype` only works on wlroots compositors.
+- Wayland: Sway, Hyprland and similar need `wtype` for hotkeys and text. GNOME and KDE skip typed characters the keyboard layout doesn't have.
 - macOS: play, next and previous media keys need pyautogui.
 - Integration settings (passwords, tokens) are stored in plain text in `desktop/config.json`.
 

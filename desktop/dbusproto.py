@@ -172,6 +172,7 @@ class SessionBus:
 
     def __init__(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         self._reader, self._writer = reader, writer
+        self.name = ""  # our own address, like ":1.42"
         self._serial = 0
         self._pending: Dict[int, asyncio.Future] = {}
         self.signals: "asyncio.Queue[Optional[Message]]" = asyncio.Queue()
@@ -194,7 +195,7 @@ class SessionBus:
                     raise ConnectionError("the session bus refused the connection")
                 writer.write(b"BEGIN\r\n")
                 bus._task = asyncio.get_running_loop().create_task(bus._read_loop())
-                await bus.call(BUS, "/org/freedesktop/DBus", BUS, "Hello")
+                bus.name = (await bus.ask("Hello"))[0]
             except BaseException:
                 await bus.close()
                 raise
@@ -244,5 +245,9 @@ class SessionBus:
         finally:
             del self._pending[serial]
 
+    async def ask(self, member: str, signature: str = "", *args: Any) -> List[Any]:
+        """Call a method of the bus itself."""
+        return await self.call(BUS, "/org/freedesktop/DBus", BUS, member, signature, *args)
+
     async def match(self, rule: str) -> None:
-        await self.call(BUS, "/org/freedesktop/DBus", BUS, "AddMatch", "s", rule)
+        await self.ask("AddMatch", "s", rule)

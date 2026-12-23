@@ -11,6 +11,7 @@ import org.json.JSONObject
 import org.dummydeck.app.BuildConfig
 import org.dummydeck.app.model.DeckJsonParser
 import org.dummydeck.app.model.DeckProfile
+import org.dummydeck.app.model.LiveInfo
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -35,6 +36,9 @@ class DeckSocketClient(
 
         /** Which step each cycle pad runs next, keyed "profileId/buttonId". */
         fun onButtonSteps(steps: Map<String, Int>)
+
+        /** Live text and pictures for pads; each one replaces the last. */
+        fun onLive(live: LiveInfo)
 
         /** Wrong PIN or locked out. Retrying automatically would only make it worse. */
         fun onAuthRejected(message: String)
@@ -159,6 +163,7 @@ class DeckSocketClient(
                 if (pid.isNotBlank()) listener.onSetProfile(pid, json.optBoolean("can_go_back", false))
             }
             "button_steps" -> listener.onButtonSteps(DeckJsonParser.parseSteps(json.optJSONObject("steps")))
+            "live" -> listener.onLive(DeckJsonParser.parseLive(json))
             "button_states" -> listener.onButtonStates(DeckJsonParser.parseStates(json.optJSONObject("states")))
             "action_result" -> {
                 listener.onActionResult(

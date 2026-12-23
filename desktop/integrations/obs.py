@@ -47,6 +47,12 @@ class OBSIntegration(Integration):
         "studio_transition": Op("Studio mode: transition"),
     }
 
+    live = {"scene": "OBS scene"}
+    triggers = {"stream": "Streaming in OBS", "record": "Recording in OBS"}
+
+    def live_value(self, token: str) -> Optional[str]:
+        return self.state.get("scene")
+
     def __init__(self, manager, settings) -> None:
         super().__init__(manager, settings)
         self.ws: Optional[wsproto.WebSocketConnection] = None

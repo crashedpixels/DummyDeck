@@ -372,13 +372,25 @@ class DummyPSCTests(Base):
             config.update(body)
             return status(h, body, q)
 
-        srv, _ = http_fake({("GET", "/api/status"): status, ("POST", "/api/config"): update})
+        def combos(h, body, q):
+            if q.get("after") == "7":
+                return 200, {"seq": 8, "combos": ["ps+triangle"]}
+            if q.get("after"):
+                threading.Event().wait(1)
+            return 200, {"seq": int(q.get("after", 7)), "combos": []}
+
+        srv, _ = http_fake({("GET", "/api/status"): status, ("POST", "/api/config"): update, ("GET", "/api/combos"): combos})
         self.servers.append(srv)
+        pressed: List[str] = []
+        self.mgr.on_combo = pressed.append
         psc = await self.enable("dummypsc", port=srv.server_address[1])
         await wait_until(lambda: psc.connected)
 
         def pad(op, **kw):
             return {"type": "dummypsc", "op": op, **kw}
+
+        await wait_until(lambda: pressed == ["ps+triangle"])
+        self.assertEqual(self.mgr.live_text("battery"), "15%")
 
         self.assertTrue(self.mgr.button_state(pad("battery")))  # 15% is low
         self.assertEqual((await self.mgr.execute(pad("battery"))).message, "DualSense: 15%")
@@ -406,43 +418,102 @@ class DummyPSCTests(Base):
         self.assertEqual(config["lightbar_color"], "#112233")
 
 
-class DeckyCordTests(Base):
-    async def test_voice_state_and_code(self) -> None:
-        voice = {"ok": True, "discord": True, "mute": False, "deaf": False, "channel": None, "channels": ["Lab / General"]}
+class HomeAssistantTests(Base):
+    async def test_switches_scenes_and_live_text(self) -> None:
+        states = {"light.studio": "off", "sensor.temp": "21.5", "scene.live": "unknown"}
+        calls: List[Dict[str, Any]] = []
+        conns: List[wsproto.WebSocketConnection] = []
 
-        def state(h, body, q):
-            if h.headers.get("X-DeckyCord-Code") != "abc":
-                return 401, {"ok": False, "error": "Wrong code"}
-            return 200, voice
+        def described(entity):
+            unit = {"unit_of_measurement": "°C"} if entity == "sensor.temp" else {}
+            return {"entity_id": entity, "state": states[entity], "attributes": {"friendly_name": entity.split(".")[1].title(), **unit}}
 
-        def action(h, body, q):
-            if body["type"] == "mute":
-                voice["mute"] = body["on"]
-            elif body["type"] == "join":
-                voice["channel"] = body["channel"]
-            else:
-                return 200, {"ok": False, "error": "Not in a voice channel"}
-            return 200, {**voice, "message": "done"}
+        async def handler(conn, target):
+            self.assertEqual(target, "/api/websocket")
+            await conn.send_json({"type": "auth_required"})
+            if (await conn.recv_json())["access_token"] != "tok":
+                await conn.send_json({"type": "auth_invalid"})
+                return
+            await conn.send_json({"type": "auth_ok"})
+            conns.append(conn)
+            last = 0
+            while True:
+                msg = await conn.recv_json()
+                self.assertGreater(msg["id"], last)
+                last = msg["id"]
+                result = [described(e) for e in states] if msg["type"] == "get_states" else None
+                if msg["type"] == "call_service":
+                    calls.append(msg)
+                await conn.send_json({"id": msg["id"], "type": "result", "success": True, "result": result})
+                if msg["type"] == "call_service" and msg["domain"] == "homeassistant":
+                    states["light.studio"] = "on" if msg["service"] == "turn_on" else "off"
+                    await conn.send_json({"id": 1, "type": "event", "event": {"data": {"entity_id": "light.studio", "new_state": described("light.studio")}}})
 
-        srv, _ = http_fake({("GET", "/api/state"): state, ("POST", "/api/action"): action})
-        self.servers.append(srv)
-        dc = await self.enable("deckycord", host="127.0.0.1", port=srv.server_address[1])
-        await wait_until(lambda: dc.status == "needs setup")
-        dc = await self.enable("deckycord", code="nope")
-        await wait_until(lambda: dc.status == "error")
-        self.assertIn("Wrong code", dc.status_message)
-        dc = await self.enable("deckycord", code="ABC ")
-        await wait_until(lambda: dc.connected)
-        mute = {"type": "deckycord", "op": "mute", "mode": "toggle"}
-        self.assertFalse(self.mgr.button_state(mute))
-        self.assertTrue((await self.mgr.execute(mute)).ok)
-        self.assertTrue(self.mgr.button_state(mute))
-        voice["mute"] = False  # changed on the Steam Deck
-        await wait_until(lambda: not self.mgr.button_state(mute))
-        join = {"type": "deckycord", "op": "join", "channel": "lab / general"}
-        await self.mgr.execute(join)
-        self.assertTrue(self.mgr.button_state(join))
-        self.assertIn("Not in a voice", (await self.mgr.execute({"type": "deckycord", "op": "leave"})).message)
+        server, port = await ws_server(handler)
+        self.servers.append(server)
+        ha = await self.enable("homeassistant", url=f"http://127.0.0.1:{port}/", token="wrong")
+        await wait_until(lambda: ha.status == "error")
+        ha = await self.enable("homeassistant", token="tok")
+        await wait_until(lambda: ha.connected)
+        light = {"type": "homeassistant", "op": "switch", "entity": "light.studio", "mode": "toggle"}
+        self.assertFalse(self.mgr.button_state(light))
+        self.assertEqual((await self.mgr.execute(light)).message, "Studio on")
+        await wait_until(lambda: self.mgr.button_state(light) is True)
+        await self.mgr.execute({"type": "homeassistant", "op": "light", "entity": "light.studio", "color": "#ff8000", "brightness": 150})
+        self.assertEqual(calls[-1]["service_data"], {"rgb_color": [255, 128, 0], "brightness_pct": 100})
+        self.assertTrue((await self.mgr.execute({"type": "homeassistant", "op": "run", "entity": "scene.live"})).ok)
+        self.assertEqual((calls[-1]["domain"], calls[-1]["target"]), ("scene", {"entity_id": "scene.live"}))
+        self.assertFalse((await self.mgr.execute({"type": "homeassistant", "op": "run", "entity": "light.studio"})).ok)
+        self.assertEqual(self.mgr.live_text("ha:sensor.temp"), "21.5°C")
+        self.assertEqual(self.mgr.live_text("ha:sensor.gone"), "–")
+        self.assertIsNone(self.mgr.live_text("nonsense"))
+
+    def test_addresses(self) -> None:
+        from integrations.homeassistant import websocket_url
+        self.assertEqual(websocket_url("homeassistant.local"), "ws://homeassistant.local:8123/api/websocket")
+        self.assertEqual(websocket_url("http://10.0.0.5:8123/"), "ws://10.0.0.5:8123/api/websocket")
+        self.assertEqual(websocket_url("https://ha.example.com"), "wss://ha.example.com/api/websocket")
+
+
+@unittest.skipIf(sys.platform == "win32", "Linux only")
+class MusicTests(Base):
+    async def test_follows_the_player(self) -> None:
+        tmp = Path(tempfile.mkdtemp())
+        cover = tmp / "a cover.png"
+        cover.write_bytes(b"\x89PNG\r\n\x1a\nx")
+        lines = tmp / "lines"
+        os.mkfifo(lines)
+        script = tmp / "playerctl"
+        script.write_text(f'#!/bin/sh\nif [ "$1" = --follow ]; then exec cat "{lines}"; fi\necho "$@" >> "{tmp}/calls"\n')
+        script.chmod(0o755)
+        old = os.environ["PATH"]
+        os.environ["PATH"] = f"{tmp}:{old}"
+        self.addCleanup(os.environ.__setitem__, "PATH", old)
+        music = await self.enable("music")
+        out = await asyncio.to_thread(lines.open, "w")
+        self.addCleanup(out.close)
+
+        def line(*fields):
+            out.write("\x1f".join(fields) + "\n")
+            out.flush()
+
+        play = {"type": "music", "op": "play"}
+        line("spotify", "Playing", "Song: A | B", "Band", cover.as_uri())
+        await wait_until(lambda: self.mgr.live_picture(play) is not None)
+        self.assertEqual(self.mgr.live_picture(play), cover.read_bytes())
+        self.assertIsNone(self.mgr.live_picture({"type": "music", "op": "next"}))
+        self.assertEqual((self.mgr.live_text("song"), self.mgr.live_text("artist")), ("Song: A | B", "Band"))
+        self.assertTrue(self.mgr.button_state(play))
+        self.assertTrue((await self.mgr.execute({"type": "music", "op": "next"})).ok)
+        self.assertEqual((tmp / "calls").read_text(), "--player spotify next\n")
+        line("spotify", "Paused", "Song: A | B", "Band", "")
+        await wait_until(lambda: self.mgr.button_state(play) is False)
+        self.assertIsNone(self.mgr.live_picture(play))
+        out.write("\n")  # the player closed
+        out.flush()
+        await wait_until(lambda: self.mgr.live_text("song") == "–")
+        self.assertFalse((await self.mgr.execute(play)).ok)
+        self.assertTrue(music.connected)
 
 
 class DummyLauncherTests(Base):
@@ -532,7 +603,7 @@ class TwitchTests(Base):
             return h.headers.get("Authorization") == "Bearer acc2" and h.headers.get("Client-Id") == "cid"
 
         def streams(h, body, q):
-            return 200, {"data": [{"id": "s1"}] if auth_ok(h) else []}
+            return 200, {"data": [{"id": "s1", "viewer_count": 12}] if auth_ok(h) else []}
 
         def chat_get(h, body, q):
             return 200, {"data": [dict(chat)]}
@@ -556,7 +627,18 @@ class TwitchTests(Base):
             seen["chat"] = body
             return 200, {"data": [{"is_sent": True}]}
 
+        def games(h, body, q):
+            return 200, {"data": [{"id": "g1", "name": "Portal 2"}] if q["name"] == "Portal 2" else []}
+
+        def search(h, body, q):
+            return 200, {"data": [{"id": "g9", "name": "Hades II"}, {"id": "g2", "name": "Hades"}]}
+
+        def channels(h, body, q):
+            seen["category"] = body["game_id"]
+            return 200, None
+
         srv, url = http_fake({
+            ("GET", "/helix/games"): games, ("GET", "/helix/search/categories"): search, ("PATCH", "/helix/channels"): channels,
             ("POST", "/oauth2/device"): device, ("POST", "/oauth2/token"): token, ("GET", "/oauth2/validate"): validate,
             ("GET", "/helix/streams"): streams, ("GET", "/helix/chat/settings"): chat_get,
             ("PATCH", "/helix/chat/settings"): chat_patch, ("POST", "/helix/clips"): clips,
@@ -586,6 +668,18 @@ class TwitchTests(Base):
         self.assertIn("no Twitch channel", missing.message)
         await self.mgr.execute({"type": "twitch", "op": "chat", "message": "hello chat"})
         self.assertEqual(seen["chat"], {"broadcaster_id": "42", "sender_id": "42", "message": "hello chat"})
+
+        self.assertEqual(self.mgr.live_text("viewers"), "12")
+        launcher = self.mgr.instances["dummylauncher"]
+        category = {"type": "twitch", "op": "category_game", "fallback": ""}
+        self.assertIn("unchanged", (await self.mgr.execute(category)).message)
+        for title, want in (("Portal 2™", "g1"), ("Hades - Deluxe Edition", "g2")):
+            launcher.state = {"games": {"k": title}, "running": ["k"]}
+            res = await self.mgr.execute(category)
+            self.assertTrue(res.ok, res.message)
+            self.assertEqual(seen["category"], want)
+        launcher.state = {"games": {"k": "Unheard Of"}, "running": ["k"]}
+        self.assertFalse((await self.mgr.execute(category)).ok)
 
         emote = {"type": "twitch", "op": "chat_mode", "chat_mode": "emote_mode", "mode": "toggle"}
         self.assertFalse(self.mgr.button_state(emote))
@@ -703,13 +797,19 @@ class DiscordTests(Base):
         tmp = tempfile.mkdtemp()
         sock_path = os.path.join(tmp, "discord-ipc-0")
         voice = {"mute": False, "deaf": False, "mode": {"type": "VOICE_ACTIVITY"}}
+        others: List[Dict[str, Any]] = [{"user": {"id": "9"}, "voice_state": {"self_mute": True}}]  # in the voice channel
+        writers: List[Any] = []
 
         async def send(writer, op, payload):
             data = json.dumps(payload).encode()
             writer.write(struct.pack("<II", op, len(data)) + data)
             await writer.drain()
 
+        async def voice_event(evt, person):
+            await send(writers[-1], 1, {"cmd": "DISPATCH", "evt": evt, "data": person})
+
         async def on_client(reader, writer):
+            writers.append(writer)
             try:
                 _, hs = await discord_mod.read_packet(reader)
                 assert hs == {"v": 1, "client_id": "cid"}
@@ -725,7 +825,7 @@ class DiscordTests(Base):
                         if args["access_token"] != "at1":
                             await send(writer, 1, {"cmd": cmd, "evt": "ERROR", "nonce": nonce, "data": {"code": 4009, "message": "Invalid token"}})
                             continue
-                        data = {"user": {"username": "crash"}}
+                        data = {"user": {"username": "crash", "id": "42"}}
                     elif cmd == "GET_VOICE_SETTINGS":
                         data = voice
                     elif cmd == "SET_VOICE_SETTINGS":
@@ -733,6 +833,13 @@ class DiscordTests(Base):
                         data = voice
                     elif cmd == "GET_SELECTED_VOICE_CHANNEL":
                         data = None
+                    elif cmd == "GET_GUILDS":
+                        data = {"guilds": [{"id": "g"}]}
+                    elif cmd == "GET_CHANNELS":
+                        data = {"channels": [{"id": "t", "name": "chat", "type": 0}, {"id": "v", "name": "Lounge", "type": 2}]}
+                    elif cmd == "GET_CHANNEL":
+                        assert args == {"channel_id": "v"}
+                        data = {"voice_states": others}
                     await send(writer, 1, {"cmd": cmd, "nonce": nonce, "data": data, "evt": msg.get("evt")})
             except (asyncio.IncompleteReadError, ConnectionError):
                 pass
@@ -769,6 +876,26 @@ class DiscordTests(Base):
         self.assertTrue(self.mgr.button_state({"type": "discord", "op": "ptt"}))
         await self.mgr.execute({"type": "discord", "op": "input_volume", "value": 250})
         self.assertEqual(voice["input"], {"volume": 100})  # clamped
+
+        # A call on another device (DeckyCord): Discord tells us, and only that device can mute it.
+        in_call = {"type": "discord", "op": "in_call"}
+        await wait_until(lambda: "v" in dc.watched and not self.mgr.button_state(in_call))
+        me = {"user": {"id": "42"}, "voice_state": {"self_mute": False}}
+        others.append(me)
+        await voice_event("VOICE_STATE_CREATE", me)
+        await wait_until(lambda: self.mgr.button_state(in_call) is True)
+        self.assertEqual(self.mgr.live_text("voice"), "Lounge")
+        self.assertFalse(self.mgr.button_state(mute))  # that device's mic is on, though this PC is muted
+        await voice_event("VOICE_STATE_UPDATE", {"user": {"id": "42"}, "voice_state": {"self_mute": True}})
+        await wait_until(lambda: self.mgr.button_state(mute) is True)
+        res = await self.mgr.execute(mute)
+        self.assertFalse(res.ok)
+        self.assertIn("another device", res.message)
+        await voice_event("VOICE_STATE_UPDATE", {"user": {"id": "9"}, "voice_state": {"self_mute": False}})
+        others.remove(me)
+        await voice_event("VOICE_STATE_DELETE", me)
+        await wait_until(lambda: self.mgr.button_state(in_call) is False)
+        self.assertTrue(self.mgr.button_state(mute))  # this PC's own setting again, unchanged
 
 
 # --------------------------------------------------------------------------- end to end: phone sees state

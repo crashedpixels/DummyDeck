@@ -124,12 +124,12 @@ const castArgs = new URLSearchParams(location.hash.slice(1));
 const CAST = castArgs.get("cast") ? { key: castArgs.get("cast"), name: castArgs.get("name") || "Cast display" } : null;
 if (CAST) { history.replaceState(null, "", location.pathname); document.documentElement.classList.add("cast"); }
 const KEYS = ["1","2","3","4","5","6","7","8","9","0","q","w","e","r","t","y","u","i","o","p"];
-const APP_TAGS = { obs: "OBS", vts: "VTS", dummytuber: "DT", dummypsc: "PS", dummylauncher: "DL", deckycord: "DK", twitch: "TW", discord: "DC", goxlr: "GX", goxlr_app: "GX", streamerbot: "SB", nesthub: "NH" };
+const APP_TAGS = { obs: "OBS", vts: "VTS", dummytuber: "DT", dummypsc: "PS", dummylauncher: "DL", twitch: "TW", discord: "DC", goxlr: "GX", goxlr_app: "GX", streamerbot: "SB", nesthub: "NH", homeassistant: "HA", music: "♪" };
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const imgUrl = (id) => (DEMO ? DEMO.imageUrl(id) : `/images/${encodeURIComponent(id)}`);
 
-let pin = null, profiles = [], activeId = null, canGoBack = false, states = {}, steps = {};
+let pin = null, profiles = [], activeId = null, canGoBack = false, states = {}, steps = {}, live = { text: {}, images: {} };
 let sock = null, retry = 1000, connected = false, rejected = false;
 
 // ---------------------------------------------------------------- connection (same protocol as the phone app)
@@ -159,7 +159,7 @@ function onMessage(m) {
       $("login").hidden = true; $("app").hidden = false;
       $("server").textContent = m.server_name;
       profiles = m.profiles; activeId = m.active_profile_id; canGoBack = false;
-      states = {}; steps = {};
+      states = {}; steps = {}; live = { text: {}, images: {} };
       setConn(true); render(); break;
     case "auth_error":
       rejected = true;
@@ -176,6 +176,8 @@ function onMessage(m) {
       renderGrid(); break;
     case "button_steps":
       Object.assign(steps, m.steps); renderGrid(); break;
+    case "live":
+      live = { text: m.text || {}, images: m.images || {} }; renderGrid(); break;
     case "action_result":
       showResult(m.ok, m.message); break;
   }
@@ -207,6 +209,8 @@ function lookOf(btn, key) {
   const look = { label: btn.label, icon: btn.icon, color: btn.color, image: btn.image };
   const st = btn.action.type === "cycle" ? (btn.action.steps || [])[(steps[key] || 0) % (btn.action.steps || [1]).length] : null;
   for (const over of [st, states[key] === true ? btn.on : null]) if (over) for (const k of ["label", "icon", "color", "image"]) if (over[k]) look[k] = over[k];
+  look.image = look.image || live.images[key];
+  look.label = (look.label || "").replace(/\{([a-z]+(?::[\w.]+)?)\}/g, (all, t) => live.text[t] ?? all); // "{battery}" -> "74%"
   return look;
 }
 function padHTML(btn, idx, pageId) {

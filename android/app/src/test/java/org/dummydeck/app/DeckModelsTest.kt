@@ -55,6 +55,24 @@ class DeckModelsTest {
     }
 
     @Test
+    fun fillsInLiveTextAndPictures() {
+        val profile = DeckJsonParser.parseProfiles(JSONArray(
+            """[{"id":"p","rows":1,"cols":2,"buttons":[
+                 {"id":"a","row":0,"col":0,"label":"Pad {battery} {what}","on":{"label":"{ha:sensor.temp_1}"},"action":{"type":"dummypsc"}},
+                 {"id":"b","row":0,"col":1,"label":"Own","image":"0123456789abcdef.png","action":{"type":"music"}}]}]"""
+        )).single()
+        val live = DeckJsonParser.parseLive(org.json.JSONObject(
+            """{"text":{"battery":"74%","ha:sensor.temp_1":"21 $ °C"},"images":{"p/a":"aaaaaaaaaaaaaaaa.jpg","p/b":"bbbbbbbbbbbbbbbb.jpg","p/c":"../x"}}"""
+        ))
+        assertEquals(setOf("p/a", "p/b"), live.images.keys)
+        val (a, b) = profile.withLive(live).buttons
+        assertEquals("Pad 74% {what}", a.label)
+        assertEquals("21 $ °C", a.onLook?.label)
+        assertEquals("aaaaaaaaaaaaaaaa.jpg", a.image)
+        assertEquals("0123456789abcdef.png", b.image) // the pad's own picture wins
+    }
+
+    @Test
     fun parsesButtonStates() {
         val states = DeckJsonParser.parseStates(org.json.JSONObject("""{"p/a": true, "p/b": false, "p/c": null}"""))
         assertEquals(mapOf("p/a" to true, "p/b" to false, "p/c" to null), states)

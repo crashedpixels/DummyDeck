@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import re
 from typing import Any, Dict, Optional
 
@@ -11,6 +12,7 @@ from actions import ActionResult
 from .base import MODE_PARAM, Field, Integration, IntegrationError, Op, Param, http_json, mode_target
 
 POLL_SECONDS = 2.0
+COMBO_WAIT_SECONDS = 25  # how long psctrl holds the answer until a combination is pressed
 FLASH_MAX_SECONDS = 60.0
 
 # op -> (psctrl setting, whether "on" means the setting is true, name in messages)
@@ -50,6 +52,7 @@ class DummyPSCIntegration(Integration):
         "hide": Op("Hide real controller", [MODE_PARAM], stateful=True),
         "disconnect": Op("Turn controller off"),
     }
+    live = {"battery": "Controller battery"}
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
@@ -80,13 +83,51 @@ class DummyPSCIntegration(Integration):
             self.changed()
 
     async def session(self) -> None:
-        first = True
+        self._apply(await self._call("GET", "/api/status"))
+        self.set_status("connected")
+        combos = asyncio.get_running_loop().create_task(self._watch_combos())
+        try:
+            while True:
+                await asyncio.sleep(POLL_SECONDS)
+                self._apply(await self._call("GET", "/api/status"))
+        finally:
+            combos.cancel()
+
+    async def _watch_combos(self) -> None:
+        """psctrl answers the moment a combination such as PS + Triangle is pressed."""
+        after: Optional[int] = None
         while True:
-            self._apply(await self._call("GET", "/api/status"))
-            if first:
-                self.set_status("connected")
-                first = False
-            await asyncio.sleep(POLL_SECONDS)
+            try:
+                data = await self._wait_for_combos(after)
+                after = int(data["seq"])
+                for combo in data["combos"]:
+                    self.manager.on_combo(str(combo))
+            except IntegrationError:
+                self.log.info("this DummyPSC is too old to report button combinations")
+                return
+            except (OSError, asyncio.TimeoutError, ValueError, KeyError) as exc:
+                self.log.debug("button combinations: %s", exc)
+                await asyncio.sleep(POLL_SECONDS)
+
+    async def _wait_for_combos(self, after: Optional[int]) -> Dict[str, Any]:
+        # Not http_json: its thread couldn't be interrupted, and would hold up DummyDeck closing.
+        host = str(self.settings["host"])
+        reader, writer = await asyncio.wait_for(asyncio.open_connection(host, int(self.settings["port"])), 5)
+        try:
+            path = "/api/combos" + ("" if after is None else f"?after={after}")
+            writer.write(f"GET {path} HTTP/1.0\r\nHost: {host}\r\n\r\n".encode("ascii"))
+            head, _, body = (await asyncio.wait_for(reader.read(-1), COMBO_WAIT_SECONDS + 5)).partition(b"\r\n\r\n")
+        finally:
+            writer.close()
+        if b" 404 " in head.split(b"\r\n", 1)[0]:
+            raise IntegrationError("no button combinations")
+        return json.loads(body)
+
+    def live_value(self, token: str) -> Optional[str]:
+        level = self.state.get("battery")
+        if not self.state.get("controller") or level is None:
+            return None
+        return f"{level}%" + (" ⚡" if self.state["charging"] else "")
 
     async def _configure(self, **changes: Any) -> None:
         self._apply(await self._call("POST", "/api/config", changes))

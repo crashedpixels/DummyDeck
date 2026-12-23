@@ -13,14 +13,39 @@ DummyDeck reconnects by itself whenever an app is closed and opened again.
 | DummyTuber | Expression (optionally for some seconds), clear, reaction, motion, background, lighting, hold or release a parameter, run rule, avatar picture on the pad, re-center, show/hide UI, post to Discord | Expression active |
 | DummyPSC | Battery level, lightbar color, flash the lightbar, brightness, controller type (Sony/Xbox), rumble, motion sensors, turn off when idle, hide the real controller, turn the controller off | Battery low, that color or type is set, switch is on |
 | DummyLauncher | Start a game from your library | The game is running, however it was started |
-| Twitch | Clip, marker, chat message, title, category, ad, raid, shoutout, chat modes, on-air light | Live, chat mode on |
-| Discord | Mute, deafen, push-to-talk mode, mic and output volume, join or leave a voice channel | Muted, deafened, PTT, in that channel |
-| DeckyCord | Discord on a Steam Deck: mute, deafen, join or leave a voice channel | Muted, deafened, in that channel |
+| Twitch | Clip, marker, chat message, title, category (also the running game's), ad, raid, shoutout, chat modes, on-air light | Live, chat mode on |
+| Discord | Mute, deafen, push-to-talk mode, mic and output volume, join or leave a voice channel, in-call light | Muted, deafened, PTT, in that channel, in a call on any of your devices |
 | GoXLR Utility | Fader mute, mic (cough) mute, effects (FX, megaphone, robot, hard tune), profile, mic profile, volume | Muted, effect on, profile loaded |
 | GoXLR App (official) | Load profile, routing table | (it doesn't report its state) |
 | Streamer.bot | Run any action | — |
+| Home Assistant | Switch devices on/off, light color and brightness, run scenes, scripts, automations and buttons, send events | The device is on |
+| Music | Play/pause with the song's cover on the pad, next, previous | Playing |
 
 Every on/off action has a **Mode**: `toggle`, `on` or `off`. Use `on`/`off` in multi-step sequences so a step always ends in the same state.
+
+## Live text on pads
+Put a name in braces in a pad's label and it shows the current value, e.g. `Pad {battery}` → `Pad 74%`. The pad editor lists the names of the apps you've switched on; click one to add it. A **–** means there's nothing to show right now.
+
+| Write | Shows | From |
+|---|---|---|
+| `{battery}` | Controller battery, ⚡ while charging | DummyPSC |
+| `{game}` | Running game | DummyLauncher |
+| `{viewers}` | Viewers | Twitch |
+| `{voice}` | Voice channel you're in | Discord |
+| `{scene}` | Live scene | OBS Studio |
+| `{song}`, `{artist}` | What's playing | Music |
+| `{ha:sensor.living_room}` | Any entity's state | Home Assistant |
+
+## When something happens
+At the top of **Integrations** you can have a pad pressed, or a page shown, by itself:
+- **Discord:** muted, deafened, in a call. For example, press an avatar expression's pad (Mode **on**) when you mute, and the same expression with Mode **off** when you unmute.
+- **Streaming or recording** in OBS, or **live** on Twitch.
+- **Controller buttons**, through DummyPSC: hold PS, Create/Share, Options or the touchpad and press another button, or just press the mute button. The game gets those buttons too, and Steam has its own uses for the PS button, so Create or the touchpad may suit you better.
+
+The pads can be on any page. A rule that keeps setting itself off is paused after 8 presses in 20 seconds.
+
+## Go live
+In the pad editor, choose **Go live (ready-made sequence)** as the action. It makes a sequence from the apps you've switched on: set the Twitch category to the running game (or Just Chatting), clear the avatar's expressions and re-center it, then start streaming in OBS. Only the stream has to work; the other steps may fail. OBS itself must already be open.
 
 ---
 
@@ -60,13 +85,6 @@ Open DummyLauncher once on this PC so DummyDeck can find it, then enable the int
 
 **When a game starts or ends** (on the DummyLauncher card under Integrations): pick a game, or "Any other game", and what happens when it starts and ends. DummyDeck can show a page on every phone, or press a pad, e.g. one that changes your avatar's expression. **Go back to the page from before** leaves phones alone if someone has moved to another page in the meantime. This works however you start the game: from a pad, DummyLauncher's window, Steam or the app menu. DummyDeck notices within about 4 seconds, and ignores games that were already running when it started.
 
-## DeckyCord
-For Discord on a Steam Deck through DeckyCord. For Discord on this PC, use **Discord** below.
-1. On the Steam Deck: DeckyCord's **Settings → DummyDeck → Allow DummyDeck**.
-2. Here: enter the address and code it shows, then **Save & Connect**.
-
-Muting here also shows on the Steam Deck, and the other way round. The connection is plain HTTP, so use it on your own network only.
-
 ## Twitch
 Twitch requires each tool to have an "application". It's free and takes about two minutes:
 1. Go to https://dev.twitch.tv/console/apps and click **Register Your Application**.
@@ -78,6 +96,8 @@ Twitch requires each tool to have an "application". It's free and takes about tw
 DummyDeck asks for these permissions: clips, stream markers, title/category, ads, raids, chat messages, shoutouts and chat settings. It refreshes its sign-in by itself. Use **Sign out** to revoke it.
 
 ## Discord
+Discord reports mutes, deafens and calls the moment they change, so pads and lights follow whatever you mute with. This includes a call on **another device**, such as a Steam Deck with DeckyCord, as long as it's in a voice channel of a server you're in and Discord's desktop app is open on this PC. DummyDeck watches the first 150 voice channels. Discord lets only the device that's in the call mute it, so a mute pad then lights up but can't change it.
+
 Discord only lets approved apps or up to **50 testers listed on the app** control voice settings over its local API (RPC). Elgato's plugin is approved; DummyDeck works by making **you** a tester of your own app:
 1. Go to https://discord.com/developers/applications and click **New Application** (any name).
 2. Under **OAuth2**:
@@ -110,6 +130,15 @@ Only **profile changes** and the **routing table** are supported. They're the pa
 1. In Streamer.bot: **Servers/Clients → WebSocket Server → Start Server** (default `127.0.0.1:8080`, endpoint `/`). Tick **Auto Start**.
 2. If you turned on authentication there, copy the password into DummyDeck.
 3. The action list in Config Studio is filled from Streamer.bot.
+
+## Home Assistant
+1. In Home Assistant, open your profile (your name, bottom left) → **Security** → **Long-lived access tokens** → **Create token**, and copy it.
+2. In DummyDeck: enter the address you open Home Assistant with, e.g. `http://homeassistant.local:8123`, paste the token, enable, **Save & Connect**.
+
+To have lights react to a raid, going live or a game, make a pad for the scene, then press it from a DummyTuber rule, **When something happens** or a DummyLauncher game rule. **Send event** needs a token from an administrator; your automations can use it as an *event* trigger.
+
+## Music
+Works with Spotify, browsers and most other players on **Linux** through `playerctl`. Install that from your distribution (`sudo apt install playerctl`, `sudo pacman -S playerctl`), then enable the integration. A **Play/pause** pad without its own image shows the song's cover; add `{song}` to its label for the title.
 
 ## Nest Hub (Google Cast displays)
 Shows the deck on a Google Nest Hub, Nest Hub Max or other Cast display, so it can sit on your desk in place of a phone. It works without the Android app.

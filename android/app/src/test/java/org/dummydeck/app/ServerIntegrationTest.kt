@@ -34,6 +34,7 @@ class ServerIntegrationTest {
         }
         override fun onSetProfile(profileId: String, canGoBack: Boolean) { events.add("page:$profileId" + if (canGoBack) ":back" else "") }
         override fun onButtonSteps(steps: Map<String, Int>) { events.add("steps:$steps") }
+        override fun onLive(live: org.dummydeck.app.model.LiveInfo) { events.add("live:${live.text}") }
         override fun onButtonStates(states: Map<String, Boolean?>) { events.add("states:$states") }
         override fun onActionResult(buttonId: String, ok: Boolean, message: String) {
             events.add("result:$buttonId:$ok:$message")

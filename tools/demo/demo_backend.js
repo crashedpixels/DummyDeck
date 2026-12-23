@@ -6,6 +6,7 @@
   let profiles = __PROFILES__;
   const images = __IMAGES__; // id -> data URL (the real server stores files)
   let gameRules = [{ game: "Portal", start: { page: profiles[0].id }, stop: { back: true } }];
+  let triggers = [];
   const cycleAt = {}; // "page/button" -> next step
   const clone = (x) => JSON.parse(JSON.stringify(x));
   const sim = {
@@ -19,7 +20,7 @@
     dummytuber: { expressions: ["Angry", "Shocked", "SmugWink"], reactions: ["bonk", "nod", "shake", "wave", "laugh", "spin_eyes"], motions: ["tour", "sway", "look", "talk", "stop"], backgrounds: ["color", "green", "magenta", "checker"],
       rules: ["Raid!", "Big cheer"], params: ["ParamAngleX", "ParamMouthForm"], lighting: ["Studio"] },
     dummylauncher: { games: ["Portal"] },
-    deckycord: { channels: ["Crash Lab / General", "Crash Lab / Streaming"] },
+    homeassistant: { switchable: ["light.studio", "switch.fan"], lights: ["light.studio"], runnable: ["scene.streaming", "script.raid"] },
     goxlr: { profiles: ["Default", "Gaming", "Podcast"], mic_profiles: ["SM7B", "Broadcast"] },
     goxlr_app: { profiles: ["Default", "Gaming"] },
     streamerbot: { actions: ["Hype Train", "Sound: Airhorn", "First Chatter"] },
@@ -123,6 +124,7 @@
       return { ok: true, id };
     }
     if (path === "/api/game-rules") { if (method === "PUT") gameRules = clone(body.rules); return { rules: clone(gameRules) }; }
+    if (path === "/api/triggers") { if (method === "PUT") triggers = clone(body.triggers); return { triggers: clone(triggers) }; }
     if (path === "/api/integrations") return { integrations: clone(integrations) };
     const m = path.match(/^\/api\/integrations\/([a-z_]+)(?:\/(\w+))?$/);
     if (m) {

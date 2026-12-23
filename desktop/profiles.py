@@ -89,6 +89,10 @@ class ProfileStore:
         if not isinstance(action, dict):
             raise ValueError("Button action must be an object.")
         action_type = str(action.get("type", "")).strip().lower()
+        if action_type == "deckycord":  # its pads go through Discord now
+            op = {"join": "in_call", "leave": "leave_voice"}.get(str(action.get("op")), action.get("op"))
+            action = {k: v for k, v in {**action, "op": op}.items() if k != "channel"}
+            action_type = "discord"
         if action_type not in ALLOWED_ACTION_TYPES and action_type not in INTEGRATION_TYPES:
             raise ValueError(f"Unsupported action type: {action_type!r}")
         if action_type in INTEGRATION_TYPES and not str(action.get("op", "")).strip():

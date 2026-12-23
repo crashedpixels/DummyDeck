@@ -9,6 +9,10 @@ app, so each user creates their own (free) Discord application:
 4. Paste the ID and secret into DummyDeck, enable, and press "Sign in";
    Discord shows an Authorize popup once.
 
+Discord tells us about changes as they happen, so nothing here polls. That includes a call on another
+device, such as DeckyCord on a Steam Deck: this PC's Discord knows who is in the servers' voice channels,
+so we watch those for the user. Only the device in the call can change its own mute.
+
 Discord resets the voice settings an app changed when that app disconnects,
 so DummyDeck keeps the connection open while it runs.
 """
@@ -28,6 +32,9 @@ from actions import ActionResult
 from .base import MODE_PARAM, Field, Integration, IntegrationError, Op, Param, http_json, mode_target
 
 OP_HANDSHAKE, OP_FRAME, OP_CLOSE, OP_PING, OP_PONG = 0, 1, 2, 3, 4
+MAX_WATCHED_CHANNELS = 150
+VOICE_CHANNEL_TYPES = {2, 13}  # voice, stage
+VOICE_STATE_EVENTS = ("VOICE_STATE_CREATE", "VOICE_STATE_UPDATE", "VOICE_STATE_DELETE")
 SCOPES = ["rpc", "rpc.voice.read", "rpc.voice.write"]
 
 
@@ -88,7 +95,10 @@ class DiscordIntegration(Integration):
         "output_volume": Op("Output volume", [Param("value", "Volume (0-200)", kind="number", default="100")]),
         "join_voice": Op("Join voice channel", [Param("channel_id", "Channel ID (Developer Mode > Copy ID)")], stateful=True),
         "leave_voice": Op("Leave voice channel"),
+        "in_call": Op("In-call light (on any of your devices)", stateful=True),
     }
+    live = {"voice": "Discord voice channel"}
+    triggers = {"mute": "Muted in Discord", "deafen": "Deafened in Discord", "in_call": "In a Discord call"}
     TOKEN_URL = "https://discord.com/api/oauth2/token"
 
     def __init__(self, manager, settings) -> None:
@@ -98,6 +108,10 @@ class DiscordIntegration(Integration):
         self.pending: Dict[str, asyncio.Future] = {}
         self.authed = asyncio.Event()
         self.user = ""
+        self.user_id = ""
+        self.watched: Dict[str, str] = {}  # voice channels watched for a call on another device: id -> name
+        self._look: Optional[asyncio.Task] = None
+        self._tasks: set = set()
         self.paths = ipc_paths  # overridable in tests
 
     async def cleanup(self) -> None:
@@ -105,6 +119,9 @@ class DiscordIntegration(Integration):
             if not fut.done():
                 fut.set_exception(ConnectionError("Discord disconnected"))
         self.pending.clear()
+        for task in list(self._tasks):
+            task.cancel()
+        self.watched = {}
         self.authed = asyncio.Event()
         if self.writer is not None:
             try:
@@ -168,7 +185,90 @@ class DiscordIntegration(Integration):
                 self._apply_voice(msg.get("data") or {})
             elif msg.get("cmd") == "DISPATCH" and msg.get("evt") == "VOICE_CHANNEL_SELECT":
                 self.state["channel_id"] = (msg.get("data") or {}).get("channel_id")
+                self.state["channel"] = self.watched.get(str(self.state["channel_id"]), "")
                 self.changed()
+                self._start(self._read_channel())
+            elif msg.get("cmd") == "DISPATCH" and msg.get("evt") in VOICE_STATE_EVENTS:
+                self._on_voice_state(msg["evt"], msg.get("data") or {})
+
+    def _start(self, work: Any) -> asyncio.Task:
+        async def run() -> None:
+            try:
+                await work
+            except (IntegrationError, OSError, asyncio.TimeoutError) as exc:
+                self.log.debug("voice channels: %s", exc)
+
+        task = asyncio.get_running_loop().create_task(run())
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+        return task
+
+    async def _read_channel(self) -> None:
+        """The voice channel this PC is in."""
+        channel = await self.command("GET_SELECTED_VOICE_CHANNEL")
+        self.state.update(channel_id=channel.get("id"), channel=channel.get("name") or "")
+        self.changed()
+
+    # ---- calls on the user's other devices
+
+    async def _watch_channels(self) -> None:
+        """Ask to be told who joins, leaves or mutes in the servers' voice channels."""
+        for guild in (await self.command("GET_GUILDS")).get("guilds") or []:
+            for channel in (await self.command("GET_CHANNELS", {"guild_id": guild["id"]})).get("channels") or []:
+                if channel.get("type") not in VOICE_CHANNEL_TYPES:
+                    continue
+                if len(self.watched) >= MAX_WATCHED_CHANNELS:
+                    self.log.info("only the first %d voice channels are watched for calls on other devices", MAX_WATCHED_CHANNELS)
+                    await self._look_for_call()
+                    return
+                try:
+                    for event in VOICE_STATE_EVENTS:
+                        await self.command("SUBSCRIBE", {"channel_id": channel["id"]}, evt=event)
+                except IntegrationError as exc:
+                    self.log.debug("can't watch %s: %s", channel.get("name"), exc)
+                    continue
+                self.watched[str(channel["id"])] = str(channel.get("name") or "")
+        await self._look_for_call()
+
+    async def _look_for_call(self) -> None:
+        """Find the user in the watched channels. The events don't say which channel they're about."""
+        found = None
+        for channel_id, name in list(self.watched.items()):
+            channel = await self.command("GET_CHANNEL", {"channel_id": channel_id})
+            for person in channel.get("voice_states") or []:
+                if str((person.get("user") or {}).get("id")) == self.user_id:
+                    found = {"channel_id": channel_id, "channel": name, **self._mutes(person)}
+            if found:
+                break
+        if found != self.state.get("anywhere"):
+            self.state["anywhere"] = found
+            self.changed()
+
+    @staticmethod
+    def _mutes(person: Dict[str, Any]) -> Dict[str, bool]:
+        voice = person.get("voice_state") or {}
+        return {"mute": bool(voice.get("self_mute")), "deaf": bool(voice.get("self_deaf"))}
+
+    def _on_voice_state(self, event: str, person: Dict[str, Any]) -> None:
+        if not self.user_id or str((person.get("user") or {}).get("id")) != self.user_id:
+            return
+        if event == "VOICE_STATE_UPDATE" and self.state.get("anywhere"):
+            self.state["anywhere"] = {**self.state["anywhere"], **self._mutes(person)}
+            self.changed()
+            return
+        if self._look is not None:
+            self._look.cancel()  # moving between channels is a leave and a join: look once, after both
+
+        async def look() -> None:
+            await asyncio.sleep(0.3)
+            await self._look_for_call()
+
+        self._look = self._start(look())
+
+    @property
+    def other_device(self) -> Optional[Dict[str, Any]]:
+        """The call, if one of the user's other devices is in it."""
+        return None if self.state.get("channel_id") else self.state.get("anywhere")
 
     def _apply_voice(self, data: Dict[str, Any]) -> None:
         self.state.update(
@@ -191,6 +291,7 @@ class DiscordIntegration(Integration):
             try:
                 data = await self.command("AUTHENTICATE", {"access_token": self.settings.get("access_token", "")})
                 self.user = ((data.get("user") or {}).get("username")) or ""
+                self.user_id = str((data.get("user") or {}).get("id") or "")
                 self.authed.set()
                 return
             except IntegrationError:
@@ -221,11 +322,11 @@ class DiscordIntegration(Integration):
             await self.command("SUBSCRIBE", evt="VOICE_SETTINGS_UPDATE")
             try:
                 await self.command("SUBSCRIBE", evt="VOICE_CHANNEL_SELECT")
-                channel = await self.command("GET_SELECTED_VOICE_CHANNEL")
-                self.state["channel_id"] = (channel or {}).get("id")
+                await self._read_channel()
             except IntegrationError:
                 pass
             self.set_status("connected", f"Signed in as {self.user}" if self.user else "")
+            self._start(self._watch_channels())
             await reader
         finally:
             reader.cancel()
@@ -253,9 +354,11 @@ class DiscordIntegration(Integration):
             return None
         op = action.get("op")
         if op == "mute":
-            return self.state.get("mute")
+            return (self.other_device or self.state).get("mute")
         if op == "deafen":
-            return self.state.get("deaf")
+            return (self.other_device or self.state).get("deaf")
+        if op == "in_call":
+            return bool(self.state.get("channel_id") or self.other_device)
         if op == "ptt":
             return self.state.get("ptt")
         if op == "join_voice":
@@ -264,6 +367,11 @@ class DiscordIntegration(Integration):
 
     async def execute_op(self, op: str, a: Dict[str, Any]) -> ActionResult:
         mode = str(a.get("mode", "toggle"))
+        if op == "in_call":
+            call = self.live_value("voice")
+            return ActionResult(True, f"In {call}" + (" on another device" if self.other_device else "") if call else "Not in a call")
+        if op in {"mute", "deafen"} and self.other_device:
+            return ActionResult(False, "Your call is on another device, and Discord only lets that device mute it")
         if op in {"mute", "deafen"}:
             key = "mute" if op == "mute" else "deaf"
             target = mode_target(mode, self.state.get(key))
@@ -291,6 +399,11 @@ class DiscordIntegration(Integration):
             self.changed()
             return ActionResult(True, "Left voice channel")
         return ActionResult(False, f"Unsupported Discord action {op}")
+
+    def live_value(self, token: str) -> Optional[str]:
+        if self.state.get("channel_id"):
+            return self.state.get("channel") or "In a call"
+        return (self.other_device or {}).get("channel") or None
 
     def describe_extra(self) -> Dict[str, Any]:
         return {"signed_in_as": self.user if self.connected else ""}

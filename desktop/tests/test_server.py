@@ -494,6 +494,73 @@ class GameRuleTests(ServerTestCase):
         self.assertEqual((await self.http("GET", "/api/game-rules"))[0], 401)
 
 
+class TriggerAndLiveTests(ServerTestCase):
+    MUTE = {"type": "discord", "op": "mute"}
+
+    async def put(self, triggers):
+        return await self.http("PUT", "/api/triggers", {"X-DummyDeck-Pin": PIN, "Content-Type": "application/json"},
+                               json.dumps({"triggers": triggers}).encode())
+
+    def app_state(self, name, **state):
+        inst = self.app.integrations.instances[name]
+        inst.status = "connected"
+        inst.state.update(state)
+        inst.changed()
+
+    async def test_changes_and_combos_run_targets(self) -> None:
+        combo = {"type": "dummypsc", "op": "combo", "combo": "ps+triangle"}
+        status, _ = await self.put([{"when": self.MUTE, "start": {"page": "second"}, "stop": {"page": "default"}},
+                                    {"when": combo, "start": {"page": "second"}, "stop": None}])
+        self.assertEqual(status, 200)
+        self.assertEqual((await self.put([{"when": {"type": "discord"}}]))[0], 400)
+        phone = await self.authed()
+        self.app_state("discord", mute=False)  # the first report only tells how things are
+        with self.assertRaises(asyncio.TimeoutError):
+            await phone.recv(timeout=0.2)
+        self.app_state("discord", mute=True)
+        self.assertEqual((await phone.recv())["profile_id"], "second")
+        self.app_state("discord", mute=False)
+        self.assertEqual((await phone.recv())["profile_id"], "default")
+        self.app.combo_pressed("ps+cross")
+        self.app.combo_pressed("ps+triangle")
+        self.assertEqual((await phone.recv())["profile_id"], "second")
+
+    async def test_a_trigger_that_sets_itself_off_is_stopped(self) -> None:
+        await self.put([{"when": self.MUTE, "start": {"page": "second"}, "stop": {"page": "default"}}])
+        runs = []
+
+        async def run(target):  # each run flips the mute again
+            runs.append(target)
+            discord = self.app.integrations.instances["discord"]
+            self.app_state("discord", mute=not discord.state["mute"])
+            return srv.ActionResult(True, "")
+
+        self.app._run_target = run
+        self.app_state("discord", mute=False)
+        await asyncio.sleep(0.05)
+        self.app_state("discord", mute=True)
+        await asyncio.sleep(0.3)
+        self.assertEqual(len(runs), srv.TRIGGER_LIMIT)
+
+    async def test_live_text_and_covers(self) -> None:
+        profiles = json.loads(json.dumps(PROFILES))
+        profiles[0]["buttons"] = [
+            {"id": "a", "row": 0, "col": 0, "label": "Pad {battery} {nope}", "action": {"type": "dummypsc", "op": "battery"}},
+            {"id": "b", "row": 0, "col": 1, "label": "{song}", "action": {"type": "music", "op": "play"}}]
+        self.app.store.replace_all(profiles)
+        phone = await self.authed()
+        self.assertEqual(await phone.recv(), {"type": "live", "text": {"battery": "–", "song": "–"}, "images": {}})
+        png = b"\x89PNG\r\n\x1a\ncover"
+        self.app.integrations.instances["music"].cover = png
+        self.app_state("music", title="x" * 100, status="Playing")
+        while (msg := await phone.recv())["type"] != "live":
+            pass
+        self.assertEqual(len(msg["text"]["song"]), srv.MAX_LIVE_TEXT)
+        image = msg["images"]["default/b"]
+        self.assertEqual(await self.http("GET", f"/images/{image}"), (200, {"_raw": png}))
+        self.assertFalse((self.app.images_dir / image).exists())
+
+
 class ImageTests(ServerTestCase):
     PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
 

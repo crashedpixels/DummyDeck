@@ -75,6 +75,8 @@ class Integration:
     description = ""
     fields: List[Field] = []
     ops: Dict[str, Op] = {}
+    live: Dict[str, str] = {}  # live text for labels: "{battery}" -> what it shows
+    triggers: Dict[str, str] = {}  # stateful ops without choices that can press pads: op -> "Muted in Discord"
     required: List[str] = []  # settings that must be set before connecting
     retry_min = 2.0
     retry_max = 30.0
@@ -208,6 +210,14 @@ class Integration:
         """Whether a stateful button is 'on'. None when unknown (not connected)."""
         return None
 
+    def live_value(self, token: str) -> Optional[str]:
+        """The text for one of self.live's tokens. None when there's nothing to show."""
+        return None
+
+    def live_picture(self, action: Dict[str, Any]) -> Optional[bytes]:
+        """An image for a pad with this action, used while the pad has none of its own."""
+        return None
+
     async def options(self) -> Dict[str, List[str]]:
         """Dropdown choices for Config Studio, e.g. {'scenes': [...]}."""
         return {}
@@ -238,6 +248,8 @@ class Integration:
                 k: {"label": o.label, "stateful": o.stateful, "params": [vars(p) for p in o.params]}
                 for k, o in self.ops.items()
             },
+            "live": self.live,
+            "triggers": self.triggers,
             "has_login": type(self).login is not Integration.login,
             "extra": self.describe_extra(),
         }

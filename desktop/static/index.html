@@ -261,6 +261,7 @@ details.more[open] summary::before{transform:rotate(45deg)}
             <label class="f" for="f-icon">Icon (emoji or short text)</label><input id="f-icon" maxlength="16" placeholder="🎙️">
           </div>
         </div>
+        <div class="hint" id="live-tokens"></div>
         <label class="f">Colour</label>
         <div class="swatches" id="swatches"></div>
         <label class="f">Image</label>
@@ -293,6 +294,7 @@ details.more[open] summary::before{transform:rotate(45deg)}
             <option value="folder">Open folder</option>
             <option value="cycle">Cycle through actions</option>
             <option value="multi">Multi-step sequence</option>
+            <option value="@golive">Go live (ready-made sequence)</option>
           </optgroup>
           <optgroup label="Apps" id="app-types"></optgroup>
         </select>
@@ -349,6 +351,7 @@ details.more[open] summary::before{transform:rotate(45deg)}
     </div>
     <span class="chip"><span class="dot ok"></span><b id="int-count">0</b> connected</span>
   </div>
+  <div id="triggers" class="panel icard" style="margin-bottom:16px"></div>
   <div class="igrid" id="igrid"></div>
 </section>
 
@@ -375,8 +378,8 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const SWATCHES = ["#ef4444", "#f97316", "#f2c21b", "#22c55e", "#14b8a6", "#3b82f6", "#6366f1", "#a855f7", "#ec4899", "#475569"];
 const APP_LOOK = {
-  obs: ["#302e31", "OBS"], vts: ["#e0527f", "VTS"], dummytuber: ["#f2c21b", "DT"], dummypsc: ["#0070d1", "PS"], dummylauncher: ["#1a9fff", "DL"], deckycord: ["#5865f2", "DK"], twitch: ["#9146ff", "TW"],
-  discord: ["#5865f2", "DC"], goxlr: ["#e2483d", "GX"], goxlr_app: ["#3b3f45", "GX"], streamerbot: ["#2f80ed", "SB"], nesthub: ["#4285f4", "NH"],
+  obs: ["#302e31", "OBS"], vts: ["#e0527f", "VTS"], dummytuber: ["#f2c21b", "DT"], dummypsc: ["#0070d1", "PS"], dummylauncher: ["#1a9fff", "DL"], twitch: ["#9146ff", "TW"],
+  discord: ["#5865f2", "DC"], goxlr: ["#e2483d", "GX"], goxlr_app: ["#3b3f45", "GX"], streamerbot: ["#2f80ed", "SB"], nesthub: ["#4285f4", "NH"], homeassistant: ["#18bcf2", "HA"], music: ["#1db954", "♪"],
 };
 const TYPE_INFO = {
   hotkey: { label: "Keys", ph: "ctrl+shift+m", hint: "Join keys with +. Named keys: enter, escape, tab, space, f1–f24, arrows, media_play_pause, media_next, media_previous, volume_up/down/mute. cmd/win/super = the OS key." },
@@ -389,7 +392,7 @@ const TYPE_INFO = {
 
 let pin = null, info = {};
 let profiles = [], active = 0, sel = null, dirty = false, saving = false;
-let integrations = [], byName = {}, states = {}, steps = {}, phones = [];
+let integrations = [], byName = {}, states = {}, steps = {}, phones = [], live = { text: {}, images: {} };
 const optionCache = {};
 
 // ---------------------------------------------------------------- transport
@@ -426,6 +429,7 @@ function onLive(m) {
     renderGrid(); renderPreview(); return;
   }
   if (m.type === "button_steps") { Object.assign(steps, m.steps); renderGrid(); return; }
+  if (m.type === "live") { live = { text: m.text || {}, images: m.images || {} }; renderGrid(); renderPreview(); return; }
   if (m.type === "clients") { phones = m.clients || []; renderPhones(); return; }
   if (m.type === "integrations") { liveIntegrations++; setIntegrations(m.integrations); return; }
   if (m.type === "profiles_updated") {
@@ -523,7 +527,7 @@ function show(view) {
   $("nav-deck").classList.toggle("on", view === "deck");
   $("nav-int").classList.toggle("on", view === "int");
   $("savebar").hidden = !dirty || view !== "deck";
-  if (view === "int") renderIntegrations();
+  if (view === "int") { renderIntegrations(); renderTriggers(); }
 }
 $("nav-deck").onclick = () => { history.replaceState(null, "", "#deck"); show("deck"); };
 $("nav-int").onclick = () => { history.replaceState(null, "", "#integrations"); show("int"); };
@@ -561,9 +565,13 @@ function effectiveLook(btn, pageId) {
   const step = btn.action.type === "cycle" ? (btn.action.steps || [])[steps[key] || 0] : null;
   const on = states[key] === true;
   for (const over of [step, on ? btn.on : null]) if (over) for (const k of LOOK_KEYS) if (over[k]) look[k] = over[k];
+  look.image = look.image || live.images[key];
   return { look, on, stepIndex: step ? (steps[key] || 0) : null };
 }
+// "{battery}" -> "74%"
+const liveLabel = (label) => (label || "").replace(/\{([a-z]+(?::[\w.]+)?)\}/g, (all, t) => live.text[t] ?? all);
 function padInner(look) {
+  look = { ...look, label: liveLabel(look.label) };
   if (look.image && look.image_mode !== "icon") {
     return `<img class="fill" src="${esc(imgUrl(look.image))}" alt="">` + (look.label ? `<span class="lb">${esc(look.label)}</span>` : "");
   }
@@ -663,6 +671,7 @@ function renderPreview() {
     const over = editing === "on" ? btn.on : isStep() ? btn.action.steps[editing] : null;
     if (over) for (const k of LOOK_KEYS) if (over[k]) look[k] = over[k];
     on = editing === "on";
+    look.image = look.image || live.images[`${cur().id}/${btn.id}`];
   }
   pv.style.setProperty("--c", look.color);
   pv.className = "pad" + (on ? " on" : "") + (look.image && look.image_mode !== "icon" ? " has-fill" : "");
@@ -677,6 +686,15 @@ function renderImageRow(btn, target) {
   $("img-mode").hidden = editing !== "pad" || !image;
   const mode = (btn && btn.image_mode) || "fill";
   $("img-mode").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.mode === mode));
+}
+function renderLiveTokens() {
+  const tokens = integrations.filter((i) => i.enabled).flatMap((i) => Object.entries(i.live || {}));
+  $("live-tokens").hidden = !tokens.length;
+  $("live-tokens").innerHTML = "Live text for the label: " + tokens.map(([t, what]) => `<button class="chip-btn" data-t="${esc(t)}" title="${esc(what)}">{${esc(t)}}</button>`).join(" ");
+  $("live-tokens").querySelectorAll("button").forEach((b) => (b.onclick = () => {
+    const f = $("f-label"), old = selected(false) ? f.value.trimEnd() : "";
+    f.value = `${old}${old ? " " : ""}{${b.dataset.t}}`.slice(0, 40); update(); f.focus();
+  }));
 }
 function renderInspector() {
   if (!sel || !cur()) { $("insp-empty").hidden = false; $("insp-form").hidden = true; return; }
@@ -697,6 +715,7 @@ function renderInspector() {
   pickedColor = target ? target.color || (over ? "" : "#f2c21b") : "#f2c21b";
   renderSwatches(pickedColor, over);
   renderImageRow(btn, target);
+  renderLiveTokens();
 
   $("action-sec").hidden = editing === "on";
   $("f-type").querySelector('option[value="cycle"]').disabled = isStep();
@@ -825,7 +844,21 @@ $("f-folder").onchange = async () => {
   }
   update();
 };
+// A sequence for the apps that are switched on. Only the stream itself has to work.
+function goLivePad() {
+  const steps = [];
+  if ((byName.twitch || {}).enabled) steps.push({ type: "twitch", op: "category_game", fallback: "Just Chatting", optional: true });
+  if ((byName.dummytuber || {}).enabled) steps.push({ type: "dummytuber", op: "clear_expressions", optional: true }, { type: "dummytuber", op: "center", optional: true });
+  steps.push({ type: "obs", op: "stream", mode: "on" });
+  const btn = selected(true);
+  setAction(btn, { type: "multi", steps });
+  const look = lookTarget(btn, true);
+  if (isStep() || btn.label === "New pad" || !btn.label) Object.assign(look, { label: "Go live", icon: "🔴", color: "#ef4444" });
+  setDirty(true); renderInspector(); renderGrid();
+  setResult((byName.obs || {}).enabled ? "Add or remove steps below. A step with \"optional\": true may fail without stopping the rest." : "Switch on OBS Studio under Integrations: it starts the stream.", (byName.obs || {}).enabled ? "" : "warn");
+}
 $("f-type").onchange = async () => {
+  if ($("f-type").value === "@golive") return goLivePad();
   const type = $("f-type").value;
   if (type === "page") fillPages("");
   if (type === "folder") fillFolders("");
@@ -1110,6 +1143,58 @@ function card(i) {
   c.querySelectorAll('[data-act="login"],[data-act="logout"]').forEach((b) => (b.onclick = () => login(c, i, b.dataset.act)));
   return c;
 }
+const option = (value, label, chosen) => `<option value="${esc(value)}"${value === chosen ? " selected" : ""}>${esc(label)}</option>`;
+// What a rule can do: show a page or press a pad.
+function ruleTargets(chosen, first) {
+  const value = chosen ? JSON.stringify(chosen) : "";
+  const pages = profiles.map((p) => [JSON.stringify({ page: p.id }), p.name]);
+  const pads = profiles.flatMap((p) => p.buttons.map((b) => [JSON.stringify({ page: p.id, button: b.id }), `${p.name} › ${b.label || b.id}`]));
+  const known = [...first, ...pages, ...pads].some(([v]) => v === value);
+  const opts = (l) => l.map(([v, t]) => option(v, t, value)).join("");
+  return opts(first) + (known ? "" : option(value, "(deleted page or pad)", value))
+    + `<optgroup label="Show page">${opts(pages)}</optgroup><optgroup label="Press pad">${opts(pads)}</optgroup>`;
+}
+// "When something happens": Discord, the stream or controller buttons press a pad. Saved right away.
+const HOLD = { ps: "PS", share: "Create / Share", options: "Options", touchpad: "Touchpad click" };
+const BUTTONS = { cross: "Cross", circle: "Circle", square: "Square", triangle: "Triangle", up: "Up", down: "Down", left: "Left", right: "Right", l1: "L1", r1: "R1", l2: "L2", r2: "R2", l3: "L3", r3: "R3" };
+async function renderTriggers() {
+  const box = $("triggers");
+  let triggers;
+  try { triggers = (await api("GET", "/api/triggers")).triggers; } catch (err) { box.textContent = err.message; return; }
+  const whenOf = (t) => (t.when.op === "combo" ? "combo" : JSON.stringify({ type: t.when.type, op: t.when.op }));
+  const store = async () => {
+    try { await api("PUT", "/api/triggers", { triggers }); } catch (err) { toast("Not saved: " + err.message, "err"); }
+  };
+  const draw = () => {
+    const whens = integrations.flatMap((i) => Object.entries(i.triggers || {}).map(([op, label]) => [JSON.stringify({ type: i.name, op }), label + (i.enabled ? "" : ` (${i.title} is off)`)]));
+    whens.push(["combo", "Controller buttons" + ((byName.dummypsc || {}).enabled ? "" : " (DummyPSC is off)")]);
+    box.innerHTML = '<h3>When something happens</h3><p class="idesc">Press a pad or show a page by itself, for example to change your avatar\'s expression while you\'re muted.</p><div class="rules">'
+      + triggers.map((t, n) => {
+        const when = whenOf(t), combo = when === "combo", [hold, button] = (t.when.combo || "").split("+");
+        return `<div class="rule" data-n="${n}" style="margin-top:14px"><div class="row"><select data-k="when" aria-label="When" style="flex:1">${whens.map(([v, l]) => option(v, l, when)).join("")}</select>
+          <button class="btn icon danger" data-del aria-label="Remove"><svg width="16" height="16"><use href="#i-trash"/></svg></button></div>`
+          + (combo ? `<div class="row" style="margin-top:8px"><select data-k="hold" aria-label="Hold" style="flex:1">${Object.entries(HOLD).map(([v, l]) => option(v, `Hold ${l}`, hold)).join("")}${option("mute", "Mute button", hold)}</select>
+              ${hold === "mute" ? "" : `<select data-k="button" aria-label="Press" style="flex:1">${Object.entries(BUTTONS).map(([v, l]) => option(v, `+ ${l}`, button)).join("")}</select>`}</div>
+              <div class="hint">The game gets these buttons too, and Steam has its own uses for the PS button.</div>` : "")
+          + `<label class="f">${combo ? "Do this" : "When it starts"}</label><select data-k="start">${ruleTargets(t.start, [["", "Nothing"]])}</select>`
+          + (combo ? "" : `<label class="f">When it ends</label><select data-k="stop">${ruleTargets(t.stop, [["", "Nothing"]])}</select>`) + "</div>";
+      }).join("") + '</div><div class="row" style="margin-top:14px"><button class="btn" data-add><svg width="16" height="16"><use href="#i-plus"/></svg>Add</button></div>';
+    box.querySelectorAll(".rule").forEach((el) => {
+      const t = triggers[el.dataset.n];
+      el.querySelectorAll("select").forEach((s) => (s.onchange = () => {
+        const k = s.dataset.k, [hold, button] = (t.when.combo || "").split("+");
+        if (k === "start" || k === "stop") t[k] = s.value ? JSON.parse(s.value) : null;
+        else if (k === "when") { t.when = s.value === "combo" ? { type: "dummypsc", op: "combo", combo: "share+triangle" } : JSON.parse(s.value); if (s.value === "combo") t.stop = null; }
+        else if (k === "hold") t.when.combo = s.value === "mute" ? "mute" : `${s.value}+${button || "triangle"}`;
+        else t.when.combo = `${hold}+${s.value}`;
+        store(); if (k === "when" || k === "hold") draw();
+      }));
+      el.querySelector("[data-del]").onclick = () => { triggers.splice(el.dataset.n, 1); store(); draw(); };
+    });
+    box.querySelector("[data-add]").onclick = () => { triggers.push({ when: { type: "discord", op: "mute" }, start: null, stop: null }); store(); draw(); };
+  };
+  draw();
+}
 // "When a game starts": what the deck does by itself. Saved right away, unlike the deck's own changes.
 function gameRules() {
   const box = document.createElement("details");
@@ -1117,24 +1202,14 @@ function gameRules() {
   box.innerHTML = '<summary>When a game starts or ends</summary><div class="rules"></div><button class="btn" style="margin-top:10px">Add game</button>';
   const list = box.querySelector(".rules");
   let rules = [], games = [];
-  const option = (value, label, chosen) => `<option value="${esc(value)}"${value === chosen ? " selected" : ""}>${esc(label)}</option>`;
-  const targets = (chosen, first) => {
-    const value = chosen ? JSON.stringify(chosen) : "";
-    const pages = profiles.map((p) => [JSON.stringify({ page: p.id }), p.name]);
-    const pads = profiles.flatMap((p) => p.buttons.map((b) => [JSON.stringify({ page: p.id, button: b.id }), `${p.name} › ${b.label || b.id}`]));
-    const known = [...first, ...pages, ...pads].some(([v]) => v === value);
-    const opts = (l) => l.map(([v, t]) => option(v, t, value)).join("");
-    return opts(first) + (known ? "" : option(value, "(deleted page or pad)", value))
-      + `<optgroup label="Show page">${opts(pages)}</optgroup><optgroup label="Press pad">${opts(pads)}</optgroup>`;
-  };
   const draw = () => {
     list.innerHTML = rules.map((r, n) => {
       const names = [...new Set([...games, ...(r.game === "*" ? [] : [r.game])])];
       return `<div class="rule" data-n="${n}" style="margin-top:12px">
         <div class="row"><select data-k="game" aria-label="Game" style="flex:1">${option("*", "Any other game", r.game)}${names.map((g) => option(g, g, r.game)).join("")}</select>
         <button class="btn icon danger" data-del aria-label="Remove"><svg width="16" height="16"><use href="#i-trash"/></svg></button></div>
-        <label class="f">When it starts</label><select data-k="start">${targets(r.start, [["", "Nothing"]])}</select>
-        <label class="f">When it ends</label><select data-k="stop">${targets(r.stop, [["", "Nothing"], ['{"back":true}', "Go back to the page from before"]])}</select></div>`;
+        <label class="f">When it starts</label><select data-k="start">${ruleTargets(r.start, [["", "Nothing"]])}</select>
+        <label class="f">When it ends</label><select data-k="stop">${ruleTargets(r.stop, [["", "Nothing"], ['{"back":true}', "Go back to the page from before"]])}</select></div>`;
     }).join("");
     list.querySelectorAll(".rule").forEach((el) => {
       const r = rules[el.dataset.n];
@@ -1171,7 +1246,7 @@ async function saveInt(c, i) {
     document.activeElement && document.activeElement.blur();
     byName[i.name] = d; integrations = integrations.map((x) => (x.name === i.name ? d : x));
     delete optionCache[i.name];
-    renderIntegrations(true); setIntegrations(integrations);
+    renderIntegrations(true); setIntegrations(integrations); renderTriggers();
     toast(enabled ? `${i.title}: connecting…` : `${i.title} switched off`, "info");
   } catch (err) { toast(`${i.title}: ${err.message}`, "err"); }
 }

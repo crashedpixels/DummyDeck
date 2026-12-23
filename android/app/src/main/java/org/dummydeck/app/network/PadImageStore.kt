@@ -44,6 +44,9 @@ class PadImageStore(
         }
     }
 
+    /** Forgets images no pad shows any more, such as past songs' covers. They stay on disk. */
+    fun keepOnly(ids: Set<String>) = _images.update { all -> if (ids.containsAll(all.keys)) all else all.filterKeys { it in ids } }
+
     private fun readCached(id: String): ByteArray? = File(dir, id).takeIf { it.isFile }?.readBytes()
 
     private fun download(id: String, server: HttpUrl): ByteArray? = runCatching {

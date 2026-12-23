@@ -19,6 +19,7 @@ import org.dummydeck.app.model.DeckProfile
 import org.dummydeck.app.model.Grid
 import org.dummydeck.app.model.LayoutMode
 import org.dummydeck.app.model.LayoutPrefs
+import org.dummydeck.app.model.LiveInfo
 import org.dummydeck.app.model.PadSize
 import org.dummydeck.app.model.DiscoveredServer
 import androidx.compose.ui.graphics.ImageBitmap
@@ -42,6 +43,9 @@ class DeckViewModel(application: Application) : AndroidViewModel(application), D
     private val _isScanning = MutableStateFlow(false)
     val isScanning: StateFlow<Boolean> = _isScanning.asStateFlow()
 
+    // As saved on the PC; _profiles has the live text filled in.
+    private var savedProfiles: List<DeckProfile> = emptyList()
+    private var live = LiveInfo()
     private val _profiles = MutableStateFlow<List<DeckProfile>>(emptyList())
     val profiles: StateFlow<List<DeckProfile>> = _profiles.asStateFlow()
 
@@ -139,10 +143,16 @@ class DeckViewModel(application: Application) : AndroidViewModel(application), D
         socketClient.sendBack()
     }
 
+    private fun showProfiles() {
+        _profiles.value = savedProfiles.map { it.withLive(live) }
+        loadImages(_profiles.value)
+    }
+
     private fun loadImages(profiles: List<DeckProfile>) {
         val t = target ?: return
         val server = DeckSocketClient.buildUrl(t.host, t.port, "/") ?: return
         val ids = profiles.flatMap { p -> p.buttons.flatMap { it.imageIds } }.toSet()
+        imageStore.keepOnly(ids)
         if (ids.isNotEmpty()) viewModelScope.launch { imageStore.ensure(ids, server) }
     }
 
@@ -211,16 +221,17 @@ class DeckViewModel(application: Application) : AndroidViewModel(application), D
         sessionServerName = serverName
         _buttonStates.value = emptyMap() // the server re-sends current states after auth
         _buttonSteps.value = emptyMap()
-        _profiles.value = profiles
+        savedProfiles = profiles
+        live = LiveInfo()
         _activeProfileId.value = activeProfileId
         _canGoBack.value = false
         _connectionState.value = ConnectionState.Connected(serverName)
-        loadImages(profiles)
+        showProfiles()
     }
 
     override fun onProfilesUpdated(profiles: List<DeckProfile>, activeProfileId: String) = onMain {
-        _profiles.value = profiles
-        loadImages(profiles)
+        savedProfiles = profiles
+        showProfiles()
         if (profiles.none { it.id == _activeProfileId.value }) {
             _activeProfileId.value = activeProfileId
         }
@@ -231,6 +242,11 @@ class DeckViewModel(application: Application) : AndroidViewModel(application), D
             _activeProfileId.value = profileId
             _canGoBack.value = canGoBack
         }
+    }
+
+    override fun onLive(live: LiveInfo) = onMain {
+        this.live = live
+        showProfiles()
     }
 
     override fun onButtonSteps(steps: Map<String, Int>) = onMain {

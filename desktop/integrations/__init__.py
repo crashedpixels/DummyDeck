@@ -14,12 +14,13 @@ from typing import Any, Awaitable, Callable, Dict, List, Optional, Type
 from actions import ActionResult
 
 from .base import SECRET_MASK, Integration, IntegrationError
-from .deckycord import DeckyCordIntegration
 from .discord import DiscordIntegration
 from .dummylauncher import DummyLauncherIntegration
 from .dummypsc import DummyPSCIntegration
 from .dummytuber import DummyTuberIntegration
 from .goxlr import GoXLRAppIntegration, GoXLRUtilityIntegration
+from .homeassistant import HomeAssistantIntegration
+from .music import MusicIntegration
 from .nesthub import NestHubIntegration
 from .obs import OBSIntegration
 from .streamerbot import StreamerBotIntegration
@@ -38,7 +39,8 @@ REGISTRY: Dict[str, Type[Integration]] = {
         DummyLauncherIntegration,
         TwitchIntegration,
         DiscordIntegration,
-        DeckyCordIntegration,
+        HomeAssistantIntegration,
+        MusicIntegration,
         GoXLRUtilityIntegration,
         GoXLRAppIntegration,
         StreamerBotIntegration,
@@ -60,12 +62,14 @@ class IntegrationManager:
         registry: Optional[Dict[str, Type[Integration]]] = None,
         deck_url: Optional[Callable[[str, str], str]] = None,
         on_game: Optional[Callable[[str, bool], None]] = None,
+        on_combo: Optional[Callable[[str], None]] = None,
     ) -> None:
         self._save = save
         # Builds the browser-deck link a cast display opens: deck_url(device_name, host_override).
         self.deck_url = deck_url or (lambda name, host="": f"http://{host or '127.0.0.1'}:8790/deck")
         self.on_change = on_change
         self.on_game = on_game or (lambda key, started: None)  # DummyLauncher saw a game start or end
+        self.on_combo = on_combo or (lambda combo: None)  # DummyPSC saw a button combination
         self.registry = registry or REGISTRY
         self.instances: Dict[str, Integration] = {
             name: cls(self, dict(settings.get(name, {}))) for name, cls in self.registry.items()
@@ -149,6 +153,18 @@ class IntegrationManager:
         except Exception:
             log.debug("is_active failed", exc_info=True)
             return None
+
+    def live_text(self, token: str) -> Optional[str]:
+        """What a label's {token} shows now. "–" while there's nothing to show, None if it isn't one of ours."""
+        prefix = token.partition(":")[0]
+        for inst in self.instances.values():
+            if token in inst.live or (":" in token and any(t.startswith(prefix + ":") for t in inst.live)):
+                return (inst.live_value(token) if inst.connected else None) or "–"
+        return None
+
+    def live_picture(self, action: Dict[str, Any]) -> Optional[bytes]:
+        inst = self.instances.get(str(action.get("type", "")))
+        return inst.live_picture(action) if inst is not None and inst.connected else None
 
     # ------------------------------------------------------------------ notifications
 

@@ -8,6 +8,7 @@ Client ID into DummyDeck and press "Sign in".
 from __future__ import annotations
 
 import asyncio
+import re
 import time
 import urllib.parse
 from typing import Any, Dict, List, Optional
@@ -49,12 +50,16 @@ class TwitchIntegration(Integration):
         "chat": Op("Send chat message", [Param("message", "Message")]),
         "title": Op("Set stream title", [Param("title", "Title")]),
         "category": Op("Set category", [Param("category", "Category (game name)")]),
+        "category_game": Op("Set category to the running game", [Param("fallback", "When no game runs", default="Just Chatting", optional=True)]),
         "ad": Op("Run ad", [Param("length", "Length (seconds)", choices=["30", "60", "90", "120", "150", "180"], default="30")]),
         "raid": Op("Raid", [Param("channel", "Channel to raid")]),
         "shoutout": Op("Shoutout", [Param("channel", "Channel")]),
         "chat_mode": Op("Chat mode", [Param("chat_mode", "Mode", choices=list(CHAT_MODES), default="emote_mode"), MODE_PARAM], stateful=True),
         "live": Op("On-air light (shows when live)", stateful=True),
     }
+
+    live = {"viewers": "Twitch viewers"}
+    triggers = {"live": "Live on Twitch"}
 
     AUTH_URL = "https://id.twitch.tv/oauth2"
     API_URL = "https://api.twitch.tv/helix"
@@ -206,7 +211,9 @@ class TwitchIntegration(Integration):
     async def _poll(self) -> None:
         new: Dict[str, Any] = {}
         streams = await self.api("GET", "/streams", {"user_id": self.user_id})
-        new["live"] = bool((streams or {}).get("data"))
+        rows = (streams or {}).get("data") or []
+        new["live"] = bool(rows)
+        new["viewers"] = rows[0].get("viewer_count") if rows else None
         try:
             settings = await self.api("GET", "/chat/settings", {"broadcaster_id": self.user_id, "moderator_id": self.user_id})
             row = ((settings or {}).get("data") or [{}])[0]
@@ -225,6 +232,29 @@ class TwitchIntegration(Integration):
         if action.get("op") == "chat_mode":
             return self.state.get("chat", {}).get(action.get("chat_mode", "emote_mode"))
         return None
+
+    def live_value(self, token: str) -> Optional[str]:
+        viewers = self.state.get("viewers")
+        return None if viewers is None else str(viewers)
+
+    async def _category_for(self, title: str) -> Dict[str, Any]:
+        """Twitch's category for a game, whose store title may be a little different."""
+        plain = " ".join(re.sub(r"[™®©]", " ", title).split())
+        rows = (await self.api("GET", "/games", {"name": plain}) or {}).get("data") or []
+        if not rows:
+            # Only a category the title starts with, such as "Hades" for "Hades - Deluxe Edition", or the same
+            # name written differently. The search also returns unrelated games.
+            found = (await self.api("GET", "/search/categories", {"query": plain, "first": 20}) or {}).get("data") or []
+
+            def words(name: str) -> List[str]:
+                return re.findall(r"\w+", name.casefold())
+
+            wanted = words(plain)
+            rows = sorted((c for c in found if words(c["name"]) and wanted[:len(words(c["name"]))] == words(c["name"])),
+                          key=lambda c: -len(words(c["name"])))
+        if not rows:
+            raise IntegrationError(f"no category called '{plain}'")
+        return rows[0]
 
     async def _user_id(self, login: str) -> str:
         data = await self.api("GET", "/users", {"login": login.strip().lstrip("@").lower()})
@@ -259,6 +289,13 @@ class TwitchIntegration(Integration):
                 raise IntegrationError(f"no category called '{a['category']}'")
             await self.api("PATCH", "/channels", {"broadcaster_id": me}, {"game_id": rows[0]["id"]})
             return ActionResult(True, f"Category: {rows[0].get('name')}")
+        if op == "category_game":
+            title = self.manager.instances["dummylauncher"].running_title() or str(a.get("fallback") or "").strip()
+            if not title:
+                return ActionResult(True, "No game is running: category unchanged")
+            category = await self._category_for(title)
+            await self.api("PATCH", "/channels", {"broadcaster_id": me}, {"game_id": category["id"]})
+            return ActionResult(True, f"Category: {category['name']}")
         if op == "ad":
             await self.api("POST", "/channels/commercial", body={"broadcaster_id": me, "length": int(a.get("length", 30))})
             return ActionResult(True, "Ad started")

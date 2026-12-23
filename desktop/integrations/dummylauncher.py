@@ -70,6 +70,14 @@ class DummyLauncherIntegration(Integration):
     title = "DummyLauncher"
     description = "Start games from your DummyLauncher library. Open DummyLauncher once first, on this PC."
     ops = {"launch": Op("Start game", [Param("game", "Game", options="games")], stateful=True)}
+    live = {"game": "Running game"}
+
+    def running_title(self) -> Optional[str]:
+        running = self.state.get("running") or []
+        return self.state["games"].get(running[-1], running[-1]) if running else None
+
+    def live_value(self, token: str) -> Optional[str]:
+        return self.running_title()
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)

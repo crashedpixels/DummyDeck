@@ -144,6 +144,25 @@ def load_or_create_config(path: Path, reset_pin: bool = False) -> Dict[str, Any]
     return config
 
 
+def image_name(data: bytes) -> str:
+    """The id of a pad image: a hash of its content, and its type."""
+    if not data:
+        raise ValueError("Empty image")
+    if len(data) > MAX_IMAGE_BYTES:
+        raise ValueError(f"Image is larger than {MAX_IMAGE_BYTES // 1024} KB; use a smaller one")
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        ext = "png"
+    elif data.startswith(b"\xff\xd8\xff"):
+        ext = "jpg"
+    elif data[:6] in (b"GIF87a", b"GIF89a"):
+        ext = "gif"
+    elif data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        ext = "webp"
+    else:
+        raise ValueError("Only PNG, JPEG, WebP and GIF images are supported")
+    return f"{hashlib.sha256(data).hexdigest()[:16]}.{ext}"
+
+
 def runs_dummytuber_rule(action: Dict[str, Any]) -> bool:
     """Whether an action, or any step in it, runs a DummyTuber rule (those can press pads themselves)."""
     if action.get("type") == "dummytuber" and action.get("op") == "rule":
@@ -152,7 +171,43 @@ def runs_dummytuber_rule(action: Dict[str, Any]) -> bool:
     return any(runs_dummytuber_rule(s.get("action") if isinstance(s.get("action"), dict) else s) for s in steps)
 
 
-MAX_GAME_RULES = 100
+MAX_RULES = 100
+# A trigger that keeps setting itself off (muting presses a pad that unmutes) is stopped after this many presses
+TRIGGER_LIMIT, TRIGGER_WINDOW_S = 8, 20.0
+MAX_LIVE_TEXT = 60
+LIVE_TOKEN_RE = re.compile(r"\{([a-z]+(?::[\w.]+)?)\}")
+
+
+def clean_target(value: Any, may_go_back: bool = False) -> Optional[Dict[str, Any]]:
+    """What a rule does: null, {"page": id}, {"page": id, "button": id} or {"back": true}."""
+    if value is None:
+        return None
+    if isinstance(value, dict):
+        if may_go_back and value.get("back") is True:
+            return {"back": True}
+        if value.get("page"):
+            return {k: str(value[k]) for k in ("page", "button") if value.get(k)}
+    raise ValueError("A rule has a target that is neither a page nor a pad")
+
+
+def clean_triggers(raw: Any) -> List[Dict[str, Any]]:
+    """Check the triggers Config Studio sends: {"when": {"type", "op"}, "start": target, "stop": target}.
+
+    `when` is something an app reports, such as {"type": "discord", "op": "mute"}, or a button combination:
+    {"type": "dummypsc", "op": "combo", "combo": "ps+triangle"}.
+    """
+    if not isinstance(raw, list) or len(raw) > MAX_RULES:
+        raise ValueError(f"triggers must be a list of at most {MAX_RULES}")
+    triggers = []
+    for item in raw:
+        when = item.get("when") if isinstance(item, dict) else None
+        if not isinstance(when, dict) or not when.get("type") or not when.get("op"):
+            raise ValueError("A trigger needs something to react to")
+        clean = {k: str(when[k]).strip().lower() for k in ("type", "op", "combo") if when.get(k)}
+        if clean["op"] == "combo" and not clean.get("combo"):
+            raise ValueError("Choose the buttons for the combination")
+        triggers.append({"when": clean, "start": clean_target(item.get("start")), "stop": clean_target(item.get("stop"))})
+    return triggers
 
 
 def clean_game_rules(raw: Any) -> List[Dict[str, Any]]:
@@ -161,25 +216,14 @@ def clean_game_rules(raw: Any) -> List[Dict[str, Any]]:
     A rule is {"game": name or "*", "start": target, "stop": target}. A target is null, {"page": id},
     {"page": id, "button": id} or, for stop, {"back": true}.
     """
-    if not isinstance(raw, list) or len(raw) > MAX_GAME_RULES:
-        raise ValueError(f"rules must be a list of at most {MAX_GAME_RULES}")
-
-    def target(value: Any, may_go_back: bool) -> Optional[Dict[str, Any]]:
-        if value is None:
-            return None
-        if isinstance(value, dict):
-            if may_go_back and value.get("back") is True:
-                return {"back": True}
-            if value.get("page"):
-                return {k: str(value[k]) for k in ("page", "button") if value.get(k)}
-        raise ValueError("A game rule has a target that is neither a page nor a pad")
-
+    if not isinstance(raw, list) or len(raw) > MAX_RULES:
+        raise ValueError(f"rules must be a list of at most {MAX_RULES}")
     rules = []
     for rule in raw:
         if not isinstance(rule, dict) or not str(rule.get("game") or "").strip():
             raise ValueError("A game rule needs a game")
-        rules.append({"game": str(rule["game"]).strip(), "start": target(rule.get("start"), False),
-                      "stop": target(rule.get("stop"), True)})
+        rules.append({"game": str(rule["game"]).strip(), "start": clean_target(rule.get("start")),
+                      "stop": clean_target(rule.get("stop"), may_go_back=True)})
     return rules
 
 
@@ -192,6 +236,7 @@ class WsClient:
     active_profile_id: str = "default"
     button_states: Dict[str, bool] = field(default_factory=dict)
     button_steps: Dict[str, int] = field(default_factory=dict)
+    live: Dict[str, Any] = field(default_factory=dict)
     nav_stack: List[str] = field(default_factory=list)  # pages to return to from folders
     before_game: Optional[tuple] = None  # (page, nav_stack, the page the game showed), to go back to
     device_name: str = "Unknown device"
@@ -247,7 +292,11 @@ class DummyDeckServer:
             on_change=self._on_integrations_change,
             deck_url=self.cast_deck_url,
             on_game=self.game_changed,
+            on_combo=self.combo_pressed,
         )
+        self._trigger_states: Dict[str, bool] = {}  # what each trigger's app last reported
+        self._trigger_presses: Dict[str, List[float]] = {}
+        self._live_images: Dict[str, bytes] = {}  # covers and the like: in memory only, newest last
         self._game_lock = asyncio.Lock()  # a game's end waits until its start is dealt with
         self._tasks: Set[asyncio.Task] = set()
         self._pad_pictures: Set[str] = set()  # images made by pads, deleted once replaced
@@ -301,6 +350,8 @@ class DummyDeckServer:
 
     async def _on_integrations_change(self) -> None:
         await self.push_button_states()
+        await self.push_live()
+        self._check_triggers()
         described = self.integrations.describe()
         key = json.dumps(described, sort_keys=True, default=str)
         if key != self._last_integrations:
@@ -346,6 +397,43 @@ class DummyDeckServer:
                 await client.send_json({"type": "button_steps", "steps": diff})
             except OSError:
                 self.clients.discard(client)
+
+    def compute_live(self) -> Dict[str, Any]:
+        """Text for the {tokens} in pads' labels, and pictures for pads whose app has one."""
+        text: Dict[str, str] = {}
+        images: Dict[str, str] = {}
+        for profile in self.store.profiles:
+            for btn in profile.get("buttons", []):
+                looks = [btn, btn.get("on") or {}, *(btn["action"].get("steps") or [] if btn["action"].get("type") == "cycle" else [])]
+                for token in LIVE_TOKEN_RE.findall(" ".join(str(look.get("label") or "") for look in looks)):
+                    value = self.integrations.live_text(token)
+                    if value is not None:
+                        text[token] = value if len(value) <= MAX_LIVE_TEXT else value[:MAX_LIVE_TEXT - 1] + "…"
+                picture = None if btn.get("image") else self.integrations.live_picture(btn["action"])
+                if picture:
+                    try:
+                        images[f"{profile['id']}/{btn['id']}"] = self._live_image(picture)
+                    except ValueError as exc:
+                        log.debug("live picture: %s", exc)
+        return {"text": text, "images": images}
+
+    def _live_image(self, data: bytes) -> str:
+        image_id = image_name(data)
+        if image_id not in self._live_images:
+            self._live_images[image_id] = data
+            while len(self._live_images) > 8:
+                del self._live_images[next(iter(self._live_images))]
+        return image_id
+
+    async def push_live(self) -> None:
+        live = self.compute_live()
+        for client in list(self.clients):
+            if client.authenticated and client.live != live:
+                client.live = live
+                try:
+                    await client.send_json({"type": "live", **live})
+                except OSError:
+                    self.clients.discard(client)
 
     def is_folder(self, profile_id: str) -> bool:
         return any(p["id"] == profile_id and p.get("folder") for p in self.store.profiles)
@@ -445,12 +533,54 @@ class DummyDeckServer:
         await self.push_button_steps()
         return res
 
+    def _start(self, work: Any) -> None:
+        task = asyncio.get_running_loop().create_task(work)
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
+    async def _run_target(self, target: Dict[str, Any]) -> ActionResult:
+        if "button" not in target:
+            return await self._show_page(target["page"])
+        _, btn = self.store.find_button(target["page"], target["button"])
+        return await self._press_for_phones(target["page"], btn) if btn else ActionResult(False, "its pad is gone")
+
+    # ------------------------------------------------------------ triggers
+
+    def _check_triggers(self) -> None:
+        """Run the triggers of apps that just reported a change."""
+        apps = {json.dumps(t["when"], sort_keys=True): t["when"] for t in self.config.get("triggers") or [] if t["when"]["op"] != "combo"}
+        for key, when in apps.items():
+            state = self.integrations.button_state(when)
+            if state is None:
+                continue  # not connected: keep what it was
+            before, self._trigger_states[key] = self._trigger_states.get(key), state
+            if before is not None and before != state:  # the first report is just how things are
+                self._fire(when, "start" if state else "stop")
+
+    def combo_pressed(self, combo: str) -> None:
+        self._fire({"type": "dummypsc", "op": "combo", "combo": combo}, "start")
+
+    def _fire(self, when: Dict[str, Any], which: str) -> None:
+        for trigger in self.config.get("triggers") or []:
+            if trigger["when"] == when and trigger[which]:
+                self._start(self._run_trigger(when, trigger[which], which))
+
+    async def _run_trigger(self, when: Dict[str, Any], target: Dict[str, Any], which: str) -> None:
+        name = " ".join(when.values())
+        now = time.monotonic()
+        presses = [t for t in self._trigger_presses.get(name, []) if now - t < TRIGGER_WINDOW_S]
+        self._trigger_presses[name] = presses
+        if when["op"] != "combo" and len(presses) >= TRIGGER_LIMIT:
+            log.warning("Trigger %s runs too often: does its pad set it off again? Skipped", name)
+            return
+        presses.append(now)
+        res = await self._run_target(target)
+        log.log(logging.INFO if res.ok else logging.WARNING, "Trigger %s (%s): %s", name, which, res.message)
+
     # ------------------------------------------------------------ games
 
     def game_changed(self, key: str, started: bool) -> None:
-        task = asyncio.get_running_loop().create_task(self._apply_game_rule(key, started))
-        self._tasks.add(task)
-        task.add_done_callback(self._tasks.discard)
+        self._start(self._apply_game_rule(key, started))
 
     def _game_rule(self, key: str) -> Optional[Dict[str, Any]]:
         """The rule for this game, or else the one for any game."""
@@ -471,11 +601,7 @@ class DummyDeckServer:
                 return
             phones = [c for c in self.clients if c.authenticated and c.kind == "phone"]
             before = {c: (c.active_profile_id, list(c.nav_stack)) for c in phones}
-            if "button" in target:
-                _, btn = self.store.find_button(target["page"], target["button"])
-                res = await self._press_for_phones(target["page"], btn) if btn else ActionResult(False, "its pad is gone")
-            else:
-                res = await self._show_page(target["page"])
+            res = await self._run_target(target)
             log.log(logging.INFO if res.ok else logging.WARNING, "Game %s %s: %s", key, "started" if started else "ended", res.message)
             for client in phones:
                 page, stack = before[client]
@@ -806,6 +932,9 @@ class DummyDeckServer:
             client.button_steps = self.compute_button_steps()
             if client.button_steps:
                 await client.send_json({"type": "button_steps", "steps": client.button_steps})
+            client.live = self.compute_live()
+            if client.live["text"] or client.live["images"]:
+                await client.send_json({"type": "live", **client.live})
             if client.kind == "studio":
                 await client.send_json({"type": "clients", "clients": self.phones()})
                 await client.send_json({"type": "integrations", "integrations": self.integrations.describe()})
@@ -944,6 +1073,7 @@ class DummyDeckServer:
                     await self.broadcast_profiles_updated()
                     await self.push_button_states()
                     await self.push_button_steps()
+                    await self.push_live()
                     await self._send_http_json(writer, 200, {"ok": True, "profiles": self.store.profiles})
                 except (ValueError, TypeError, UnicodeDecodeError) as exc:
                     await self._send_http_json(writer, 400, {"error": str(exc)})
@@ -989,6 +1119,19 @@ class DummyDeckServer:
                 await self._send_http_json(writer, 200, {"rules": self.config.get("game_rules") or []})
                 return
 
+            if path == "/api/triggers" and method in {"GET", "PUT"}:
+                if method == "PUT":
+                    try:
+                        self.config["triggers"] = clean_triggers(json.loads(body.decode("utf-8"))["triggers"])
+                    except (ValueError, TypeError, KeyError, UnicodeDecodeError) as exc:
+                        await self._send_http_json(writer, 400, {"error": str(exc)})
+                        return
+                    self.save_config(self.config)
+                    self._trigger_states.clear()
+                    self._check_triggers()  # learn how things are now, without pressing anything
+                await self._send_http_json(writer, 200, {"triggers": self.config.get("triggers") or []})
+                return
+
             if path.startswith("/api/integrations"):
                 await self._handle_integrations_api(writer, method, path, body)
                 return
@@ -1015,6 +1158,10 @@ class DummyDeckServer:
                 # (Host/Origin checks above still apply).
                 image_id = path[len("/images/"):]
                 target = self.images_dir / image_id
+                if image_id in self._live_images:
+                    await self._send_http_bytes(writer, 200, self._live_images[image_id], IMAGE_TYPES[image_id.rsplit(".", 1)[1]],
+                                                cache="public, max-age=31536000, immutable")
+                    return
                 if not IMAGE_ID_RE.match(image_id) or not target.is_file():
                     await self._send_http_json(writer, 404, {"error": "No such image"})
                     return
@@ -1049,21 +1196,7 @@ class DummyDeckServer:
 
     def save_image(self, data: bytes) -> str:
         """Store an uploaded pad image (content-addressed) and return its id."""
-        if not data:
-            raise ValueError("Empty image")
-        if len(data) > MAX_IMAGE_BYTES:
-            raise ValueError(f"Image is larger than {MAX_IMAGE_BYTES // 1024} KB; use a smaller one")
-        if data.startswith(b"\x89PNG\r\n\x1a\n"):
-            ext = "png"
-        elif data.startswith(b"\xff\xd8\xff"):
-            ext = "jpg"
-        elif data[:6] in (b"GIF87a", b"GIF89a"):
-            ext = "gif"
-        elif data[:4] == b"RIFF" and data[8:12] == b"WEBP":
-            ext = "webp"
-        else:
-            raise ValueError("Only PNG, JPEG, WebP and GIF images are supported")
-        image_id = f"{hashlib.sha256(data).hexdigest()[:16]}.{ext}"
+        image_id = image_name(data)
         target = self.images_dir / image_id
         if not target.exists():
             self.images_dir.mkdir(parents=True, exist_ok=True)

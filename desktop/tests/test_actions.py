@@ -232,7 +232,20 @@ class ExecutorLogicTests(unittest.TestCase):
         self.assertTrue(run(ActionExecutor(allow_shell=True).execute({"type": "shell", "value": "true"})).ok)
 
 
+class OptionalStepTests(unittest.TestCase):
+    def test_only_required_steps_stop_a_sequence(self) -> None:
+        steps = [{"type": "text", "value": "", "optional": True}, {"type": "delay", "value": 0}]
+        res = asyncio.run(ActionExecutor().execute({"type": "multi", "steps": steps}))
+        self.assertTrue(res.ok)
+        self.assertIn("step 1 failed", res.message)
+        steps[0].pop("optional")
+        self.assertFalse(asyncio.run(ActionExecutor().execute({"type": "multi", "steps": steps})).ok)
+
+
 class ProfileValidationTests(unittest.TestCase):
+    def test_old_deckycord_pads_go_through_discord(self) -> None:
+        self.assertEqual(ProfileStore._validate_action({"type": "deckycord", "op": "join", "channel": "x"}), {"type": "discord", "op": "in_call"})
+
     def _btn(self, action):
         return [{"id": "p", "rows": 1, "cols": 1, "buttons": [{"id": "b", "action": action}]}]
 

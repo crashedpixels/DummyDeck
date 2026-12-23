@@ -1,7 +1,7 @@
 """Minimal RFC 6455 WebSocket framing plus an asyncio client (standard library only).
 
 Used by the DummyDeck server (server side) and by integrations that talk to
-OBS, VTube Studio, Streamer.bot and GoXLR Utility (client side).
+OBS, VTube Studio, Streamer.bot, GoXLR Utility and Home Assistant (client side).
 """
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ import base64
 import hashlib
 import json
 import os
+import ssl
 import struct
 import urllib.parse
 from typing import Any, Dict, Optional, Tuple
@@ -154,14 +155,15 @@ class WebSocketConnection:
 async def connect(
     url: str, headers: Optional[Dict[str, str]] = None, timeout: float = 5.0
 ) -> WebSocketConnection:
-    """Open a ws:// connection (local apps only; wss:// is not supported)."""
+    """Open a ws:// or wss:// connection."""
     parts = urllib.parse.urlsplit(url)
-    if parts.scheme != "ws":
-        raise ValueError(f"Only ws:// URLs are supported, got {url!r}")
+    if parts.scheme not in {"ws", "wss"}:
+        raise ValueError(f"Not a WebSocket URL: {url!r}")
+    tls = ssl.create_default_context() if parts.scheme == "wss" else None
     host = parts.hostname or "127.0.0.1"
-    port = parts.port or 80
+    port = parts.port or (443 if tls else 80)
     path = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
-    reader, writer = await asyncio.wait_for(asyncio.open_connection(host, port), timeout)
+    reader, writer = await asyncio.wait_for(asyncio.open_connection(host, port, ssl=tls), timeout)
     key = base64.b64encode(os.urandom(16)).decode("ascii")
     host_header = f"[{host}]:{port}" if ":" in host else f"{host}:{port}"
     lines = [

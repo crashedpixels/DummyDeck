@@ -51,9 +51,32 @@ data class DeckButtonItem(
         return look
     }
 
+    /** This pad with "{battery}" and the like filled in, and the picture its app has for it (a song's cover). */
+    fun withLive(live: LiveInfo, key: String): DeckButtonItem = copy(
+        label = live.fill(label),
+        image = image ?: live.images[key],
+        onLook = onLook?.let { it.copy(label = it.label?.let(live::fill)) },
+        steps = steps.map { it.copy(label = it.label?.let(live::fill)) },
+    )
+
     /** Every image this pad may show. */
     val imageIds: Set<String>
         get() = (listOf(image, onLook?.image) + steps.map { it.image }).filterNotNull().toSet()
+}
+
+/** What the PC reports for labels and pictures right now. */
+data class LiveInfo(
+    val text: Map<String, String> = emptyMap(),
+    /** "profileId/buttonId" to image id. */
+    val images: Map<String, String> = emptyMap(),
+) {
+    /** "Pad {battery}" to "Pad 74%". Unknown names stay as they are. */
+    fun fill(label: String): String =
+        if ('{' !in label) label else TOKEN.replace(label) { text[it.groupValues[1]] ?: it.value }
+
+    private companion object {
+        val TOKEN = Regex("\\{([a-z]+(?::[\\w.]+)?)\\}")
+    }
 }
 
 data class DeckProfile(
@@ -65,6 +88,8 @@ data class DeckProfile(
     /** Folders open from a pad and aren't shown as tabs. */
     val folder: Boolean = false,
 ) {
+    fun withLive(live: LiveInfo): DeckProfile = copy(buttons = buttons.map { it.withLive(live, "$id/${it.id}") })
+
     fun buttonAt(row: Int, col: Int): DeckButtonItem? =
         buttons.firstOrNull { it.row == row && it.col == col }
 }
@@ -95,6 +120,12 @@ object DeckJsonParser {
         colorHex = o.optString("color").ifEmpty { null },
         image = o.optString("image").takeIf { IMAGE_ID.matches(it) },
     )
+
+    fun parseLive(o: JSONObject): LiveInfo {
+        fun strings(obj: JSONObject?): Map<String, String> =
+            obj?.keys()?.asSequence()?.associateWith { obj.optString(it) } ?: emptyMap()
+        return LiveInfo(strings(o.optJSONObject("text")), strings(o.optJSONObject("images")).filterValues { IMAGE_ID.matches(it) })
+    }
 
     /** {"p/b": 2} -> map of cycle pads' next step. */
     fun parseSteps(obj: JSONObject?): Map<String, Int> {

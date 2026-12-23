@@ -159,6 +159,12 @@ Cycle pads report which step they'll run on the next press. All clients get this
 { "type": "button_steps", "steps": { "dummytuber/dt_6": 1 } }
 ```
 
+### 2.6c Live text and pictures (`live`)
+```json
+{ "type": "live", "text": { "battery": "74%", "ha:sensor.temp": "21°C" }, "images": { "main/song": "0123456789abcdef.jpg" } }
+```
+Sent after `auth_ok` when there's something to fill in, and on every change; each message replaces the last. Clients put `text` in place of `{name}` in labels, including the ones in `on` and `steps`, and leave names that aren't listed as they are. `images` are for pads without an image of their own, from `/images/<id>` like any other. The server keeps only the most recent ones, so a client shouldn't expect an old id to work.
+
 ### 2.7 Config Studio channel (1.3)
 
 Config Studio opens the same WebSocket and authenticates with `"client": "studio"`:
@@ -211,6 +217,7 @@ Request rules:
 | `GET /images/<id>` **(1.5)** | Serves a stored image. No PIN is needed: ids are unguessable, and the Host and Origin checks still apply. Cached as immutable. |
 | `POST /api/press` | Body `{ "profile_id", "button_id" }`. Presses a pad for another app and returns `{ "ok", "message" }`. A cycle pad moves on, and page and folder pads move every connected phone. Pads that run a DummyTuber rule are refused, because a rule can press pads and the two could loop. |
 | `GET/PUT /api/game-rules` | `{ "rules": [{ "game": name or "*", "start": target, "stop": target }] }`: what to do when DummyLauncher starts or ends a game. A target is `null`, `{ "page": id }`, `{ "page": id, "button": id }` or, for `stop`, `{ "back": true }`. `*` is for games without their own rule. |
+| `GET/PUT /api/triggers` | `{ "triggers": [{ "when": { "type": app, "op": op }, "start": target, "stop": target }] }`: what to do when an app's state turns on or off. `op` is one of the app's `triggers` in `/api/integrations`. For controller buttons, `when` is `{ "type": "dummypsc", "op": "combo", "combo": "ps+triangle" }`, with only a `start`. Targets are as in game rules, without `back`. |
 | `GET /api/button-states` **(1.2)** | `{ "states": { "profile/button": bool } }` for every button with a known state. |
 | `GET /api/integrations` **(1.2)** | Every integration: `name`, `title`, `enabled`, `status` (`connected`, `connecting`, `waiting`, `needs setup`, `disconnected`, `error`, `disabled`), `status_message`, `settings` (secrets masked as `••••••••`), `fields`, `ops` (actions and their params), `has_login`, `extra`. |
 | `GET/PUT /api/integrations/<name>` **(1.2)** | Read one, or update it with `{ "enabled": bool, "settings": {...} }`. Sending the mask leaves a secret unchanged. The integration reconnects. |
@@ -247,7 +254,7 @@ Limits:
 - Colours are `#RRGGBB`; an invalid colour becomes `#334155`.
 - Profile IDs and button IDs (within a profile) must be unique.
 
-Action types: `hotkey`, `url`, `webhook`, `text`, `shell`, `page`, `delay` and `multi`. **(1.2)** Also the app types `obs`, `vts`, `dummytuber`, `dummypsc`, `dummylauncher`, `deckycord`, `twitch`, `discord`, `goxlr`, `goxlr_app` and `streamerbot`. They need an `op`, plus that action's parameters, and most on/off actions take `mode` (`toggle`, `on` or `off`). `GET /api/integrations` lists every op and its parameters. Example:
+Action types: `hotkey`, `url`, `webhook`, `text`, `shell`, `page`, `delay` and `multi`. **(1.2)** Also the app types `obs`, `vts`, `dummytuber`, `dummypsc`, `dummylauncher`, `twitch`, `discord`, `goxlr`, `goxlr_app`, `streamerbot`, `homeassistant` and `music`. A saved `deckycord` action, which older versions had, is read as the matching `discord` one. They need an `op`, plus that action's parameters, and most on/off actions take `mode` (`toggle`, `on` or `off`). `GET /api/integrations` lists every op and its parameters. Example:
 
 ```json
 { "type": "obs", "op": "mute", "input": "Mic/Aux", "mode": "toggle" }

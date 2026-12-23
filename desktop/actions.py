@@ -396,14 +396,18 @@ class ActionExecutor:
                 if not isinstance(steps, list) or not steps:
                     return ActionResult(False, "Multi action has no steps")
                 last_switch, last_nav, image = None, None, None
+                skipped = []
                 for i, step in enumerate(steps, 1):
                     res = await self.execute(step, _depth + 1)
                     if res.switch_profile_id or res.nav:
                         last_switch, last_nav = res.switch_profile_id, res.nav
                     image = res.image or image
-                    if not res.ok:
+                    if not res.ok and step.get("optional"):
+                        skipped.append(f"step {i} failed: {res.message}")
+                    elif not res.ok:
                         return ActionResult(False, f"Step {i} failed: {res.message}", last_switch, last_nav)
-                return ActionResult(True, f"Ran {len(steps)} steps", switch_profile_id=last_switch, nav=last_nav, image=image)
+                message = f"Ran {len(steps)} steps" + (f" ({'; '.join(skipped)})" if skipped else "")
+                return ActionResult(True, message, switch_profile_id=last_switch, nav=last_nav, image=image)
             if self.integrations is not None and self.integrations.handles(action_type):
                 return await self.integrations.execute(action)
             return ActionResult(False, f"Unsupported action type: {action_type or '(none)'}")

@@ -138,7 +138,7 @@ Only **profile changes** and the **routing table** are supported. They're the pa
 To have lights react to a raid, going live or a game, make a pad for the scene, then press it from a DummyTuber rule, **When something happens** or a DummyLauncher game rule. **Send event** needs a token from an administrator; your automations can use it as an *event* trigger.
 
 ## Music
-Works with Spotify, browsers and most other players on **Linux** through `playerctl`. Install that from your distribution (`sudo apt install playerctl`, `sudo pacman -S playerctl`), then enable the integration. A **Play/pause** pad without its own image shows the song's cover; add `{song}` to its label for the title.
+Works with Spotify, browsers and most other players on **Linux**. Nothing to set up: just enable the integration. A **Play/pause** pad without its own image shows the song's cover; add `{song}` to its label for the title.
 
 ## Nest Hub (Google Cast displays)
 Shows the deck on a Google Nest Hub, Nest Hub Max or other Cast display, so it can sit on your desk in place of a phone. It works without the Android app.

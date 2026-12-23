@@ -176,6 +176,7 @@ DummyDeck is licensed under the **GNU GPL v3** (see `LICENSE`). It started from 
 - `desktop/profiles.py`: profile validation and storage.
 - `desktop/discovery.py`: UDP LAN discovery responder.
 - `desktop/integrations/`: app integrations (OBS, VTube Studio, DummyTuber, DummyPSC, DummyLauncher, Twitch, Discord, GoXLR, Streamer.bot, Home Assistant, music players, Nest Hub).
+- `desktop/dbusproto.py`: standard-library D-Bus client (music players).
 - `desktop/wsproto.py`: standard-library WebSocket client and server code.
 - `docs/INTEGRATIONS.md`: setup guide for each app.
 - `desktop/static/index.html`: Config Studio.

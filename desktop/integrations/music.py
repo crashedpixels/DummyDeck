@@ -1,25 +1,29 @@
 """The music or video playing on this PC, from Spotify, a browser or most other players.
 
-Linux players share a standard (MPRIS); playerctl speaks it and reports changes as they happen.
+Linux players share a standard (MPRIS) on the desktop's session bus, and report changes there as they happen.
 """
 
 from __future__ import annotations
 
 import asyncio
-import shutil
+import sys
 import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+import dbusproto
 from actions import USER_AGENT, ActionResult
 
 from .base import Integration, IntegrationError, Op
 
-FIELDS = ("playerInstance", "status", "title", "artist", "mpris:artUrl")
-SEPARATOR = "\x1f"  # can't be in a title
+PREFIX = "org.mpris.MediaPlayer2."
+PATH = "/org/mpris/MediaPlayer2"
+PLAYER = "org.mpris.MediaPlayer2.Player"
+PROPERTIES = "org.freedesktop.DBus.Properties"
+IGNORED = {PREFIX + "playerctld"}  # repeats another player
 MAX_COVER_BYTES = 1536 * 1024
-VERBS = {"play": "play-pause", "next": "next", "previous": "previous"}
+VERBS = {"play": ("PlayPause", "Play/pause"), "next": ("Next", "Next song"), "previous": ("Previous", "Previous song")}
 
 
 def fetch_cover(url: str) -> Optional[bytes]:
@@ -40,7 +44,7 @@ def fetch_cover(url: str) -> Optional[bytes]:
 class MusicIntegration(Integration):
     name = "music"
     title = "Music"
-    description = "Song title, cover and play/pause for Spotify, browsers and most other players on this PC. Linux only; needs playerctl."
+    description = "Song title, cover and play/pause for Spotify, browsers and most other players on this PC. Linux only."
     ops = {
         "play": Op("Play/pause, showing the cover", stateful=True),
         "next": Op("Next song"),
@@ -50,7 +54,8 @@ class MusicIntegration(Integration):
 
     def __init__(self, manager, settings) -> None:
         super().__init__(manager, settings)
-        self._proc: Optional[asyncio.subprocess.Process] = None
+        self._bus: Optional[dbusproto.SessionBus] = None
+        self._players: Dict[str, Dict[str, Any]] = {}  # by address on the bus; the last one changed most recently
         self._cover_task: Optional[asyncio.Task] = None
         self._cover_url = ""
         self.cover: Optional[bytes] = None
@@ -60,30 +65,73 @@ class MusicIntegration(Integration):
             self._cover_task.cancel()
             self._cover_task = None
         self._cover_url, self.cover = "", None
-        proc, self._proc = self._proc, None
-        if proc is not None and proc.returncode is None:
-            proc.kill()
-            await proc.wait()
+        self._players = {}
+        bus, self._bus = self._bus, None
+        if bus is not None:
+            await bus.close()
 
     async def session(self) -> None:
-        if not shutil.which("playerctl"):
-            raise IntegrationError("Install playerctl on this PC (Linux only)")
-        template = SEPARATOR.join("{{%s}}" % f for f in FIELDS)
-        self._proc = await asyncio.create_subprocess_exec(
-            "playerctl", "--follow", "metadata", "--format", template,
-            stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
-        )
-        assert self._proc.stdout is not None
+        if not sys.platform.startswith("linux"):
+            raise IntegrationError("This only works on Linux")
+        self._bus = bus = await dbusproto.SessionBus.connect()
+        # Listen first, so no change is missed in between
+        await bus.match(f"type='signal',interface='{PROPERTIES}',member='PropertiesChanged',path='{PATH}'")
+        await bus.match(f"type='signal',sender='{dbusproto.BUS}',member='NameOwnerChanged',arg0namespace='{PREFIX[:-1]}'")
+        for name in (await self._ask_bus("ListNames"))[0]:
+            if name.startswith(PREFIX) and name not in IGNORED:
+                try:
+                    owner = (await self._ask_bus("GetNameOwner", "s", name))[0]
+                except dbusproto.DBusError:
+                    continue  # just closed
+                await self._read_player(owner, name)
         self.set_status("connected")
-        while line := await self._proc.stdout.readline():
-            self._apply(line.decode("utf-8", errors="replace").rstrip("\n"))
-        raise ConnectionError("playerctl stopped")
+        self._show()
+        while (msg := await bus.signals.get()) is not None:
+            if msg.fields.get("member") == "NameOwnerChanged":
+                name, old, new = msg.body
+                if name in IGNORED:
+                    continue
+                self._players.pop(old, None)
+                if new:
+                    await self._read_player(new, name)
+            elif msg.fields.get("sender") in self._players and msg.body[0] == PLAYER:
+                sender = msg.fields["sender"]
+                await self._read_player(sender, self._players[sender]["name"])
+            self._show()
+        raise ConnectionError("the session bus closed the connection")
 
-    def _apply(self, line: str) -> None:
-        values = line.split(SEPARATOR)
-        # An empty line means the last player closed
-        new: Dict[str, Any] = dict(zip(FIELDS, values)) if len(values) == len(FIELDS) else {}
-        url = new.pop("mpris:artUrl", "")
+    async def _ask_bus(self, member: str, signature: str = "", *args: Any) -> List[Any]:
+        assert self._bus is not None
+        return await self._bus.call(dbusproto.BUS, "/org/freedesktop/DBus", dbusproto.BUS, member, signature, *args)
+
+    async def _read_player(self, owner: str, name: str) -> None:
+        """Read all of it: some players only announce that something changed, not what."""
+        assert self._bus is not None
+        try:
+            now = (await self._bus.call(owner, PATH, PROPERTIES, "GetAll", "s", PLAYER, timeout=2))[0]
+        except (dbusproto.DBusError, asyncio.TimeoutError) as exc:
+            self.log.debug("%s: %s", name, exc)
+            now = {}  # keep it: a player may announce itself before it can answer
+        meta = now.get("Metadata") or {}
+        artist = meta.get("xesam:artist") or ""
+        player = {
+            "name": name,
+            "status": now.get("PlaybackStatus") or "",
+            "title": str(meta.get("xesam:title") or ""),
+            "artist": ", ".join(artist) if isinstance(artist, list) else str(artist),
+            "cover": str(meta.get("mpris:artUrl") or ""),
+        }
+        if self._players.get(owner) != player:  # not for e.g. the volume
+            self._players.pop(owner, None)
+            self._players[owner] = player
+
+    def _show(self) -> None:
+        """Show the player that's playing, else the one used last."""
+        recent = [{**p, "owner": owner} for owner, p in reversed(self._players.items()) if p["status"]]
+        new: Dict[str, Any] = next((p for p in recent if p["status"] == "Playing"), recent[0] if recent else {})
+        if new == self.state:
+            return
+        url = new.get("cover", "")
         if url != self._cover_url:
             self._cover_url, self.cover = url, None
             if self._cover_task is not None:
@@ -112,17 +160,15 @@ class MusicIntegration(Integration):
         return self.cover if action.get("op") == "play" else None
 
     async def execute_op(self, op: str, a: Dict[str, Any]) -> ActionResult:
-        player = self.state.get("playerInstance")
-        if not player:
+        if self._bus is None or not self.state:
             return ActionResult(False, "Nothing is playing")
-        proc = await asyncio.create_subprocess_exec(
-            "playerctl", "--player", player, VERBS[op],
-            stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE,
-        )
-        _, err = await asyncio.wait_for(proc.communicate(), 5)
-        if proc.returncode:
-            return ActionResult(False, f"{player.split('.')[0]}: {err.decode(errors='replace').strip()[:120] or 'did not react'}")
-        return ActionResult(True, {"play": "Play/pause", "next": "Next song", "previous": "Previous song"}[op])
+        method, message = VERBS[op]
+        try:
+            await self._bus.call(self.state["owner"], PATH, PLAYER, method)
+        except (dbusproto.DBusError, asyncio.TimeoutError) as exc:
+            name = self.state.get("name", PREFIX)[len(PREFIX):].split(".")[0]
+            return ActionResult(False, f"{name}: {exc or 'did not react'}")
+        return ActionResult(True, message)
 
     async def options(self) -> Dict[str, List[str]]:
         return {}

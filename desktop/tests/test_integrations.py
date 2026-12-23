@@ -23,6 +23,7 @@ from typing import Any, Callable, Dict, List
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import dbusproto  # noqa: E402
 import wsproto  # noqa: E402
 from integrations import IntegrationManager  # noqa: E402
 from integrations import discord as discord_mod  # noqa: E402
@@ -475,45 +476,138 @@ class HomeAssistantTests(Base):
         self.assertEqual(websocket_url("https://ha.example.com"), "wss://ha.example.com/api/websocket")
 
 
-@unittest.skipIf(sys.platform == "win32", "Linux only")
+class FakeSessionBus:
+    """The desktop's message bus, with music players on it."""
+
+    def __init__(self) -> None:
+        self.players: Dict[str, Dict[str, Any]] = {}  # name -> {"owner", "status", "title", ...}
+        self.calls: List[Any] = []
+        self.writer: Any = None
+        self.server: Any = None
+
+    async def start(self, path: Path) -> None:
+        self.server = await asyncio.start_unix_server(self.on_client, str(path))
+
+    async def on_client(self, reader, writer) -> None:
+        try:
+            assert (await reader.readline()).startswith(b"\0AUTH EXTERNAL ")
+            writer.write(b"OK 0123\r\n")
+            assert await reader.readline() == b"BEGIN\r\n"
+            self.writer = writer
+            while True:
+                msg = await dbusproto.read_message(reader)
+                member, answer = msg.fields["member"], ("", ())
+                if member == "ListNames":
+                    answer = ("as", (["org.freedesktop.DBus", *self.players],))
+                elif member == "GetNameOwner":
+                    answer = ("s", (self.players[msg.body[0]]["owner"],))
+                elif member == "GetAll":
+                    p = next(p for p in self.players.values() if p["owner"] == msg.fields["destination"])
+                    meta = {"mpris:length": ("x", 1), "xesam:title": ("s", p["title"]), "xesam:artist": ("as", p["artists"]), "mpris:artUrl": ("s", p.get("cover", ""))}
+                    answer = ("a{sv}", ({"CanPlay": ("b", True), "Volume": ("d", 0.5), "PlaybackStatus": ("s", p["status"]), "Metadata": ("a{sv}", meta)},))
+                elif member not in {"Hello", "AddMatch"}:
+                    self.calls.append((msg.fields["destination"], member))
+                    if member == "Previous":
+                        writer.write(dbusproto.encode(dbusproto.ERROR, 1, "s", ("no such song",), reply_to=msg.serial, error="org.x.Failed"))
+                        continue
+                writer.write(dbusproto.encode(dbusproto.REPLY, 1, answer[0], answer[1], reply_to=msg.serial))
+        except (EOFError, ConnectionError):
+            pass
+        finally:
+            writer.close()
+
+    def signal(self, sender: str, member: str, signature: str, *body: Any) -> None:
+        self.writer.write(dbusproto.encode(dbusproto.SIGNAL, 2, signature, body, sender=sender, path="/x", interface="i", member=member))
+
+    def player(self, name: str, **state: Any) -> None:
+        """Start a player or change it."""
+        name = "org.mpris.MediaPlayer2." + name
+        new = name not in self.players
+        p = self.players.setdefault(name, {"owner": f":1.{len(self.players) + 5}"})
+        p.update(state)
+        if new:
+            self.signal("org.freedesktop.DBus", "NameOwnerChanged", "sss", name, "", p["owner"])
+        else:
+            self.signal(p["owner"], "PropertiesChanged", "sa{sv}as", "org.mpris.MediaPlayer2.Player", {}, ["Metadata"])
+
+    def quit(self, name: str) -> None:
+        p = self.players.pop("org.mpris.MediaPlayer2." + name)
+        self.signal("org.freedesktop.DBus", "NameOwnerChanged", "sss", "org.mpris.MediaPlayer2." + name, p["owner"], "")
+
+
+class DBusProtocolTests(unittest.IsolatedAsyncioTestCase):
+    async def test_messages(self) -> None:
+        # A signal as libdbus, the reference library, writes it
+        raw = bytes.fromhex(
+            "6c040101e9000000010000007600000001016f00170000002f6f72672f6d707269732f4d65646961506c617965723200020173001f0000006f72672e"
+            "667265656465736b746f702e444275732e50726f7065727469657300030173001100000050726f706572746965734368616e67656400000000000000"
+            "080167000873617b73767d61730000001d0000006f72672e6d707269732e4d65646961506c61796572322e506c61796572000000b400000008000000"
+            "4d657461646174610005617b73767d00700000000b000000786573616d3a7469746c6500017300000500000054c3a973740000000c00000078657361"
+            "6d3a61727469737400026173000000000e00000001000000410000000100000042000000000000000c0000006d707269733a6c656e67746800017800"
+            "00000000050000000000000006000000566f6c756d65000164000000000000000000e03f0700000043616e506c617900016200000100000009000000"
+            "040000005261746500"
+        )
+        reader = asyncio.StreamReader()
+        reader.feed_data(raw)
+        msg = await dbusproto.read_message(reader)
+        self.assertEqual(msg.fields["member"], "PropertiesChanged")
+        self.assertEqual(msg.body, ["org.mpris.MediaPlayer2.Player", {
+            "Metadata": {"xesam:title": "Tést", "xesam:artist": ["A", "B"], "mpris:length": 5}, "Volume": 0.5, "CanPlay": True}, ["Rate"]])
+        # The same body, written by us
+        values = ("org.mpris.MediaPlayer2.Player", {
+            "Metadata": ("a{sv}", {"xesam:title": ("s", "Tést"), "xesam:artist": ("as", ["A", "B"]), "mpris:length": ("x", 5)}),
+            "Volume": ("d", 0.5), "CanPlay": ("b", True)}, ["Rate"])
+        self.assertTrue(raw.endswith(dbusproto.pack("sa{sv}as", values)))
+
+        body = {"a": ("a{sv}", {}), "b": ("(yx)", (7, -1)), "c": ("ab", [True, False]), "d": ("d", 0.5), "e": ("as", ["é", ""])}
+        reader = asyncio.StreamReader()
+        reader.feed_data(dbusproto.encode(dbusproto.SIGNAL, 9, "a{sv}u", (body, 3), member="M"))
+        msg = await dbusproto.read_message(reader)
+        self.assertEqual((msg.kind, msg.serial, msg.fields["member"]), (dbusproto.SIGNAL, 9, "M"))
+        self.assertEqual(msg.body, [{"a": {}, "b": (7, -1), "c": [True, False], "d": 0.5, "e": ["é", ""]}, 3])
+
+
+@unittest.skipUnless(sys.platform.startswith("linux"), "Linux only")
 class MusicTests(Base):
     async def test_follows_the_player(self) -> None:
         tmp = Path(tempfile.mkdtemp())
         cover = tmp / "a cover.png"
         cover.write_bytes(b"\x89PNG\r\n\x1a\nx")
-        lines = tmp / "lines"
-        os.mkfifo(lines)
-        script = tmp / "playerctl"
-        script.write_text(f'#!/bin/sh\nif [ "$1" = --follow ]; then exec cat "{lines}"; fi\necho "$@" >> "{tmp}/calls"\n')
-        script.chmod(0o755)
-        old = os.environ["PATH"]
-        os.environ["PATH"] = f"{tmp}:{old}"
-        self.addCleanup(os.environ.__setitem__, "PATH", old)
+        bus = FakeSessionBus()
+        await bus.start(tmp / "a bus")
+        self.servers.append(bus.server)
+        env = mock.patch.dict(os.environ, {"DBUS_SESSION_BUS_ADDRESS": f"unix:path={tmp}/a%20bus,guid=12"})
+        env.start()
+        self.addCleanup(env.stop)
+        bus.players["org.mpris.MediaPlayer2.spotify"] = {"owner": ":1.5", "status": "Playing", "title": "Song: A | B",
+                                                         "artists": ["Band", "Guest"], "cover": cover.as_uri()}
         music = await self.enable("music")
-        out = await asyncio.to_thread(lines.open, "w")
-        self.addCleanup(out.close)
-
-        def line(*fields):
-            out.write("\x1f".join(fields) + "\n")
-            out.flush()
-
         play = {"type": "music", "op": "play"}
-        line("spotify", "Playing", "Song: A | B", "Band", cover.as_uri())
         await wait_until(lambda: self.mgr.live_picture(play) is not None)
         self.assertEqual(self.mgr.live_picture(play), cover.read_bytes())
         self.assertIsNone(self.mgr.live_picture({"type": "music", "op": "next"}))
-        self.assertEqual((self.mgr.live_text("song"), self.mgr.live_text("artist")), ("Song: A | B", "Band"))
+        self.assertEqual((self.mgr.live_text("song"), self.mgr.live_text("artist")), ("Song: A | B", "Band, Guest"))
         self.assertTrue(self.mgr.button_state(play))
         self.assertTrue((await self.mgr.execute({"type": "music", "op": "next"})).ok)
-        self.assertEqual((tmp / "calls").read_text(), "--player spotify next\n")
-        line("spotify", "Paused", "Song: A | B", "Band", "")
+        self.assertEqual(bus.calls, [(":1.5", "Next")])
+        self.assertEqual((await self.mgr.execute({"type": "music", "op": "previous"})).message, "spotify: no such song")
+
+        # Another player that's paused doesn't take over, one that plays does once Spotify is paused.
+        bus.player("firefox.instance_1", status="Paused", title="Video", artists=[])
+        bus.player("spotify", status="Paused", cover="")
         await wait_until(lambda: self.mgr.button_state(play) is False)
+        self.assertEqual(self.mgr.live_text("song"), "Song: A | B")
         self.assertIsNone(self.mgr.live_picture(play))
-        out.write("\n")  # the player closed
-        out.flush()
+        bus.player("firefox.instance_1", status="Playing")
+        await wait_until(lambda: self.mgr.live_text("song") == "Video")
+        bus.quit("firefox.instance_1")
+        await wait_until(lambda: self.mgr.live_text("song") == "Song: A | B")
+        bus.quit("spotify")
         await wait_until(lambda: self.mgr.live_text("song") == "–")
         self.assertFalse((await self.mgr.execute(play)).ok)
         self.assertTrue(music.connected)
+        bus.writer.close()
+        await wait_until(lambda: not music.connected)
 
 
 class DummyLauncherTests(Base):

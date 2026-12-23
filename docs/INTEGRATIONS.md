@@ -10,11 +10,12 @@ DummyDeck reconnects by itself whenever an app is closed and opened again.
 |---|---|---|
 | OBS Studio | Switch scene, mute/unmute audio, show/hide source, record, pause, stream, replay buffer, save replay, virtual cam, studio-mode transition | Scene is live, source muted or visible, recording, streaming… |
 | VTube Studio | Trigger hotkey, expression on/off, load model | Expression active, model loaded |
-| DummyTuber | Expression (optionally for some seconds), clear, reaction, motion, background, lighting, hold or release a parameter, run rule, re-center, show/hide UI, post to Discord | Expression active |
+| DummyTuber | Expression (optionally for some seconds), clear, reaction, motion, background, lighting, hold or release a parameter, run rule, avatar picture on the pad, re-center, show/hide UI, post to Discord | Expression active |
 | DummyPSC | Battery level, lightbar color, flash the lightbar, brightness, controller type (Sony/Xbox), rumble, motion sensors, turn off when idle, hide the real controller, turn the controller off | Battery low, that color or type is set, switch is on |
-| DummyLauncher | Start a game from your library | The game is running (if a pad started it) |
+| DummyLauncher | Start a game from your library | The game is running, however it was started |
 | Twitch | Clip, marker, chat message, title, category, ad, raid, shoutout, chat modes, on-air light | Live, chat mode on |
 | Discord | Mute, deafen, push-to-talk mode, mic and output volume, join or leave a voice channel | Muted, deafened, PTT, in that channel |
+| DeckyCord | Discord on a Steam Deck: mute, deafen, join or leave a voice channel | Muted, deafened, in that channel |
 | GoXLR Utility | Fader mute, mic (cough) mute, effects (FX, megaphone, robot, hard tune), profile, mic profile, volume | Muted, effect on, profile loaded |
 | GoXLR App (official) | Load profile, routing table | (it doesn't report its state) |
 | Streamer.bot | Run any action | — |
@@ -44,14 +45,27 @@ To set it up by hand: in DummyTuber, turn on **Stream integrations → Control A
 
 **From DummyTuber to DummyDeck:** a DummyTuber rule can also press a pad here ("Press DummyDeck pad" in its rule editor). A raid on Twitch can then switch your OBS scene, flash your controller's lightbar or run anything else a pad can do.
 
+**Avatar pictures:** in the pad editor, **Avatar picture** takes a picture of your avatar as it looks now, e.g. with the expression the pad switches on. The action **Avatar picture on this pad** takes a new one on each press. As the last step of a sequence, put a delay of about 500 ms before it so the expression has time to show.
+
 ## DummyPSC
-Start `psctrld` on this PC, then enable the integration. The default port is 8741.
+Open the psctrl app on this PC and leave it open or in the tray (from 0.4 on, it only runs while the app does; **Start at Login** is in its tray menu). Then enable the integration. The default port is 8741.
+
+- **Hide real controller** lights up only if hiding works. If it's switched on but the light stays off, psctrl's window says why.
 
 - **Flash lightbar** puts the previous color back afterwards. Lightbar brightness and "off when idle" in DummyPSC still apply.
 - DummyPSC remembers the lightbar color and whether the real controller is hidden. The other settings last until its daemon restarts.
 
 ## DummyLauncher
 Open DummyLauncher once on this PC so DummyDeck can find it, then enable the integration. DummyLauncher doesn't have to stay open. If you move it, open it once more. Games keep running when DummyDeck stops.
+
+**When a game starts or ends** (on the DummyLauncher card under Integrations): pick a game, or "Any other game", and what happens when it starts and ends. DummyDeck can show a page on every phone, or press a pad, e.g. one that changes your avatar's expression. **Go back to the page from before** leaves phones alone if someone has moved to another page in the meantime. This works however you start the game: from a pad, DummyLauncher's window, Steam or the app menu. DummyDeck notices within about 4 seconds, and ignores games that were already running when it started.
+
+## DeckyCord
+For Discord on a Steam Deck through DeckyCord. For Discord on this PC, use **Discord** below.
+1. On the Steam Deck: DeckyCord's **Settings → DummyDeck → Allow DummyDeck**.
+2. Here: enter the address and code it shows, then **Save & Connect**.
+
+Muting here also shows on the Steam Deck, and the other way round. The connection is plain HTTP, so use it on your own network only.
 
 ## Twitch
 Twitch requires each tool to have an "application". It's free and takes about two minutes:

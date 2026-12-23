@@ -206,10 +206,11 @@ Request rules:
 | `GET /api/info` | Server name, version, port, LAN IPs and `shell_enabled`. Adds `connected_clients` when the PIN is supplied or the request comes from the PC itself, and `pin` only for requests from the PC itself. |
 | `GET /api/profiles` | `{ "profiles": [...] }` |
 | `PUT /api/profiles` | Body `{ "profiles": [...] }`. Validates, saves atomically and broadcasts `profiles_updated`. Returns `400` with `error` if validation fails. |
-| `POST /api/test` | Body `{ "action": {...} }`. Runs one action on the PC and returns `{ "ok", "message" }`. |
+| `POST /api/test` | Body `{ "action": {...} }`. Runs one action on the PC and returns `{ "ok", "message" }`. If the action made a picture (DummyTuber's `snapshot`), it is stored and `image` holds its id. |
 | `POST /api/images` **(1.5)** | Body `{ "data": "<base64>" }` with a PNG, JPEG, WebP or GIF up to 1.5 MB. Returns `{ "id": "<16 hex>.<ext>" }`. Ids are content hashes, so the same image always gets the same id. |
 | `GET /images/<id>` **(1.5)** | Serves a stored image. No PIN is needed: ids are unguessable, and the Host and Origin checks still apply. Cached as immutable. |
 | `POST /api/press` | Body `{ "profile_id", "button_id" }`. Presses a pad for another app and returns `{ "ok", "message" }`. A cycle pad moves on, and page and folder pads move every connected phone. Pads that run a DummyTuber rule are refused, because a rule can press pads and the two could loop. |
+| `GET/PUT /api/game-rules` | `{ "rules": [{ "game": name or "*", "start": target, "stop": target }] }`: what to do when DummyLauncher starts or ends a game. A target is `null`, `{ "page": id }`, `{ "page": id, "button": id }` or, for `stop`, `{ "back": true }`. `*` is for games without their own rule. |
 | `GET /api/button-states` **(1.2)** | `{ "states": { "profile/button": bool } }` for every button with a known state. |
 | `GET /api/integrations` **(1.2)** | Every integration: `name`, `title`, `enabled`, `status` (`connected`, `connecting`, `waiting`, `needs setup`, `disconnected`, `error`, `disabled`), `status_message`, `settings` (secrets masked as `••••••••`), `fields`, `ops` (actions and their params), `has_login`, `extra`. |
 | `GET/PUT /api/integrations/<name>` **(1.2)** | Read one, or update it with `{ "enabled": bool, "settings": {...} }`. Sending the mask leaves a secret unchanged. The integration reconnects. |
@@ -246,7 +247,7 @@ Limits:
 - Colours are `#RRGGBB`; an invalid colour becomes `#334155`.
 - Profile IDs and button IDs (within a profile) must be unique.
 
-Action types: `hotkey`, `url`, `webhook`, `text`, `shell`, `page`, `delay` and `multi`. **(1.2)** Also the app types `obs`, `vts`, `dummytuber`, `dummypsc`, `dummylauncher`, `twitch`, `discord`, `goxlr`, `goxlr_app` and `streamerbot`. They need an `op`, plus that action's parameters, and most on/off actions take `mode` (`toggle`, `on` or `off`). `GET /api/integrations` lists every op and its parameters. Example:
+Action types: `hotkey`, `url`, `webhook`, `text`, `shell`, `page`, `delay` and `multi`. **(1.2)** Also the app types `obs`, `vts`, `dummytuber`, `dummypsc`, `dummylauncher`, `deckycord`, `twitch`, `discord`, `goxlr`, `goxlr_app` and `streamerbot`. They need an `op`, plus that action's parameters, and most on/off actions take `mode` (`toggle`, `on` or `off`). `GET /api/integrations` lists every op and its parameters. Example:
 
 ```json
 { "type": "obs", "op": "mute", "input": "Mic/Aux", "mode": "toggle" }

@@ -271,6 +271,7 @@ details.more[open] summary::before{transform:rotate(45deg)}
           <div class="seg small" id="img-mode" role="radiogroup" aria-label="Image style">
             <button data-mode="fill" role="radio">Fill pad</button><button data-mode="icon" role="radio">As icon</button>
           </div>
+          <button class="btn" id="img-avatar" hidden title="Take a picture of your avatar as it looks now">Avatar picture</button>
           <button class="btn ghost" id="img-remove">Remove</button>
         </div>
         <div class="hint" id="img-hint">PNG, JPEG, WebP or GIF. "Fill pad" covers the whole square, e.g. a full logo.</div>
@@ -374,7 +375,7 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const SWATCHES = ["#ef4444", "#f97316", "#f2c21b", "#22c55e", "#14b8a6", "#3b82f6", "#6366f1", "#a855f7", "#ec4899", "#475569"];
 const APP_LOOK = {
-  obs: ["#302e31", "OBS"], vts: ["#e0527f", "VTS"], dummytuber: ["#f2c21b", "DT"], dummypsc: ["#0070d1", "PS"], dummylauncher: ["#1a9fff", "DL"], twitch: ["#9146ff", "TW"],
+  obs: ["#302e31", "OBS"], vts: ["#e0527f", "VTS"], dummytuber: ["#f2c21b", "DT"], dummypsc: ["#0070d1", "PS"], dummylauncher: ["#1a9fff", "DL"], deckycord: ["#5865f2", "DK"], twitch: ["#9146ff", "TW"],
   discord: ["#5865f2", "DC"], goxlr: ["#e2483d", "GX"], goxlr_app: ["#3b3f45", "GX"], streamerbot: ["#2f80ed", "SB"], nesthub: ["#4285f4", "NH"],
 };
 const TYPE_INFO = {
@@ -406,6 +407,7 @@ async function api(method, path, body) {
 }
 
 // One WebSocket carries live updates (button states, phones, integration status, layout changes).
+let liveIntegrations = 0;  // how many integration updates came in
 let ws = null, wsRetry = 1000, wsRejected = false;
 function connectLive() {
   if (DEMO) { DEMO.subscribe(onLive); return; }
@@ -425,7 +427,7 @@ function onLive(m) {
   }
   if (m.type === "button_steps") { Object.assign(steps, m.steps); renderGrid(); return; }
   if (m.type === "clients") { phones = m.clients || []; renderPhones(); return; }
-  if (m.type === "integrations") { setIntegrations(m.integrations); return; }
+  if (m.type === "integrations") { liveIntegrations++; setIntegrations(m.integrations); return; }
   if (m.type === "profiles_updated") {
     if (saving || JSON.stringify(m.profiles) === JSON.stringify(profiles)) return; // our own save echoing back
     if (dirty) { toast("The deck was changed somewhere else. Saving now will overwrite those changes.", "err"); return; }
@@ -671,6 +673,7 @@ function renderImageRow(btn, target) {
   $("img-thumb").hidden = !image;
   if (image) $("img-thumb").src = imgUrl(image);
   $("img-remove").hidden = !image;
+  $("img-avatar").hidden = (byName.dummytuber || {}).status !== "connected";
   $("img-mode").hidden = editing !== "pad" || !image;
   const mode = (btn && btn.image_mode) || "fill";
   $("img-mode").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.mode === mode));
@@ -868,6 +871,19 @@ async function prepareImage(file) {
   let bin = ""; for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
   return btoa(bin);
 }
+function useImage(btn, id) {
+  lookTarget(btn, true).image = id;
+  if (editing === "pad" && !btn.image_mode) btn.image_mode = "fill";
+  setDirty(true); renderInspector(); renderGrid();
+}
+$("img-avatar").onclick = async () => {
+  const btn = selected(true);
+  try {
+    const d = await api("POST", "/api/test", { action: { type: "dummytuber", op: "snapshot" } });
+    if (!d.image) throw new Error(d.message);
+    useImage(btn, d.image);
+  } catch (err) { $("img-hint").textContent = "No picture: " + err.message; }
+};
 $("img-file").onchange = async () => {
   const file = $("img-file").files[0]; $("img-file").value = "";
   if (!file) return;
@@ -875,9 +891,7 @@ $("img-file").onchange = async () => {
   try {
     $("img-hint").textContent = "Uploading…";
     const { id } = await api("POST", "/api/images", { data: await prepareImage(file) });
-    lookTarget(btn, true).image = id;
-    if (editing === "pad" && !btn.image_mode) btn.image_mode = "fill";
-    setDirty(true); renderInspector(); renderGrid();
+    useImage(btn, id);
     $("img-hint").textContent = 'Saved on the PC. "Fill pad" covers the whole square, e.g. a full logo.';
   } catch (err) { $("img-hint").textContent = "Couldn't use that image: " + err.message; }
 };
@@ -885,7 +899,7 @@ $("test-btn").onclick = async () => {
   const btn = selected(false);
   if (!btn) return setResult("This pad is empty: give it an action first.", "warn");
   setResult("Running…");
-  try { const d = await api("POST", "/api/test", { action: actionOf(btn) }); setResult(d.message || "Done", d.ok ? "ok" : "err"); }
+  try { const d = await api("POST", "/api/test", { action: actionOf(btn) }); if (d.image) useImage(btn, d.image); setResult(d.message || "Done", d.ok ? "ok" : "err"); }
   catch (err) { setResult(err.message, "err"); }
 };
 $("clear-btn").onclick = () => {
@@ -1092,8 +1106,54 @@ function card(i) {
   updateCardTo(c, i);
   c.querySelector('[data-act="save"]').onclick = () => saveInt(c, i);
   c.querySelector("[data-enabled]").onchange = () => saveInt(c, i);
+  if (i.name === "dummylauncher" && i.enabled) c.appendChild(gameRules());
   c.querySelectorAll('[data-act="login"],[data-act="logout"]').forEach((b) => (b.onclick = () => login(c, i, b.dataset.act)));
   return c;
+}
+// "When a game starts": what the deck does by itself. Saved right away, unlike the deck's own changes.
+function gameRules() {
+  const box = document.createElement("details");
+  box.className = "more"; box.open = true;
+  box.innerHTML = '<summary>When a game starts or ends</summary><div class="rules"></div><button class="btn" style="margin-top:10px">Add game</button>';
+  const list = box.querySelector(".rules");
+  let rules = [], games = [];
+  const option = (value, label, chosen) => `<option value="${esc(value)}"${value === chosen ? " selected" : ""}>${esc(label)}</option>`;
+  const targets = (chosen, first) => {
+    const value = chosen ? JSON.stringify(chosen) : "";
+    const pages = profiles.map((p) => [JSON.stringify({ page: p.id }), p.name]);
+    const pads = profiles.flatMap((p) => p.buttons.map((b) => [JSON.stringify({ page: p.id, button: b.id }), `${p.name} › ${b.label || b.id}`]));
+    const known = [...first, ...pages, ...pads].some(([v]) => v === value);
+    const opts = (l) => l.map(([v, t]) => option(v, t, value)).join("");
+    return opts(first) + (known ? "" : option(value, "(deleted page or pad)", value))
+      + `<optgroup label="Show page">${opts(pages)}</optgroup><optgroup label="Press pad">${opts(pads)}</optgroup>`;
+  };
+  const draw = () => {
+    list.innerHTML = rules.map((r, n) => {
+      const names = [...new Set([...games, ...(r.game === "*" ? [] : [r.game])])];
+      return `<div class="rule" data-n="${n}" style="margin-top:12px">
+        <div class="row"><select data-k="game" aria-label="Game" style="flex:1">${option("*", "Any other game", r.game)}${names.map((g) => option(g, g, r.game)).join("")}</select>
+        <button class="btn icon danger" data-del aria-label="Remove"><svg width="16" height="16"><use href="#i-trash"/></svg></button></div>
+        <label class="f">When it starts</label><select data-k="start">${targets(r.start, [["", "Nothing"]])}</select>
+        <label class="f">When it ends</label><select data-k="stop">${targets(r.stop, [["", "Nothing"], ['{"back":true}', "Go back to the page from before"]])}</select></div>`;
+    }).join("");
+    list.querySelectorAll(".rule").forEach((el) => {
+      const r = rules[el.dataset.n];
+      el.querySelectorAll("select").forEach((s) => (s.onchange = () => { r[s.dataset.k] = s.dataset.k === "game" ? s.value : s.value ? JSON.parse(s.value) : null; store(); }));
+      el.querySelector("[data-del]").onclick = () => { rules.splice(el.dataset.n, 1); store(); draw(); };
+    });
+  };
+  const store = async () => {
+    try { await api("PUT", "/api/game-rules", { rules }); } catch (err) { toast("Not saved: " + err.message, "err"); }
+  };
+  box.querySelector(":scope > button").onclick = () => {
+    const free = games.find((g) => !rules.some((r) => r.game === g));
+    rules.push({ game: free || "*", start: null, stop: { back: true } }); store(); draw();
+  };
+  (async () => {
+    try { rules = (await api("GET", "/api/game-rules")).rules; games = (await appOptions("dummylauncher")).games || []; draw(); }
+    catch (err) { list.textContent = err.message; }
+  })();
+  return box;
 }
 function updateCardTo(c, i) {
   c.querySelector(".status").innerHTML = `<span class="dot ${statusDot(i.status)}"></span>${esc(statusText(i))}`;
@@ -1104,7 +1164,10 @@ async function saveInt(c, i) {
   c.querySelectorAll("[data-field]").forEach((el) => (settings[el.dataset.field] = el.type === "checkbox" ? el.checked : el.value));
   const enabled = c.querySelector("[data-enabled]").checked;
   try {
+    const before = liveIntegrations;
     const d = await api("PUT", `/api/integrations/${i.name}`, { enabled, settings });
+    // The app may have connected before this reply got here: then its live update is the newer one.
+    if (liveIntegrations !== before) Object.assign(d, { status: byName[i.name].status, status_message: byName[i.name].status_message, extra: byName[i.name].extra });
     document.activeElement && document.activeElement.blur();
     byName[i.name] = d; integrations = integrations.map((x) => (x.name === i.name ? d : x));
     delete optionCache[i.name];

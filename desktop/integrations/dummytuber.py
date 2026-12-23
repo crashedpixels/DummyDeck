@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 from typing import Any, Dict, List, Optional
 
 from actions import ActionResult
@@ -10,6 +11,7 @@ from actions import ActionResult
 from .base import MODE_PARAM, Field, Integration, IntegrationError, Op, Param, http_json
 
 POLL_SECONDS = 1.5
+PICTURE_SIZE = 320  # pixels, square
 SECONDS_PARAM = Param("seconds", "For how many seconds (empty: until changed)", kind="number", optional=True)
 OPTION_KEYS = ("expressions", "reactions", "motions", "backgrounds", "rules", "params", "lighting")  # lists in /api/state
 
@@ -33,6 +35,7 @@ class DummyTuberIntegration(Integration):
         "lighting": Op("Lighting (3D models)", [Param("preset", "Preset", options="lighting")]),
         "param": Op("Hold a parameter", [Param("id", "Parameter", options="params"), Param("value", "Value", kind="number"), SECONDS_PARAM]),
         "unpin": Op("Release held parameters"),
+        "snapshot": Op("Avatar picture on this pad"),
         "center": Op("Re-center"),
         "toggle_ui": Op("Show/hide UI"),
         "discord_post": Op("Post to Discord", [Param("text", "Message", optional=True), Param("snapshot", "Attach snapshot", choices=["no", "yes"], default="no")]),
@@ -89,6 +92,8 @@ class DummyTuberIntegration(Integration):
             body["preset"] = a["preset"]
         elif op == "param":
             body.update(id=a["id"], value=float(a["value"]))
+        elif op == "snapshot":
+            body["size"] = PICTURE_SIZE
         elif op == "discord_post":
             body["text"] = a.get("text", "")
             body["snapshot"] = str(a.get("snapshot", "no")).lower() in {"yes", "true", "1"}
@@ -97,6 +102,8 @@ class DummyTuberIntegration(Integration):
         data = await self._call("POST", "/api/action", body)
         if not data.get("ok"):
             return ActionResult(False, f"DummyTuber: {data.get('error', 'failed')}")
+        if op == "snapshot":
+            return ActionResult(True, "Picture updated", image=base64.b64decode(data.get("png") or ""))
         if op in {"expression", "clear_expressions", "rule"}:
             # These can change expressions. Refresh right away so the button lights up without waiting for the poll.
             try:

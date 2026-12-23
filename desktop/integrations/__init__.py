@@ -14,6 +14,7 @@ from typing import Any, Awaitable, Callable, Dict, List, Optional, Type
 from actions import ActionResult
 
 from .base import SECRET_MASK, Integration, IntegrationError
+from .deckycord import DeckyCordIntegration
 from .discord import DiscordIntegration
 from .dummylauncher import DummyLauncherIntegration
 from .dummypsc import DummyPSCIntegration
@@ -37,6 +38,7 @@ REGISTRY: Dict[str, Type[Integration]] = {
         DummyLauncherIntegration,
         TwitchIntegration,
         DiscordIntegration,
+        DeckyCordIntegration,
         GoXLRUtilityIntegration,
         GoXLRAppIntegration,
         StreamerBotIntegration,
@@ -57,11 +59,13 @@ class IntegrationManager:
         on_change: Optional[Callable[[], Awaitable[None]]] = None,
         registry: Optional[Dict[str, Type[Integration]]] = None,
         deck_url: Optional[Callable[[str, str], str]] = None,
+        on_game: Optional[Callable[[str, bool], None]] = None,
     ) -> None:
         self._save = save
         # Builds the browser-deck link a cast display opens: deck_url(device_name, host_override).
         self.deck_url = deck_url or (lambda name, host="": f"http://{host or '127.0.0.1'}:8790/deck")
         self.on_change = on_change
+        self.on_game = on_game or (lambda key, started: None)  # DummyLauncher saw a game start or end
         self.registry = registry or REGISTRY
         self.instances: Dict[str, Integration] = {
             name: cls(self, dict(settings.get(name, {}))) for name, cls in self.registry.items()

@@ -48,6 +48,7 @@ class ActionResult:
     switch_profile_id: Optional[str] = None
     # Page navigation the server resolves per phone: "open" (into a folder), "next", "prev", "back", "home".
     nav: Optional[str] = None
+    image: Optional[bytes] = None  # a new picture for the pad that ran this
 
 
 # --------------------------------------------------------------------------- keys
@@ -394,14 +395,15 @@ class ActionExecutor:
                 steps = action.get("steps", [])
                 if not isinstance(steps, list) or not steps:
                     return ActionResult(False, "Multi action has no steps")
-                last_switch, last_nav = None, None
+                last_switch, last_nav, image = None, None, None
                 for i, step in enumerate(steps, 1):
                     res = await self.execute(step, _depth + 1)
                     if res.switch_profile_id or res.nav:
                         last_switch, last_nav = res.switch_profile_id, res.nav
+                    image = res.image or image
                     if not res.ok:
                         return ActionResult(False, f"Step {i} failed: {res.message}", last_switch, last_nav)
-                return ActionResult(True, f"Ran {len(steps)} steps", switch_profile_id=last_switch, nav=last_nav)
+                return ActionResult(True, f"Ran {len(steps)} steps", switch_profile_id=last_switch, nav=last_nav, image=image)
             if self.integrations is not None and self.integrations.handles(action_type):
                 return await self.integrations.execute(action)
             return ActionResult(False, f"Unsupported action type: {action_type or '(none)'}")

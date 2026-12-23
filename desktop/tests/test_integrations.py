@@ -26,6 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import wsproto  # noqa: E402
 from integrations import IntegrationManager  # noqa: E402
 from integrations import discord as discord_mod  # noqa: E402
+from integrations.dummylauncher import process_start  # noqa: E402
 from integrations.goxlr import apply_patch  # noqa: E402
 
 
@@ -360,9 +361,10 @@ class DummyPSCTests(Base):
     async def test_state_switches_and_flash(self) -> None:
         config = {"output_mode": "sony", "lightbar_color": "#112233", "suppress_rumble": False, "low_battery_threshold_pct": 20}
         telemetry = {"battery_pct": 15, "charging": False}
+        extra: Dict[str, Any] = {"hide_error": None}
 
         def status(h, body, q):
-            return 200, {"controller": {"name": "DualSense"}, "telemetry": telemetry, "config": dict(config)}
+            return 200, {"controller": {"name": "DualSense"}, "telemetry": telemetry, "config": dict(config), **extra}
 
         def update(h, body, q):
             if body.get("output_mode") == "bad":
@@ -380,6 +382,10 @@ class DummyPSCTests(Base):
 
         self.assertTrue(self.mgr.button_state(pad("battery")))  # 15% is low
         self.assertEqual((await self.mgr.execute(pad("battery"))).message, "DualSense: 15%")
+        await self.mgr.execute(pad("hide", mode="on"))
+        self.assertTrue(self.mgr.button_state(pad("hide")))
+        extra["hide_error"] = "steam still has it open"  # on, but it doesn't work
+        await wait_until(lambda: not self.mgr.button_state(pad("hide")))
         self.assertTrue(self.mgr.button_state(pad("rumble")))
         await self.mgr.execute(pad("rumble", mode="toggle"))
         self.assertTrue(config["suppress_rumble"])
@@ -398,6 +404,45 @@ class DummyPSCTests(Base):
         await self.mgr.execute(pad("flash", color="#ff0000", seconds=30))
         await psc.stop()
         self.assertEqual(config["lightbar_color"], "#112233")
+
+
+class DeckyCordTests(Base):
+    async def test_voice_state_and_code(self) -> None:
+        voice = {"ok": True, "discord": True, "mute": False, "deaf": False, "channel": None, "channels": ["Lab / General"]}
+
+        def state(h, body, q):
+            if h.headers.get("X-DeckyCord-Code") != "abc":
+                return 401, {"ok": False, "error": "Wrong code"}
+            return 200, voice
+
+        def action(h, body, q):
+            if body["type"] == "mute":
+                voice["mute"] = body["on"]
+            elif body["type"] == "join":
+                voice["channel"] = body["channel"]
+            else:
+                return 200, {"ok": False, "error": "Not in a voice channel"}
+            return 200, {**voice, "message": "done"}
+
+        srv, _ = http_fake({("GET", "/api/state"): state, ("POST", "/api/action"): action})
+        self.servers.append(srv)
+        dc = await self.enable("deckycord", host="127.0.0.1", port=srv.server_address[1])
+        await wait_until(lambda: dc.status == "needs setup")
+        dc = await self.enable("deckycord", code="nope")
+        await wait_until(lambda: dc.status == "error")
+        self.assertIn("Wrong code", dc.status_message)
+        dc = await self.enable("deckycord", code="ABC ")
+        await wait_until(lambda: dc.connected)
+        mute = {"type": "deckycord", "op": "mute", "mode": "toggle"}
+        self.assertFalse(self.mgr.button_state(mute))
+        self.assertTrue((await self.mgr.execute(mute)).ok)
+        self.assertTrue(self.mgr.button_state(mute))
+        voice["mute"] = False  # changed on the Steam Deck
+        await wait_until(lambda: not self.mgr.button_state(mute))
+        join = {"type": "deckycord", "op": "join", "channel": "lab / general"}
+        await self.mgr.execute(join)
+        self.assertTrue(self.mgr.button_state(join))
+        self.assertIn("Not in a voice", (await self.mgr.execute({"type": "deckycord", "op": "leave"})).message)
 
 
 class DummyLauncherTests(Base):
@@ -438,6 +483,20 @@ class DummyLauncherTests(Base):
                 self.assertFalse((await self.mgr.execute(dict(pad, game="Nope"))).ok)
                 (home / "stop").touch()
                 await wait_until(lambda: not self.mgr.button_state(pad))
+
+                # a game DummyLauncher started itself, and one whose launcher was killed
+                events = []
+                self.mgr.on_game = lambda key, started: events.append((key, started))
+                (home / "running").mkdir()
+                mark = home / "running" / "1.json"
+                (home / "running" / "2.json").write_text(json.dumps({"key": "gog:bad", "pid": os.getpid(), "started": 1}))
+                mark.write_text(json.dumps({"key": "gog:portal", "pid": os.getpid(), "started": process_start(os.getpid())}))
+                await wait_until(lambda: events, timeout=8)
+                self.assertTrue(self.mgr.button_state(pad))
+                self.assertIn("already running", (await self.mgr.execute(pad)).message)
+                mark.unlink()
+                await wait_until(lambda: len(events) > 1, timeout=8)
+                self.assertEqual(events, [("gog:portal", True), ("gog:portal", False)])
             finally:
                 if old is None:
                     del os.environ["XDG_CONFIG_HOME"]

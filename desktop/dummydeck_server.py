@@ -152,6 +152,37 @@ def runs_dummytuber_rule(action: Dict[str, Any]) -> bool:
     return any(runs_dummytuber_rule(s.get("action") if isinstance(s.get("action"), dict) else s) for s in steps)
 
 
+MAX_GAME_RULES = 100
+
+
+def clean_game_rules(raw: Any) -> List[Dict[str, Any]]:
+    """Check the rules Config Studio sends: what to do when a game starts and ends.
+
+    A rule is {"game": name or "*", "start": target, "stop": target}. A target is null, {"page": id},
+    {"page": id, "button": id} or, for stop, {"back": true}.
+    """
+    if not isinstance(raw, list) or len(raw) > MAX_GAME_RULES:
+        raise ValueError(f"rules must be a list of at most {MAX_GAME_RULES}")
+
+    def target(value: Any, may_go_back: bool) -> Optional[Dict[str, Any]]:
+        if value is None:
+            return None
+        if isinstance(value, dict):
+            if may_go_back and value.get("back") is True:
+                return {"back": True}
+            if value.get("page"):
+                return {k: str(value[k]) for k in ("page", "button") if value.get(k)}
+        raise ValueError("A game rule has a target that is neither a page nor a pad")
+
+    rules = []
+    for rule in raw:
+        if not isinstance(rule, dict) or not str(rule.get("game") or "").strip():
+            raise ValueError("A game rule needs a game")
+        rules.append({"game": str(rule["game"]).strip(), "start": target(rule.get("start"), False),
+                      "stop": target(rule.get("stop"), True)})
+    return rules
+
+
 @dataclass(eq=False)
 class WsClient:
     writer: asyncio.StreamWriter
@@ -162,6 +193,7 @@ class WsClient:
     button_states: Dict[str, bool] = field(default_factory=dict)
     button_steps: Dict[str, int] = field(default_factory=dict)
     nav_stack: List[str] = field(default_factory=list)  # pages to return to from folders
+    before_game: Optional[tuple] = None  # (page, nav_stack, the page the game showed), to go back to
     device_name: str = "Unknown device"
     kind: str = "phone"  # "phone" or "studio" (Config Studio's live connection)
     connected_at: float = field(default_factory=time.time)
@@ -214,7 +246,11 @@ class DummyDeckServer:
             save=self._save_integrations,
             on_change=self._on_integrations_change,
             deck_url=self.cast_deck_url,
+            on_game=self.game_changed,
         )
+        self._game_lock = asyncio.Lock()  # a game's end waits until its start is dealt with
+        self._tasks: Set[asyncio.Task] = set()
+        self._pad_pictures: Set[str] = set()  # images made by pads, deleted once replaced
         self.executor = ActionExecutor(allow_shell=allow_shell, integrations=self.integrations)
         self._last_integrations = ""
         self.limiter = limiter or AuthRateLimiter()
@@ -356,12 +392,35 @@ class DummyDeckServer:
         """Run a pad's action. A cycle pad runs its next step."""
         action = btn["action"]
         if action.get("type") != "cycle":
-            return await self.executor.execute(action)
+            return await self._with_picture(profile_id, btn["id"], await self.executor.execute(action))
         key, steps = f"{profile_id}/{btn['id']}", action["steps"]
         step = self.cycle_steps.get(key, 0) % len(steps)
         res = await self.executor.execute(steps[step]["action"])
         if res.ok:  # a failed step is retried on the next press
             self.cycle_steps[key] = (step + 1) % len(steps)
+        return await self._with_picture(profile_id, btn["id"], res)
+
+    async def _with_picture(self, profile_id: str, button_id: str, res: ActionResult) -> ActionResult:
+        """Put a picture an action made (DummyTuber's avatar) on the pad that ran it."""
+        _, btn = self.store.find_button(profile_id, button_id)  # again: the deck may have been saved meanwhile
+        if not res.ok or res.image is None or btn is None:
+            return res
+        try:
+            image_id = self.save_image(res.image)
+        except ValueError as exc:
+            res.ok, res.message = False, str(exc)
+            return res
+        old = btn.get("image")
+        if image_id == old:
+            return res
+        btn["image"] = image_id
+        btn.setdefault("image_mode", "fill")
+        self.store.save()
+        self._pad_pictures.add(image_id)
+        if old in self._pad_pictures and old not in json.dumps(self.store.profiles):
+            self._pad_pictures.discard(old)
+            (self.images_dir / old).unlink(missing_ok=True)
+        await self.broadcast_profiles_updated()
         return res
 
     async def press_from_app(self, profile_id: str, button_id: str) -> ActionResult:
@@ -371,6 +430,9 @@ class DummyDeckServer:
             return ActionResult(False, "Button not found")
         if runs_dummytuber_rule(btn["action"]):
             return ActionResult(False, "This pad runs a DummyTuber rule, which could press it again without end")
+        return await self._press_for_phones(profile_id, btn)
+
+    async def _press_for_phones(self, profile_id: str, btn: Dict[str, Any]) -> ActionResult:
         res = await self.run_button(profile_id, btn)
         if res.ok and (res.switch_profile_id or res.nav):
             for client in list(self.clients):
@@ -379,12 +441,79 @@ class DummyDeckServer:
                 error = self.navigate(client, res)
                 if error and res.nav != "back":
                     return ActionResult(False, error)
-                try:
-                    await self.send_page(client)
-                except OSError:
-                    self.clients.discard(client)
+                await self._send_page_or_drop(client)
         await self.push_button_steps()
         return res
+
+    # ------------------------------------------------------------ games
+
+    def game_changed(self, key: str, started: bool) -> None:
+        task = asyncio.get_running_loop().create_task(self._apply_game_rule(key, started))
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
+    def _game_rule(self, key: str) -> Optional[Dict[str, Any]]:
+        """The rule for this game, or else the one for any game."""
+        launcher = self.integrations.instances["dummylauncher"]
+        rules = self.config.get("game_rules") or []
+        return next((r for r in rules if r["game"] != "*" and launcher.find(r["game"]) == key), None) or next(
+            (r for r in rules if r["game"] == "*"), None)
+
+    async def _apply_game_rule(self, key: str, started: bool) -> None:
+        async with self._game_lock:
+            rule = self._game_rule(key)
+            target = rule and rule["start" if started else "stop"]
+            if not target:
+                return
+            if target.get("back"):
+                if not self.integrations.instances["dummylauncher"].state.get("running"):  # not while another game runs
+                    await self._leave_game_page()
+                return
+            phones = [c for c in self.clients if c.authenticated and c.kind == "phone"]
+            before = {c: (c.active_profile_id, list(c.nav_stack)) for c in phones}
+            if "button" in target:
+                _, btn = self.store.find_button(target["page"], target["button"])
+                res = await self._press_for_phones(target["page"], btn) if btn else ActionResult(False, "its pad is gone")
+            else:
+                res = await self._show_page(target["page"])
+            log.log(logging.INFO if res.ok else logging.WARNING, "Game %s %s: %s", key, "started" if started else "ended", res.message)
+            for client in phones:
+                page, stack = before[client]
+                if not started:
+                    client.before_game = None
+                elif (client.active_profile_id, client.nav_stack) != (page, stack):
+                    if client.before_game:  # a second game: still go back to where the first one started
+                        page, stack = client.before_game[:2]
+                    client.before_game = (page, stack, self._tab_of(client))
+
+    @staticmethod
+    def _tab_of(client: WsClient) -> str:
+        return client.nav_stack[0] if client.nav_stack else client.active_profile_id
+
+    async def _show_page(self, page: str) -> ActionResult:
+        res = ActionResult(True, f"Switched to page '{page}'", switch_profile_id=page)
+        for client in list(self.clients):
+            if client.authenticated and client.kind == "phone":
+                error = self.navigate(client, res)
+                if error:
+                    return ActionResult(False, error)
+                await self._send_page_or_drop(client)
+        return res
+
+    async def _leave_game_page(self) -> None:
+        """Back to where each phone was, unless someone has moved to another page since."""
+        for client in list(self.clients):
+            before, client.before_game = client.before_game, None
+            if before and self._tab_of(client) == before[2] and self.has_profile(before[0]):
+                client.active_profile_id = before[0]
+                client.nav_stack = [p for p in before[1] if self.has_profile(p)]
+                await self._send_page_or_drop(client)
+
+    async def _send_page_or_drop(self, client: WsClient) -> None:
+        try:
+            await self.send_page(client)
+        except OSError:
+            self.clients.discard(client)
 
     async def push_button_states(self) -> None:
         states = self.compute_button_states()
@@ -829,9 +958,10 @@ class DummyDeckServer:
                         res.ok, res.message = False, f"Page '{res.switch_profile_id}' does not exist"
                     elif res.nav and not res.switch_profile_id:
                         res.message += " (switches the phone that presses it)"
-                    await self._send_http_json(
-                        writer, 200, {"ok": res.ok, "message": res.message}
-                    )
+                    reply: Dict[str, Any] = {"ok": res.ok, "message": res.message}
+                    if res.ok and res.image is not None:
+                        reply["image"] = self.save_image(res.image)  # Config Studio puts it on the pad being edited
+                    await self._send_http_json(writer, 200, reply)
                 except (ValueError, TypeError, AttributeError, UnicodeDecodeError) as exc:
                     await self._send_http_json(writer, 400, {"error": str(exc)})
                 return
@@ -846,6 +976,17 @@ class DummyDeckServer:
                 log.info("[%s] Press %s/%s", remote_ip, profile_id, button_id)
                 res = await self.press_from_app(profile_id, button_id)
                 await self._send_http_json(writer, 200, {"ok": res.ok, "message": res.message})
+                return
+
+            if path == "/api/game-rules" and method in {"GET", "PUT"}:
+                if method == "PUT":
+                    try:
+                        self.config["game_rules"] = clean_game_rules(json.loads(body.decode("utf-8"))["rules"])
+                    except (ValueError, TypeError, KeyError, UnicodeDecodeError) as exc:
+                        await self._send_http_json(writer, 400, {"error": str(exc)})
+                        return
+                    self.save_config(self.config)
+                await self._send_http_json(writer, 200, {"rules": self.config.get("game_rules") or []})
                 return
 
             if path.startswith("/api/integrations"):

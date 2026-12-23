@@ -447,6 +447,53 @@ class NavigationAndCycleTests(ServerTestCase):
             self.assertIn("without end", (await self.api_press("p", button))[1]["message"])
 
 
+class GameRuleTests(ServerTestCase):
+    RULES = [{"game": "Portal", "start": {"page": "second"}, "stop": {"back": True}},
+             {"game": "*", "start": {"page": "default", "button": "go"}, "stop": None}]
+
+    async def asyncSetUp(self) -> None:
+        await super().asyncSetUp()
+        self.launcher = self.app.integrations.instances["dummylauncher"]
+        self.launcher.state = {"games": {"gog:p": "Portal", "gog:q": "Quake"}, "running": []}
+
+    async def put(self, rules):
+        return await self.http("PUT", "/api/game-rules", {"X-DummyDeck-Pin": PIN, "Content-Type": "application/json"},
+                               json.dumps({"rules": rules}).encode())
+
+    async def test_start_and_stop_move_phones(self) -> None:
+        self.assertEqual(await self.put(self.RULES), (200, {"rules": self.RULES}))
+        phone = await self.authed()
+
+        async def page():
+            return (await phone.recv())["profile_id"]
+
+        self.app.game_changed("gog:p", True)
+        self.assertEqual(await page(), "second")
+        self.app.game_changed("gog:p", False)
+        self.assertEqual(await page(), "default")
+        # any other game presses a pad
+        self.app.game_changed("gog:q", True)
+        self.assertEqual(await page(), "second")
+        # it doesn't end with a page change, and Portal ending meanwhile doesn't take the page away
+        self.launcher.state["running"] = ["gog:q"]
+        self.app.game_changed("gog:p", False)
+        with self.assertRaises(asyncio.TimeoutError):
+            await phone.recv(timeout=0.3)
+        # someone who picked another page themselves stays there
+        self.launcher.state["running"] = []
+        await phone.send({"type": "set_profile", "profile_id": "default"})
+        await phone.send({"type": "ping"})
+        await phone.recv()
+        self.app.game_changed("gog:p", False)
+        with self.assertRaises(asyncio.TimeoutError):
+            await phone.recv(timeout=0.3)
+
+    async def test_bad_rules_are_refused(self) -> None:
+        for bad in ("x", [1], [{"game": ""}], [{"game": "a", "start": {"back": True}}], [{"game": "a", "stop": {}}]):
+            self.assertEqual((await self.put(bad))[0], 400, bad)
+        self.assertEqual((await self.http("GET", "/api/game-rules"))[0], 401)
+
+
 class ImageTests(ServerTestCase):
     PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
 
@@ -470,6 +517,36 @@ class ImageTests(ServerTestCase):
         self.assertIn(b"Content-Type: image/png", raw)
         self.assertIn(b"immutable", raw)
         self.assertTrue(raw.endswith(self.PNG))
+
+    async def test_avatar_picture_lands_on_the_pad(self) -> None:
+        shot = {"type": "dummytuber", "op": "snapshot"}
+        pictures = [self.PNG, self.PNG + b"2"]
+
+        async def execute(action):
+            return srv.ActionResult(True, "Picture updated", image=pictures[0])
+
+        self.app.integrations.execute = execute
+        self.app.store.replace_all([{"id": "p", "rows": 1, "cols": 1, "buttons": [
+            {"id": "b", "action": {"type": "multi", "steps": [shot, {"type": "delay", "value": 1}]}}]}])
+        phone = await self.authed()
+
+        async def press():
+            await phone.send({"type": "press", "profile_id": "p", "button_id": "b"})
+            msg = await phone.recv()
+            self.assertEqual(msg["type"], "profiles_updated")
+            self.assertTrue((await phone.recv())["ok"])
+            return msg["profiles"][0]["buttons"][0]
+
+        btn = await press()
+        self.assertEqual((self.app.images_dir / btn["image"]).read_bytes(), self.PNG)
+        self.assertEqual(ProfileStore(self.app.store.path).profiles[0]["buttons"][0]["image"], btn["image"])
+        del pictures[0]
+        new = await press()
+        self.assertEqual([f.name for f in self.app.images_dir.iterdir()], [new["image"]])  # the old one is cleaned up
+        # Config Studio gets the id, to put on the pad being edited
+        body = json.dumps({"action": shot}).encode()
+        _, res = await self.http("POST", "/api/test", {"X-DummyDeck-Pin": PIN, "Content-Type": "application/json"}, body)
+        self.assertEqual(res["image"], new["image"])
 
     async def test_rejects_bad_uploads(self) -> None:
         self.assertEqual((await self.upload(b"<svg onload=alert(1)>"))[0], 400)

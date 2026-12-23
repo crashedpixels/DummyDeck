@@ -5,6 +5,7 @@
   const integrations = __INTEGRATIONS__;
   let profiles = __PROFILES__;
   const images = __IMAGES__; // id -> data URL (the real server stores files)
+  let gameRules = [{ game: "Portal", start: { page: profiles[0].id }, stop: { back: true } }];
   const cycleAt = {}; // "page/button" -> next step
   const clone = (x) => JSON.parse(JSON.stringify(x));
   const sim = {
@@ -18,6 +19,7 @@
     dummytuber: { expressions: ["Angry", "Shocked", "SmugWink"], reactions: ["bonk", "nod", "shake", "wave", "laugh", "spin_eyes"], motions: ["tour", "sway", "look", "talk", "stop"], backgrounds: ["color", "green", "magenta", "checker"],
       rules: ["Raid!", "Big cheer"], params: ["ParamAngleX", "ParamMouthForm"], lighting: ["Studio"] },
     dummylauncher: { games: ["Portal"] },
+    deckycord: { channels: ["Crash Lab / General", "Crash Lab / Streaming"] },
     goxlr: { profiles: ["Default", "Gaming", "Podcast"], mic_profiles: ["SM7B", "Broadcast"] },
     goxlr_app: { profiles: ["Default", "Gaming"] },
     streamerbot: { actions: ["Hype Train", "Sound: Airhorn", "First Chatter"] },
@@ -72,6 +74,7 @@
       case "dummytuber":
         if (a.op === "expression") { const on = flip(sim.expressions[a.name], a.mode); for (const k in sim.expressions) sim.expressions[k] = false; sim.expressions[a.name] = on; return { ok: true, message: `${a.name} ${on ? "on" : "off"}` }; }
         if (a.op === "clear_expressions") { for (const k in sim.expressions) sim.expressions[k] = false; return { ok: true, message: "Expressions cleared" }; }
+        if (a.op === "snapshot") return { ok: false, message: "The demo has no avatar to take a picture of" };
         return { ok: true, message: `DummyTuber: ${a.op} ${a.name || a.mode || ""}`.trim() };
       case "discord":
         if (a.op === "mute") { sim.discord.mute = flip(sim.discord.mute, a.mode); return { ok: true, message: sim.discord.mute ? "Muted" : "Unmuted" }; }
@@ -119,6 +122,7 @@
       images[id] = "data:image/webp;base64," + body.data;
       return { ok: true, id };
     }
+    if (path === "/api/game-rules") { if (method === "PUT") gameRules = clone(body.rules); return { rules: clone(gameRules) }; }
     if (path === "/api/integrations") return { integrations: clone(integrations) };
     const m = path.match(/^\/api\/integrations\/([a-z_]+)(?:\/(\w+))?$/);
     if (m) {

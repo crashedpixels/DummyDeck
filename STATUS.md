@@ -24,7 +24,8 @@ Integrations are set up in Config Studio → Integrations. The setup guide is [`
 | VTube Studio | Public API, port 8001 | Hotkey, expression, model | ✅ expressions and model | High |
 | DummyTuber | Control API, port 18765 | Expression, clear, reaction, motion, background, lighting, parameters, rule, center, UI, Discord post | ✅ expressions | High (end to end with the real app) |
 | DummyPSC | psctrl HTTP API, port 8741 | Battery, lightbar color, flash and brightness, controller type, rumble, motion sensors, idle power-off, hide, power off | ✅ | High (end to end with its simulated controller) |
-| DummyLauncher | `library.json` and its command line | Start a game | ✅ games started from a pad | Medium (no real game started yet) |
+| DummyLauncher | `library.json` and its command line | Start a game; rules for when a game starts or ends | ✅ | Medium (no real game started yet) |
+| DeckyCord | Local HTTP API, port 18767 | Mute, deafen, join or leave voice | ✅ | Medium (its real backend, but no Steam Deck or Discord yet) |
 | Twitch | Helix + device sign-in | Clip, marker, chat, title, category, ad, raid, shoutout, chat modes, on-air light | ✅ live and chat modes | High |
 | Discord | Local RPC (IPC) | Mute, deafen, PTT mode, mic and output volume, join or leave voice | ✅ | Medium (tester gating) |
 | GoXLR Utility | WebSocket, port 14564 | Fader and cough mute, effects, profile, mic profile, volume | ✅ | Medium |
@@ -142,7 +143,7 @@ Integrations are set up in Config Studio → Integrations. The setup guide is [`
 
 ## Roadmap (next steps to choose from)
 1. **Try with the real apps and a real phone,** and fix whatever turns up.
-2. **Buttons:** image icons (including DummyTuber snapshots), long-press and hold-to-repeat.
+2. **Buttons:** long-press and hold-to-repeat.
 3. **More integrations:** Voicemeeter, Spotify "now playing", Home Assistant helper, Elgato lights.
 4. **App:** immersive full-screen deck, QR-code pairing, several saved servers, tablet layout.
 5. **Desktop:** tray app with autostart, packaged builds, a visual multi-step editor, import and export, and encrypting `config.json` secrets with the OS keychain.

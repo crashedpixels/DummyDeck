@@ -33,7 +33,7 @@ def parse_color(value: Any) -> str:
 class DummyPSCIntegration(Integration):
     name = "dummypsc"
     title = "DummyPSC"
-    description = "PlayStation controller: battery, lightbar, rumble, Sony/Xbox mode, power off. Needs the psctrl daemon running."
+    description = "PlayStation controller: battery, lightbar, rumble, Sony/Xbox mode, power off. Keep the psctrl app open (its window can be closed to the tray)."
     fields = [
         Field("host", "Host", "127.0.0.1"),
         Field("port", "Port", 8741, "number"),
@@ -73,6 +73,7 @@ class DummyPSCIntegration(Integration):
             "battery": telemetry.get("battery_pct"),
             "charging": bool(telemetry.get("charging")),
             "config": status.get("config") or {},
+            "hide_error": status.get("hide_error"),
         }
         if new != self.state:
             self.state = new
@@ -107,6 +108,8 @@ class DummyPSCIntegration(Integration):
             return config.get("lightbar_color", "") == parse_color(action.get("color"))
         if op == "output_mode":
             return config.get("output_mode") == action.get("target", "sony")
+        if op == "hide" and self.state["hide_error"]:
+            return False  # switched on, but games can still see the real controller
         if op in SWITCHES:
             return self._switch_on(op)
         return None

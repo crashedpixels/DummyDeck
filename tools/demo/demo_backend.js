@@ -91,7 +91,7 @@
       case "cycle": return run(((a.steps || [])[0] || {}).action || {});
       case "multi": { for (const s of a.steps || []) run(s); return { ok: true, message: `Ran ${(a.steps || []).length} steps` }; }
       case "none": return { ok: false, message: "Choose an action for this pad" };
-      case "music": case "homeassistant": case "timer": case "warudo": case "keylight": case "wled": case "pc": return { ok: true, message: "Done (demo)" };
+      case "music": case "homeassistant": case "timer": case "warudo": case "pulsoid": case "hyperate": case "hue": case "keylight": case "wled": case "pc": return { ok: true, message: "Done (demo)" };
       case "url": return { ok: true, message: `Opened ${a.value} (demo)` };
       default: return { ok: true, message: `${a.type}: ${a.op || ""} (demo)` };
     }

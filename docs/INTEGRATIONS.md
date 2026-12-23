@@ -22,9 +22,11 @@ DummyDeck reconnects by itself whenever an app is closed and opened again.
 | Streamer.bot | Run any action | — |
 | Home Assistant | Switch devices on/off, light color and brightness, run scenes, scripts, automations and buttons, send events | The device is on |
 | Music and volume | Play/pause with the song's cover on the pad, next, previous, volume up/down, mute sound, mute microphone, soundboard | Playing, muted |
+| Philips Hue | On/off, color, brightness, warmth, brighter/dimmer, scene, flash | Lights on, scene active |
 | Elgato Key Light | On/off, brightness, warmth, brighter/dimmer | On |
 | WLED | On/off, color, brightness, load a preset | On, that preset is loaded |
 | Timer | Countdown, add time | Countdown running |
+| Heart rate (Pulsoid, HypeRate) | Heart rate on the pad and in OBS | Your heart rate is high |
 | This PC | Lock, sleep, keep the screen on, power profile | Screen kept on, that profile is active |
 
 Every on/off action has a **Mode**: `toggle`, `on` or `off`. Use `on`/`off` in multi-step sequences so a step always ends in the same state.
@@ -38,6 +40,7 @@ Put a name in braces in a pad's label and it shows the current value, e.g. `Pad 
 | `{game}` | Running game | DummyLauncher |
 | `{viewers}`, `{uptime}` | Viewers, time live (hours:minutes) | Twitch |
 | `{ytviewers}`, `{ytlikes}`, `{ytuptime}` | Viewers, likes, time live | YouTube |
+| `{heart}` | Heart rate | Pulsoid or HypeRate |
 | `{timer}`, `{clock}` | Countdown, time of day | Timer |
 | `{voice}` | Voice channel you're in | Discord |
 | `{scene}` | Live scene | OBS Studio |
@@ -50,13 +53,14 @@ At the top of **Integrations** you can have a pad pressed, or a page shown, by i
 - **Microphone or sound muted on this PC** (in every app), through Music and volume.
 - **Streaming, recording or virtual camera** in OBS, or **live** on Twitch or YouTube.
 - **YouTube:** a Super Chat or Sticker, or a new or gifted membership. For example, throw something at your avatar.
+- **Heart rate** goes above a number you choose. For example, press an avatar expression's pad.
 - **Countdown:** press a pad when it ends, e.g. to switch from "Starting soon" to your main scene.
 - **Controller buttons**, through DummyPSC: hold PS, Create/Share, Options or the touchpad and press another button, or just press the mute button. The game gets those buttons too, and Steam has its own uses for the PS button, so Create or the touchpad may suit you better.
 
 The pads can be on any page. A rule that keeps setting itself off is paused after 8 presses in 20 seconds.
 
 ## Go live
-In the pad editor, choose **Go live (ready-made sequence)** as the action. It makes a sequence from the apps you've switched on: set the Twitch category to the running game (or Just Chatting), clear the avatar's expressions and re-center it, switch on your Key Lights and WLED, then start streaming in OBS. Only the stream has to work; the other steps may fail. OBS itself must already be open.
+In the pad editor, choose **Go live (ready-made sequence)** as the action. It makes a sequence from the apps you've switched on: set the Twitch category to the running game (or Just Chatting), clear the avatar's expressions and re-center it, switch on your Hue lights, Key Lights and WLED, then start streaming in OBS. Only the stream has to work; the other steps may fail. OBS itself must already be open.
 
 ---
 
@@ -133,7 +137,7 @@ Google requires each tool to have its own free project. It takes about five minu
 5. In DummyDeck: paste both, enable, **Save & Connect**, then press **Sign in**. Open the link, enter the code and choose the account with your channel. Google warns that it hasn't checked the app; it's your own, so continue (**Advanced → Go to…**).
 
 - **Go live** starts the next stream scheduled in YouTube Studio. OBS must already be sending video to it. If the stream has **Auto-start** on, starting OBS is enough and you don't need this pad.
-- **Super Chats and members:** YouTube has no instant messages for these, so DummyDeck asks every 15 seconds while you're live. Google allows a limited number of requests a day, enough for about 6 hours of streaming. For longer streams, untick **Follow Super Chats and members**; the rest then lasts all day.
+- **Super Chats and members:** YouTube has no instant messages for these, so DummyDeck asks every 15 seconds while you're live. Google allows a limited number of requests a day, enough for about 6 hours of streaming. For longer streams, or when DummyTuber follows your YouTube chat with the same Google project, untick **Follow Super Chats and members**; the rest then lasts all day.
 - **Polls** take 2 to 4 answers, separated by `/`. **Ads** need a monetized channel.
 
 ## Discord
@@ -188,6 +192,29 @@ Works with Spotify, browsers and most other players on **Linux**. It's on from t
 ## Timer
 On from the start, no setup. Put `{timer}` in the pad's label to see the countdown. Pressing the pad again stops it. **When something happens → Countdown running** can press a pad when it starts and when it ends.
 
+## Heart rate
+Your watch or chest strap sends to Pulsoid or HypeRate, and DummyDeck gets every new number from there at once.
+
+**Pulsoid**, either way:
+- **Sign in:** create an API client at https://pulsoid.net/ui/api-clients, paste its **Client ID**, enable, **Save & connect**, then press **Sign in** and approve DummyDeck on the page it links to.
+- **Token:** make one at https://pulsoid.net/ui/keys and paste it as the access token. No sign-in needed.
+
+**HypeRate** has no sign-in for other apps. Enter the **ID** its app shows, and an **API key**, which you request at https://hyperate.io/api. The ID `internal-testing` sends made-up numbers, to try it out.
+
+For both:
+- Put `{heart}` in a pad's label to show the number. The pad lights up from the **High from** number, and **When something happens** can press another pad then.
+- **On stream:** add a text source in OBS, switch on the OBS integration, and enter the source's name under **Show in OBS text source**. The text disappears when the monitor stops sending.
+- **Sign out** makes DummyDeck forget Pulsoid's token. To cancel its access, remove it in your Pulsoid account.
+
+## Philips Hue
+Needs a Hue Bridge (the square one, not a Bluetooth-only setup). No online account is involved.
+1. Enable it and press **Save & connect**. If DummyDeck can't find the bridge, enter its address (Hue app: **Settings → Hue Bridges**).
+2. Press **Sign in**, then the round button on the bridge within a minute.
+
+- **Flash** blinks in a color for some seconds; the bridge then puts the lights back. Bridges without this feature do a short pulse in the current color.
+- **Scenes** are the ones saved in the Hue app, listed as `Room: Scene`.
+- DummyTuber pairs with the bridge itself, so its rules can change lights on Twitch and YouTube events without DummyDeck.
+
 ## Elgato Key Light and WLED
 Switch the integration on. DummyDeck looks for lights on your network by itself. If it finds none, enter the light's address: the Elgato app shows it in the light's settings, WLED in **Config → WiFi Setup**. Give the light a fixed address in your router so it doesn't change.
 
@@ -223,6 +250,8 @@ Every integration is tested automatically against a simulated version of the app
   - Streamer.bot's WebSocket handshake.
   - GoXLR Utility: built from its source code and its own Stream Deck plugin.
 - **Medium:** YouTube. Built from Google's published interface and tested against a simulated one, not a real channel.
+- **Medium:** Philips Hue and Pulsoid. Built from their documentation and tested against simulated ones.
+- **Lower:** HypeRate. Its message format comes from search excerpts of its documentation, and it was tested against a simulated one.
 - **Lower:** Warudo. The message format comes from its community's guides, and it was not tried with Warudo itself.
 - **Medium:** Elgato Key Light and WLED. Built from their published interfaces and tested against simulated lights, not real ones.
 - **Medium:** Nest Hub. DummyDeck's side is tested against a simulated display, and the cast page was checked in a browser at the Nest Hub's 1024×600 size with touch input. A real display, and whether its touch input reaches the page, still need checking.

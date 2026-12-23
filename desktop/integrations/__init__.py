@@ -19,7 +19,9 @@ from .dummylauncher import DummyLauncherIntegration
 from .dummypsc import DummyPSCIntegration
 from .dummytuber import DummyTuberIntegration
 from .goxlr import GoXLRAppIntegration, GoXLRUtilityIntegration
+from .heartrate import HypeRateIntegration, PulsoidIntegration
 from .homeassistant import HomeAssistantIntegration
+from .hue import HueIntegration
 from .lights import KeyLightIntegration, WLEDIntegration
 from .music import MusicIntegration
 from .nesthub import NestHubIntegration
@@ -47,11 +49,14 @@ REGISTRY: Dict[str, Type[Integration]] = {
         YouTubeIntegration,
         DiscordIntegration,
         HomeAssistantIntegration,
+        HueIntegration,
         KeyLightIntegration,
         WLEDIntegration,
         MusicIntegration,
         PCIntegration,
         TimerIntegration,
+        PulsoidIntegration,
+        HypeRateIntegration,
         GoXLRUtilityIntegration,
         GoXLRAppIntegration,
         StreamerBotIntegration,
@@ -168,10 +173,9 @@ class IntegrationManager:
     def live_text(self, token: str) -> Optional[str]:
         """What a label's {token} shows now. "–" while there's nothing to show, None if it isn't one of ours."""
         prefix = token.partition(":")[0]
-        for inst in self.instances.values():
-            if token in inst.live or (":" in token and any(t.startswith(prefix + ":") for t in inst.live)):
-                return (inst.live_value(token) if inst.connected else None) or "–"
-        return None
+        found = [i for i in self.instances.values() if token in i.live or (":" in token and any(t.startswith(prefix + ":") for t in i.live))]
+        # two apps can offer the same one, e.g. a heart rate
+        return next(filter(None, (i.live_value(token) for i in found if i.connected)), "–") if found else None
 
     def live_picture(self, action: Dict[str, Any]) -> Optional[bytes]:
         inst = self.instances.get(str(action.get("type", "")))

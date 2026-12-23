@@ -105,7 +105,7 @@ class CodeSignIn(Integration):
 
     async def logout(self) -> None:
         token = self.settings.get(self.REVOKES)
-        if token:
+        if token and self.REVOKE_URL:
             await self._post(self.REVOKE_URL, {"client_id": self.settings["client_id"], "token": token})
         self.save_settings(access_token="", refresh_token="")
         await self.stop()

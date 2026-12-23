@@ -11,6 +11,7 @@ import hashlib
 import http.server
 import json
 import os
+import shutil
 import struct
 import sys
 import tempfile
@@ -25,6 +26,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import dbusproto  # noqa: E402
 import wsproto  # noqa: E402
+from actions import ActionResult  # noqa: E402
+from fake_hue import FakeBridge  # noqa: E402
 from integrations import IntegrationManager  # noqa: E402
 from integrations import discord as discord_mod  # noqa: E402
 from integrations.dummylauncher import process_start  # noqa: E402
@@ -1153,6 +1156,156 @@ class YouTubeTests(Base):
         self.assertEqual(seen["sent"].pop()[3], {"cueType": "cueTypeAd", "durationSecs": 30})
         self.assertTrue((await do(op="end")).ok)
         self.assertFalse(self.mgr.button_state(live))
+
+
+class HeartRateTests(Base):
+    async def _obs(self) -> List[str]:
+        shown: List[str] = []
+        obs = self.mgr.instances["obs"]
+        obs.status = "connected"
+
+        async def execute(action):
+            self.assertEqual((action["op"], action["input"]), ("text", "Heart"))
+            shown.append(action["text"])
+            return ActionResult(True, "")
+
+        obs.execute = execute
+        return shown
+
+    async def test_pulsoid(self) -> None:
+        shown = await self._obs()
+        polls = []
+
+        def token(h, body, q):
+            polls.append(body)
+            if len(polls) < 2:
+                return 400, {"error": "authorization_pending"}
+            return 200, {"access_token": "tok", "expires_in": 99999, "token_type": "bearer"}
+
+        def check(h, body, q):
+            return (200, {"scopes": ["data:heart_rate:read"]}) if h.headers["Authorization"] == "Bearer tok" else (401, {"error_message": "no"})
+
+        srv, url = http_fake({
+            ("POST", "/device"): lambda h, b, q: (200, {"device_code": "d", "user_code": "AB-12", "verification_uri": "https://pulsoid.net/x", "interval": 0}),
+            ("POST", "/token"): token, ("GET", "/check"): check})
+        self.servers.append(srv)
+        send: "asyncio.Queue[Any]" = asyncio.Queue()
+
+        async def handler(conn, target):
+            while True:
+                await conn.send_json(await send.get())
+
+        server, port = await ws_server(handler)
+        self.servers.append(server)
+        p = self.mgr.instances["pulsoid"]
+        p.DEVICE_URL, p.TOKEN_URL, p.CHECK_URL, p.DATA_URL = url + "/device", url + "/token", url + "/check", f"ws://127.0.0.1:{port}/"
+        await self.enable("pulsoid", client_id="cid", high=100, obs_source="Heart")
+        await wait_until(lambda: p.status == "needs setup")
+        self.assertEqual((await p.login())["user_code"], "AB-12")
+        await wait_until(lambda: p.connected)
+        self.assertEqual(p.describe()["extra"]["signed_in_as"], "Pulsoid")
+        light = {"type": "pulsoid", "op": "rate"}
+        self.assertEqual(self.mgr.live_text("heart"), "–")
+        for rate, high in ((80, False), (100, True), (96, True), (94, False)):
+            await send.put({"measured_at": 1, "data": {"heart_rate": rate}})
+            await wait_until(lambda: self.mgr.live_text("heart") == str(rate))
+            self.assertEqual(self.mgr.button_state(light), high, rate)
+        await wait_until(lambda: len(shown) == 4)
+        self.assertEqual(shown[0], "♥ 80")
+        with mock.patch("integrations.heartrate.QUIET_SECONDS", 0):
+            await wait_until(lambda: self.mgr.live_text("heart") == "–")
+        await p.logout()
+        self.assertEqual(shown[-1], "")
+        # A pasted token that stopped working isn't renewed
+        await self.enable("pulsoid", token="bad")
+        await wait_until(lambda: p.status == "error")
+        self.assertIn("Paste a new one", p.status_message)
+
+    async def test_hyperate(self) -> None:
+        got = []
+
+        async def handler(conn, target):
+            got.append(target)
+            join = await conn.recv_json()
+            got.append(join)
+            if join["topic"] != "hr:ab12":
+                await conn.send_json({"event": "phx_reply", "payload": {"status": "error", "response": {"reason": "unknown"}}, "ref": 0, "topic": join["topic"]})
+            else:
+                await conn.send_json({"event": "phx_reply", "payload": {"status": "ok", "response": {}}, "ref": 0, "topic": "hr:ab12"})
+                await conn.send_json({"event": "hr_update", "payload": {"hr": 79}, "ref": None, "topic": "hr:ab12"})
+            while True:
+                got.append(await conn.recv_json())
+
+        server, port = await ws_server(handler)
+        self.servers.append(server)
+        h = self.mgr.instances["hyperate"]
+        h.DATA_URL, h.KEEP_ALIVE = f"ws://127.0.0.1:{port}/socket/websocket", 0.05
+        await self.enable("hyperate", device_id="https://app.hyperate.io/ab12?x=1", api_key="k&y")
+        await wait_until(lambda: self.mgr.live_text("heart") == "79")
+        await wait_until(lambda: len(got) >= 3)
+        self.assertEqual(got[0], "/socket/websocket?token=k%26y")
+        self.assertEqual(got[1], {"topic": "hr:ab12", "event": "phx_join", "payload": {}, "ref": 0})
+        self.assertEqual(got[2], {"topic": "phoenix", "event": "heartbeat", "payload": {}, "ref": 0})
+        await self.enable("hyperate", device_id="nope")
+        await wait_until(lambda: h.status == "error")
+        self.assertIn("unknown", h.status_message)
+
+
+@unittest.skipUnless(shutil.which("openssl"), "needs openssl to make a certificate")
+class HueTests(Base):
+    async def test_pair_and_control(self) -> None:
+        bridge = await asyncio.to_thread(FakeBridge)
+        self.servers.append(bridge.server)
+        hue = await self.enable("hue", address=f"https://{bridge.address}/")
+        await wait_until(lambda: hue.status == "needs setup")
+        await hue.login()
+        self.assertIn("button", hue.status_message)
+        await asyncio.sleep(0.2)
+        self.assertFalse(hue.connected)
+        bridge.pressed = True
+        await wait_until(lambda: hue.connected, timeout=8)
+        self.assertNotIn("secret-key", json.dumps(hue.describe()))
+
+        async def do(**action):
+            return await self.mgr.execute({"type": "hue", **action})
+
+        options = await hue.options()
+        self.assertEqual(set(options["lights"]), {"All lights", "Office", "Desk", "Shelf"})
+        self.assertEqual(options["scenes"], ["Office: Relax"])
+        office, shelf = {"type": "hue", "op": "switch", "light": "office"}, {"type": "hue", "op": "switch", "light": "Shelf"}
+        self.assertTrue(self.mgr.button_state(office))
+        self.assertTrue((await self.mgr.execute(office)).ok)
+        self.assertEqual(bridge.changes.pop(), ("grouped_light", "g1", {"on": {"on": False}}))
+        await wait_until(lambda: self.mgr.button_state(office) is False)  # the bridge says so itself
+        self.assertFalse(self.mgr.button_state(shelf))
+        await wait_until(lambda: bridge.streams)
+        bridge.send({"type": "update", "data": [{"id": "l2", "type": "light", "on": {"on": True}}]})
+        await wait_until(lambda: self.mgr.button_state(shelf))
+        self.assertTrue((await do(op="set", light="", color="#ff0000", brightness=50)).ok)
+        self.assertEqual(bridge.changes.pop(), ("grouped_light", "g0", {"on": {"on": True}, "dimming": {"brightness": 50}, "color": {"xy": {"x": 0.6401, "y": 0.33}}}))
+        self.assertTrue((await do(op="set", light="Desk", kelvin=2700)).ok)
+        self.assertEqual(bridge.changes.pop()[2], {"on": {"on": True}, "color_temperature": {"mirek": 370}})
+        self.assertTrue((await do(op="flash", light="Office", color="#ff0000", seconds=2)).ok)
+        self.assertEqual(bridge.changes.pop()[2], {"signaling": {"signal": "on_off_color", "duration": 2000, "colors": [{"xy": {"x": 0.6401, "y": 0.33}}]}})
+        bridge.old = True
+        self.assertTrue((await do(op="flash")).ok)
+        self.assertEqual(bridge.changes.pop()[2], {"alert": {"action": "breathe"}})
+        self.assertTrue((await do(op="step", percent=-20)).ok)
+        self.assertEqual(bridge.changes.pop()[2], {"dimming_delta": {"action": "down", "brightness_delta": 20}})
+        scene = {"type": "hue", "op": "scene", "scene": "Office: Relax"}
+        self.assertFalse(self.mgr.button_state(scene))
+        self.assertTrue((await self.mgr.execute(scene)).ok)
+        await wait_until(lambda: self.mgr.button_state(scene))
+        self.assertFalse((await do(op="switch", light="Attic")).ok)
+        self.assertFalse((await do(op="set", color="red")).ok)
+
+        # Another device at that address gets no key
+        other = await asyncio.to_thread(FakeBridge)
+        self.servers.append(other.server)
+        await self.enable("hue", address=other.address)
+        await wait_until(lambda: hue.status == "error")
+        self.assertIn("isn't the Hue Bridge", hue.status_message)
+        self.assertFalse(other.streams)
 
 
 class WarudoTests(Base):

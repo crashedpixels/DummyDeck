@@ -34,6 +34,9 @@ Integrations are set up in Config Studio → Integrations. The setup guide is [`
 | Streamer.bot | WebSocket, port 8080 | Run any action | — | Medium |
 | Home Assistant | WebSocket API | Switch, light, scene/script/automation/button, event | ✅ | Medium (simulated only) |
 | Music | MPRIS over D-Bus (Linux) | Play/pause with cover, next, previous, volume, mute sound and microphone, soundboard | ✅ | High (real D-Bus and PulseAudio, simulated player) |
+| Philips Hue | HTTPS on the Hue Bridge (CLIP v2) | On/off, color, brightness, warmth, scene, flash | ✅ pushed by the bridge | Medium (simulated bridge) |
+| Heart rate: Pulsoid | Device sign-in or token, WebSocket | Heart rate on pads and in OBS | ✅ | Medium (simulated only) |
+| Heart rate: HypeRate | WebSocket with API key | Heart rate on pads and in OBS | ✅ | Lower (simulated only) |
 | Elgato Key Light | HTTP on the light | On/off, brightness, warmth | ✅ | Medium (simulated light) |
 | WLED | HTTP on the light | On/off, color, brightness, presets | ✅ | Medium (simulated light) |
 | Timer | Built in | Countdown, add time | ✅ | High |

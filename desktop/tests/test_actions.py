@@ -1,12 +1,10 @@
-"""Tests for action parsing, per-OS key mapping, webhooks and profile validation."""
+"""Tests for actions, sequences and profile validation."""
 
 from __future__ import annotations
 
 import asyncio
-import http.server
 import json
 import sys
-import threading
 import unittest
 from pathlib import Path
 
@@ -19,66 +17,6 @@ from profiles import ProfileStore  # noqa: E402
 
 def run(coro):
     return asyncio.run(coro)
-
-
-class _Handler(http.server.BaseHTTPRequestHandler):
-    seen: list = []
-
-    def do_POST(self):  # noqa: N802
-        body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
-        _Handler.seen.append((self.command, dict(self.headers), body))
-        self.send_response(200 if self.path == "/ok" else 500)
-        self.end_headers()
-
-    do_PUT = do_GET = do_POST
-
-    def log_message(self, *a):
-        pass
-
-
-class WebhookTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls) -> None:
-        cls.httpd = http.server.HTTPServer(("127.0.0.1", 0), _Handler)
-        cls.base = f"http://127.0.0.1:{cls.httpd.server_address[1]}"
-        threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
-
-    @classmethod
-    def tearDownClass(cls) -> None:
-        cls.httpd.shutdown()
-
-    def setUp(self) -> None:
-        _Handler.seen.clear()
-
-    def test_headers_and_json_body(self) -> None:
-        res = run(
-            ActionExecutor().execute(
-                {
-                    "type": "webhook",
-                    "url": self.base + "/ok",
-                    "body": '{"entity_id": "light.studio"}',
-                    "headers": {"Authorization": "Bearer abc"},
-                }
-            )
-        )
-        self.assertTrue(res.ok, res.message)
-        method, headers, body = _Handler.seen[0]
-        self.assertEqual(method, "POST")
-        self.assertEqual(headers["Authorization"], "Bearer abc")
-        self.assertEqual(headers["Content-Type"], "application/json")
-        self.assertEqual(json.loads(body), {"entity_id": "light.studio"})
-
-    def test_plain_text_body(self) -> None:
-        run(ActionExecutor().execute({"type": "webhook", "url": self.base + "/ok", "body": "hello"}))
-        self.assertTrue(_Handler.seen[0][1]["Content-Type"].startswith("text/plain"))
-
-    def test_http_error(self) -> None:
-        res = run(ActionExecutor().execute({"type": "webhook", "url": self.base + "/fail", "method": "PUT"}))
-        self.assertFalse(res.ok)
-        self.assertIn("500", res.message)
-
-    def test_rejects_non_http(self) -> None:
-        self.assertFalse(run(ActionExecutor().execute({"type": "webhook", "url": "file:///etc/passwd"})).ok)
 
 
 class ExecutorLogicTests(unittest.TestCase):
@@ -95,12 +33,6 @@ class ExecutorLogicTests(unittest.TestCase):
         res = run(ActionExecutor().execute({"type": "multi", "steps": [{"type": "nope"}, {"type": "delay"}]}))
         self.assertFalse(res.ok)
         self.assertIn("Step 1", res.message)
-
-    def test_shell_disabled_by_default(self) -> None:
-        self.assertFalse(run(ActionExecutor().execute({"type": "shell", "value": "true"})).ok)
-
-    def test_shell_enabled(self) -> None:
-        self.assertTrue(run(ActionExecutor(allow_shell=True).execute({"type": "shell", "value": "true"})).ok)
 
 
 class OptionalStepTests(unittest.TestCase):
@@ -132,14 +64,23 @@ class ProfileValidationTests(unittest.TestCase):
         res = run(ActionExecutor().execute(clean({"type": "text", "value": "hi"}, {"type": "page", "value": "two"})))
         self.assertEqual((res.ok, res.switch_profile_id), (True, "two"))
 
+    def test_old_webhooks_and_commands(self) -> None:
+        clean = ProfileStore._validate_action
+        url = "http://127.0.0.1:18765/api/action?token=secret"
+        self.assertEqual(clean({"type": "webhook", "url": url, "body": {"type": "expression", "name": "Angry"}}),
+                         {"type": "dummytuber", "op": "expression", "mode": "toggle", "name": "Angry"})
+        self.assertEqual(clean({"type": "webhook", "url": url, "body": '{"type": "center"}'}), {"type": "dummytuber", "op": "center"})
+        self.assertEqual(clean({"type": "webhook", "url": url, "body": {"type": "deck_press"}}), {"type": "none", "was": "http://127.0.0.1:18765/api/action"})
+        self.assertEqual(clean({"type": "webhook", "url": "https://me:pw@x.test/hook?key=secret", "headers": {"Authorization": "secret"}, "body": "hi"}),
+                         {"type": "none", "was": "https://x.test/hook"})
+        self.assertEqual(clean({"type": "webhook"}), {"type": "none"})
+        self.assertEqual(clean({"type": "webhook", "url": "http://[bad"}), {"type": "none"})
+        self.assertEqual(clean({"type": "shell", "value": "notify-send hi"}), {"type": "none", "was": "notify-send hi"})
+        for removed in ("webhook", "shell"):
+            self.assertIn("Unsupported", run(ActionExecutor().execute({"type": removed, "value": "true"})).message)
+
     def _btn(self, action):
         return [{"id": "p", "rows": 1, "cols": 1, "buttons": [{"id": "b", "action": action}]}]
-
-    def test_webhook_headers(self) -> None:
-        out = ProfileStore.validate_profiles(self._btn({"type": "webhook", "url": "http://x", "headers": {"A": 1}}))
-        self.assertEqual(out[0]["buttons"][0]["action"]["headers"], {"A": "1"})
-        with self.assertRaises(ValueError):
-            ProfileStore.validate_profiles(self._btn({"type": "webhook", "url": "http://x", "headers": ["x"]}))
 
     def test_delay_coerced(self) -> None:
         out = ProfileStore.validate_profiles(self._btn({"type": "delay", "value": "99999"}))

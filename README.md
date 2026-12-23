@@ -23,7 +23,7 @@ chmod +x DummyDeck-1.7.0-x86_64.AppImage
 Nothing else to install: it carries its own Python and the Nest Hub support. A small **DummyDeck window** shows the pairing PIN, the address phones use and what's connected, with buttons for Config Studio and the browser deck. Closing it stops DummyDeck. The first start opens Config Studio in your browser.
 
 - Settings, pages and images live in `~/.local/share/dummydeck` (button **Settings folder**), so they survive updates. The log is `server.log` there.
-- Run `./DummyDeck-…AppImage --server` to run only the server in a terminal (no window). Any other option, such as `--port 8791` or `--allow-shell`, goes to the server.
+- Run `./DummyDeck-…AppImage --server` to run only the server in a terminal (no window). Any other option, such as `--port 8791`, goes to the server.
 - If it doesn't start with a FUSE error, run it with `--appimage-extract-and-run`, or install your distribution's `fuse3` package.
 
 To build it: `packaging/appimage/build.sh <portable-python-3.12-dir> <appimagetool> [runtime]` (details in the script).
@@ -47,10 +47,9 @@ Config Studio also works from another device on your network: open `http://<pc-i
 ### CLI Options
 
 ```bash
-python3 dummydeck_server.py --host 0.0.0.0 --port 8790 --allow-shell
+python3 dummydeck_server.py --host 0.0.0.0 --port 8790
 ```
 
-- `--allow-shell`: enables `shell` actions. They're disabled by default.
 - `--reset-pin`: generates a new 6-digit pairing PIN.
 - `--allowed-host NAME`: lets Config Studio be opened under an extra hostname (repeatable). IP addresses, `localhost`, and this PC's hostname and `<hostname>.local` always work.
 - `--config <path>` / `--profiles <path>`: custom file locations (defaults are `desktop/config.json` and `desktop/profiles.json`).
@@ -117,21 +116,19 @@ Step-by-step setup for each app is in [`docs/INTEGRATIONS.md`](docs/INTEGRATIONS
 | Action Type | Description | Example |
 |---|---|---|
 | `url` | Open a URL in the default browser | `https://twitch.tv/dashboard` |
-| `webhook` | HTTP GET/POST/PUT/PATCH/DELETE with optional headers and body (OBS, Home Assistant, bots) | `http://127.0.0.1:8123/api/services/light/toggle` with `Authorization: Bearer …` |
-| `shell` | Run a local shell command (requires `--allow-shell`) | `notify-send "Live!"` |
 | `page` | Switch the pressing phone to another page | `streaming` |
 | `multi` | Run a sequence of actions | Mute + wait + switch page. `"optional": true` on a step lets the rest go on if it fails |
 | `delay` | Wait N milliseconds, up to 30000 (inside `multi`) | `500` |
 | `obs`, `vts`, `dummytuber`, `dummypsc`, `dummylauncher`, `twitch`, `discord`, `goxlr`, `goxlr_app`, `streamerbot`, `homeassistant`, `music` | App actions; see [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md) | `{"type":"obs","op":"scene","scene":"BRB"}` |
 
-DummyDeck doesn't press keys or type into other apps. It only controls apps through their integrations. Pads from earlier versions keep working if they were media or volume keys; other hotkey and text pads ask you to choose a new action.
+DummyDeck only controls apps through their integrations: it doesn't press keys, type, run commands or send web requests of its own. Pads from earlier versions that did are changed to the matching integration where there is one (media and volume keys, DummyTuber). The others ask you to choose a new action.
 
 ## Security Model
 
 - Every API call and every phone connection needs the 6-digit **pairing PIN**. The API takes it as `X-DummyDeck-Pin` or `Authorization: Bearer <pin>`. Requests from the PC itself need it too.
 - **Other websites can't control your deck.** Cross-origin browser requests are refused, JSON is required, and an unknown `Host` header is rejected, which blocks DNS rebinding. The PIN is only shown to Config Studio opened on the PC itself.
 - **PIN guessing is rate limited** per IP address. After 5 wrong PINs, the IP is locked out for 30 s, doubling up to 15 min.
-- Shell actions are **off by default** (`--allow-shell`).
+- Pads can only do what the integrations offer, plus opening web pages. DummyDeck never runs commands or presses keys.
 - DummyDeck is meant for a trusted **local network**. There's no TLS. Don't expose port 8790 to the internet; use a VPN (WireGuard or Tailscale) for remote use.
 
 ## Development

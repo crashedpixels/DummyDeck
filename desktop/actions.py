@@ -1,17 +1,14 @@
 """Runs the pads' own actions. App actions go to the integrations.
 
-DummyDeck never presses keys or types into other apps: it only controls apps it has an integration for.
+DummyDeck only controls apps it has an integration for: it never presses keys, runs commands or sends requests
+to other addresses.
 """
 
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
-import subprocess
-import urllib.error
 import urllib.parse
-import urllib.request
 import webbrowser
 from dataclasses import dataclass
 from typing import Any, Dict, Optional
@@ -36,8 +33,7 @@ class ActionResult:
 
 
 class ActionExecutor:
-    def __init__(self, allow_shell: bool = False, integrations: Any = None) -> None:
-        self.allow_shell = allow_shell
+    def __init__(self, integrations: Any = None) -> None:
         self.integrations = integrations  # IntegrationManager, for app action types
 
     async def execute(self, action: Dict[str, Any], _depth: int = 0) -> ActionResult:
@@ -47,13 +43,9 @@ class ActionExecutor:
         try:
             if action_type == "url":
                 return await asyncio.to_thread(self._exec_url, str(value))
-            if action_type == "webhook":
-                return await asyncio.to_thread(self._exec_webhook, action)
-            if action_type == "shell":
-                return await asyncio.to_thread(self._exec_shell, str(value))
             if action_type == "none":
                 if action.get("was"):
-                    return ActionResult(False, f"DummyDeck no longer presses keys ({action['was']}). Choose another action")
+                    return ActionResult(False, f"DummyDeck no longer does this: {action['was']}. Choose another action")
                 return ActionResult(False, "Choose an action for this pad")
             if action_type == "delay":
                 ms = max(0, min(int(value or 0), 30000))
@@ -108,8 +100,6 @@ class ActionExecutor:
             log.exception("Action execution failed for %s", action_type)
             return ActionResult(False, str(exc) or exc.__class__.__name__)
 
-    # ---- url / webhook
-
     def _exec_url(self, url: str) -> ActionResult:
         parsed = urllib.parse.urlparse(url.strip())
         if parsed.scheme not in {"http", "https"}:
@@ -117,61 +107,3 @@ class ActionExecutor:
         if not webbrowser.open(url.strip()):
             return ActionResult(False, "No web browser available")
         return ActionResult(True, f"Opened {parsed.netloc}")
-
-    def _exec_webhook(self, action: Dict[str, Any]) -> ActionResult:
-        url = str(action.get("url") or action.get("value") or "").strip()
-        parsed = urllib.parse.urlparse(url)
-        if parsed.scheme not in {"http", "https"}:
-            return ActionResult(False, "Webhook requires an http:// or https:// URL")
-
-        method = str(action.get("method", "POST")).upper()
-        if method not in {"GET", "POST", "PUT", "PATCH", "DELETE"}:
-            method = "POST"
-
-        headers = {"User-Agent": USER_AGENT}
-        body_raw = action.get("body")
-        data = None
-        if body_raw is not None and method != "GET":
-            if isinstance(body_raw, (dict, list)):
-                data = json.dumps(body_raw).encode("utf-8")
-                headers["Content-Type"] = "application/json"
-            elif str(body_raw).strip():
-                text = str(body_raw)
-                data = text.encode("utf-8")
-                try:
-                    json.loads(text)
-                    headers["Content-Type"] = "application/json"
-                except ValueError:
-                    headers["Content-Type"] = "text/plain; charset=utf-8"
-        extra = action.get("headers") or {}
-        if isinstance(extra, dict):
-            for k, v in extra.items():
-                headers[str(k)] = str(v)
-
-        req = urllib.request.Request(url, data=data, headers=headers, method=method)
-        try:
-            with urllib.request.urlopen(req, timeout=5) as resp:
-                return ActionResult(True, f"{method} {parsed.netloc} -> HTTP {resp.status}")
-        except urllib.error.HTTPError as exc:
-            return ActionResult(False, f"{method} {parsed.netloc} -> HTTP {exc.code}")
-        except urllib.error.URLError as exc:
-            return ActionResult(False, f"Webhook unreachable: {exc.reason}")
-        except TimeoutError:
-            return ActionResult(False, "Webhook timed out")
-
-    # ---- shell
-
-    def _exec_shell(self, command: str) -> ActionResult:
-        if not self.allow_shell:
-            return ActionResult(False, "Shell actions are disabled. Restart the server with --allow-shell.")
-        cmd = command.strip()
-        if not cmd:
-            return ActionResult(False, "Empty shell command")
-        try:
-            proc = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=10)
-        except subprocess.TimeoutExpired:
-            return ActionResult(False, "Command timed out after 10s")
-        if proc.returncode == 0:
-            return ActionResult(True, "Command exited 0")
-        err = (proc.stderr or proc.stdout).strip()[:120]
-        return ActionResult(False, f"Exit {proc.returncode}: {err}")

@@ -5,24 +5,25 @@ from __future__ import annotations
 import json
 import os
 import re
+import urllib.parse
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from integrations import INTEGRATION_TYPES
+from integrations import INTEGRATION_TYPES, REGISTRY
 
 HEX_COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
 ALLOWED_ACTION_TYPES = {
     "none",
     "url",
-    "webhook",
-    "shell",
     "page",
     "delay",
     "multi",
     "folder",
     "cycle",
 }
-# Earlier versions pressed keys. These have an integration that does the same.
+# Earlier versions could also press keys, type text, run commands and send web requests.
+REMOVED_TYPES = {"hotkey", "text", "shell", "webhook"}
+# These keys have an integration that does the same.
 OLD_MEDIA_KEYS = {
     "play": {"media_play_pause", "play_pause", "playpause"},
     "next": {"media_next", "next_track", "nexttrack"},
@@ -36,6 +37,38 @@ IMAGE_ID_RE = re.compile(r"^[0-9a-f]{16}\.(png|jpg|webp|gif)$")
 MAX_CYCLE_STEPS = 16
 MAX_MULTI_DEPTH = 4
 MAX_MULTI_STEPS = 50
+
+
+def replace_removed(action_type: str, action: Dict[str, Any], in_sequence: bool) -> Dict[str, Any]:
+    """The integration's action that does the same, else an empty action that says what the pad did."""
+    was = str(action.get("value") or "").strip()
+    if action_type == "hotkey":
+        for op, names in OLD_MEDIA_KEYS.items():
+            if was.lower() in names:
+                return {"type": "music", "op": op}
+    elif action_type == "webhook":
+        try:
+            url = urllib.parse.urlsplit(str(action.get("url") or was).strip())
+        except ValueError:
+            url = urllib.parse.urlsplit("")
+        body = action.get("body")
+        if isinstance(body, str):
+            try:
+                body = json.loads(body)
+            except ValueError:
+                body = None
+        # DummyTuber used to add its pads this way
+        if url.path == "/api/action" and url.netloc.split(":")[0] in {"127.0.0.1", "localhost"} and isinstance(body, dict):
+            op, params = body.get("type"), {k: v for k, v in body.items() if k != "type"}
+            if op in REGISTRY["dummytuber"].ops:
+                return {"type": "dummytuber", "op": op, **({"mode": "toggle"} if op == "expression" else {}), **params}
+        was = f"{url.scheme}://{url.netloc.rpartition('@')[2]}{url.path}" if url.netloc else ""  # no passwords or tokens
+    empty: Dict[str, Any] = {"type": "none"}
+    if was:
+        empty["was"] = was[:200]
+    if in_sequence:
+        empty["optional"] = True  # the other steps still run
+    return empty
 
 
 class ProfileStore:
@@ -101,14 +134,8 @@ class ProfileStore:
             op = {"join": "in_call", "leave": "leave_voice"}.get(str(action.get("op")), action.get("op"))
             action = {k: v for k, v in {**action, "op": op}.items() if k != "channel"}
             action_type = "discord"
-        elif action_type in {"hotkey", "text"}:
-            value = str(action.get("value") or "").strip()
-            op = next((op for op, names in OLD_MEDIA_KEYS.items() if value.lower() in names), None)
-            if action_type == "hotkey" and op:
-                action = {"type": "music", "op": op}
-            else:
-                # Keep what it was, so its owner can choose a replacement. The rest of a sequence still runs.
-                action = {"type": "none", **({"was": value[:200]} if value else {}), **({"optional": True} if depth else {})}
+        elif action_type in REMOVED_TYPES:
+            action = replace_removed(action_type, action, in_sequence=depth > 0)
             action_type = action["type"]
         if action_type not in ALLOWED_ACTION_TYPES and action_type not in INTEGRATION_TYPES:
             raise ValueError(f"Unsupported action type: {action_type!r}")
@@ -157,16 +184,6 @@ class ProfileStore:
                 cleaned["value"] = max(0, min(int(cleaned.get("value") or 0), 30000))
             except (TypeError, ValueError):
                 raise ValueError("Delay value must be a number of milliseconds.") from None
-        elif action_type == "webhook":
-            headers = cleaned.get("headers")
-            if headers in (None, "", {}):
-                cleaned.pop("headers", None)
-            elif not isinstance(headers, dict) or not all(
-                isinstance(k, str) and k.strip() and isinstance(v, (str, int, float)) for k, v in headers.items()
-            ):
-                raise ValueError("Webhook headers must be an object of name: value strings.")
-            else:
-                cleaned["headers"] = {k.strip(): str(v) for k, v in headers.items()}
         return cleaned
 
     @staticmethod

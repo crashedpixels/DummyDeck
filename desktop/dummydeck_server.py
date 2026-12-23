@@ -271,7 +271,6 @@ class DummyDeckServer:
         store: ProfileStore,
         static_dir: Path,
         images_dir: Optional[Path] = None,
-        allow_shell: bool = False,
         allowed_hosts: Iterable[str] = (),
         limiter: Optional[AuthRateLimiter] = None,
         save_config: Optional[Callable[[Dict[str, Any]], None]] = None,
@@ -284,7 +283,6 @@ class DummyDeckServer:
         self.static_dir = static_dir
         self.images_dir = images_dir or (static_dir.parent / "images")
         self.cycle_steps: Dict[str, int] = {}  # "page/button" -> next step of a cycle pad
-        self.allow_shell = allow_shell
         self.clients: Set[WsClient] = set()
         self.save_config = save_config or (lambda _cfg: None)
         self.integrations = IntegrationManager(
@@ -301,7 +299,7 @@ class DummyDeckServer:
         self._game_lock = asyncio.Lock()  # a game's end waits until its start is dealt with
         self._tasks: Set[asyncio.Task] = set()
         self._pad_pictures: Set[str] = set()  # images made by pads, deleted once replaced
-        self.executor = ActionExecutor(allow_shell=allow_shell, integrations=self.integrations)
+        self.executor = ActionExecutor(integrations=self.integrations)
         self._last_integrations = ""
         self.limiter = limiter or AuthRateLimiter()
         hostname = (socket.gethostname() or "").lower()
@@ -922,7 +920,6 @@ class DummyDeckServer:
                     "type": "auth_ok",
                     "server_name": self.server_name,
                     "server_version": SERVER_VERSION,
-                    "shell_enabled": self.allow_shell,
                     "profiles": self.store.profiles,
                     "active_profile_id": client.active_profile_id,
                 }
@@ -1045,7 +1042,6 @@ class DummyDeckServer:
                     "server_version": SERVER_VERSION,
                     "port": self.port,
                     "lan_ips": get_lan_ips(),
-                    "shell_enabled": self.allow_shell,
                     "is_local": is_local,
                 }
                 if authed:
@@ -1324,7 +1320,6 @@ async def run_server(args: argparse.Namespace) -> None:
         store=store,
         static_dir=static_dir,
         images_dir=Path(args.images) if args.images else None,
-        allow_shell=args.allow_shell,
         allowed_hosts=args.allowed_host,
         save_config=save_config,
     )
@@ -1345,7 +1340,6 @@ async def run_server(args: argparse.Namespace) -> None:
     for ip in lan_ips:
         print(f"  Android WS    : ws://{ip}:{args.port}/ws")
     print(f"  Pairing PIN   : {app.pin}")
-    print(f"  Shell Actions : {'ENABLED' if args.allow_shell else 'disabled (use --allow-shell)'}")
     print("=" * 54 + "\n")
 
     await app.integrations.start_all()
@@ -1379,7 +1373,6 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--config", default=None, help="Path to config.json")
     parser.add_argument("--profiles", default=None, help="Path to profiles.json")
     parser.add_argument("--images", default=None, help="Folder for pad images (default: desktop/images)")
-    parser.add_argument("--allow-shell", action="store_true", help="Enable shell command actions")
     parser.add_argument(
         "--allowed-host",
         action="append",

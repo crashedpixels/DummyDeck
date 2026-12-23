@@ -66,7 +66,6 @@ On success:
   "type": "auth_ok",
   "server_name": "Studio-PC",
   "server_version": "1.1.0",
-  "shell_enabled": false,
   "profiles": [ /* full profiles array */ ],
   "active_profile_id": "default"
 }
@@ -209,7 +208,7 @@ Request rules:
 
 | Endpoint | Description |
 |---|---|
-| `GET /api/info` | Server name, version, port, LAN IPs and `shell_enabled`. Adds `connected_clients` when the PIN is supplied or the request comes from the PC itself, and `pin` only for requests from the PC itself. |
+| `GET /api/info` | Server name, version, port and LAN IPs. Adds `connected_clients` when the PIN is supplied or the request comes from the PC itself, and `pin` only for requests from the PC itself. |
 | `GET /api/profiles` | `{ "profiles": [...] }` |
 | `PUT /api/profiles` | Body `{ "profiles": [...] }`. Validates, saves atomically and broadcasts `profiles_updated`. Returns `400` with `error` if validation fails. |
 | `POST /api/test` | Body `{ "action": {...} }`. Runs one action on the PC and returns `{ "ok", "message" }`. If the action made a picture (DummyTuber's `snapshot`), it is stored and `image` holds its id. |
@@ -254,7 +253,7 @@ Limits:
 - Colours are `#RRGGBB`; an invalid colour becomes `#334155`.
 - Profile IDs and button IDs (within a profile) must be unique.
 
-Action types: `none`, `url`, `webhook`, `shell`, `page`, `delay` and `multi`. Older versions also had `hotkey` and `text`, which pressed keys. Saved ones are read as the matching `music` action, or as `none` with the old value in `was`. **(1.2)** Also the app types `obs`, `vts`, `dummytuber`, `dummypsc`, `dummylauncher`, `twitch`, `discord`, `goxlr`, `goxlr_app`, `streamerbot`, `homeassistant` and `music`. A saved `deckycord` action, which older versions had, is read as the matching `discord` one. They need an `op`, plus that action's parameters, and most on/off actions take `mode` (`toggle`, `on` or `off`). `GET /api/integrations` lists every op and its parameters. Example:
+Action types: `none`, `url`, `page`, `delay` and `multi`. Older versions also had `hotkey`, `text`, `webhook` and `shell`. Saved ones are read as the matching `music` or `dummytuber` action, or as `none` with a description of the old one in `was`. **(1.2)** Also the app types `obs`, `vts`, `dummytuber`, `dummypsc`, `dummylauncher`, `twitch`, `discord`, `goxlr`, `goxlr_app`, `streamerbot`, `homeassistant` and `music`. A saved `deckycord` action, which older versions had, is read as the matching `discord` one. They need an `op`, plus that action's parameters, and most on/off actions take `mode` (`toggle`, `on` or `off`). `GET /api/integrations` lists every op and its parameters. Example:
 
 ```json
 { "type": "obs", "op": "mute", "input": "Mic/Aux", "mode": "toggle" }
@@ -273,12 +272,6 @@ New actions:
 - `{"type": "folder", "value": "<folder page id>"}` opens a folder (see 2.6b).
 - `{"type": "page", "to": "next" | "prev" | "back" | "home"}` is a relative page move. Next and previous skip folders and wrap around.
 - `{"type": "cycle", "steps": [{"action": {...}, "label"?, "icon"?, "color"?, "image"?}, ...]}` holds 1–16 steps. Each press runs the next step. A step's look fields override the pad's while it's next. A failed step isn't skipped, so the next press retries it. Cycles can't be nested.
-
-`webhook` takes these fields:
-- `url` (or `value`): the target `http(s)` URL.
-- `method`: `GET`, `POST` (default), `PUT`, `PATCH` or `DELETE`.
-- `headers` **(1.1)**: an object of header names and values, e.g. `{"Authorization": "Bearer …"}`.
-- `body`: an object or a string. A string that parses as JSON is sent as `application/json`; anything else is sent as `text/plain`.
 
 `multi` takes `steps`, an ordered list of up to 50 actions. Sequences can be nested up to 4 levels deep. The sequence stops at the first failed step.
 

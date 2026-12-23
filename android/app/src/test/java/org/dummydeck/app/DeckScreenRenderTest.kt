@@ -46,7 +46,7 @@ class DeckScreenRenderTest {
         Triple("Main Scene", "🎥", "#7C3AED") to "obs", Triple("BRB Scene", "☕", "#D97706") to "obs",
         Triple("Camera Only", "🧑‍💻", "#0EA5E9") to "obs", Triple("Clip Moment", "✂️", "#E11D48") to "twitch",
         Triple("Go Live", "🔴", "#DC2626") to "obs", Triple("Webcam", "📷", "#059669") to "obs",
-        Triple("Mute Mic", "🎙️", "#EF4444") to "obs", Triple("Light Toggle", "💡", "#F59E0B") to "webhook",
+        Triple("Mute Mic", "🎙️", "#EF4444") to "obs", Triple("Light Toggle", "💡", "#F59E0B") to "homeassistant",
         Triple("Back", "⬅️", "#475569") to "page", Triple("Discord Mute", "🔇", "#5865F2") to "discord",
         Triple("Record", "⏺️", "#DC2626") to "obs", Triple("Go Live", "📡", "#9146FF") to "twitch",
     )
@@ -155,7 +155,7 @@ class DeckScreenRenderTest {
     private fun showcaseDeck(active: String, canGoBack: Boolean) = compose.setContent {
         DummyDeckTheme {
             val folder = DeckProfile("roomf", "Room", 1, 3, listOf(
-                DeckButtonItem("l", 0, 0, "Light", "💡", "#F59E0B", "webhook"),
+                DeckButtonItem("l", 0, 0, "Light", "💡", "#F59E0B", "homeassistant"),
                 DeckButtonItem("t", 0, 1, "Thanks", "💬", "#14B8A6", "text")), folder = true)
             DeckScreen(
                 connectionState = ConnectionState.Connected("Studio-PC"), profiles = listOf(profiles[0], showcase, folder),

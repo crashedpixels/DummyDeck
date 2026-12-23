@@ -285,8 +285,6 @@ details.more[open] summary::before{transform:rotate(45deg)}
           <optgroup label="Computer">
             <option value="none">Choose an action…</option>
             <option value="url">Open URL</option>
-            <option value="webhook">HTTP webhook</option>
-            <option value="shell">Shell command</option>
           </optgroup>
           <optgroup label="Deck">
             <option value="page">Switch page</option>
@@ -304,14 +302,6 @@ details.more[open] summary::before{transform:rotate(45deg)}
           <select id="f-page" hidden></select>
           <select id="f-folder" hidden></select>
           <div class="hint" id="f-value-hint"></div>
-        </div>
-        <div id="webhook-extra" hidden>
-          <label class="f" for="f-method">Method</label>
-          <select id="f-method"><option>POST</option><option>GET</option><option>PUT</option><option>PATCH</option><option>DELETE</option></select>
-          <label class="f" for="f-headers">Headers (one per line, <code>Name: value</code>)</label>
-          <textarea id="f-headers" rows="2" placeholder="Authorization: Bearer YOUR_TOKEN"></textarea>
-          <label class="f" for="f-body">Body (JSON or text, optional)</label>
-          <textarea id="f-body" rows="3" placeholder='{"entity_id":"light.studio"}'></textarea>
         </div>
         <div id="multi-extra" hidden>
           <label class="f" for="f-steps">Steps (JSON list of actions)</label>
@@ -383,9 +373,7 @@ const APP_LOOK = {
 const TYPE_INFO = {
   none: { label: "", ph: "", hint: "" },
   url: { label: "URL", ph: "https://dashboard.twitch.tv", hint: "Opens in the PC's default browser." },
-  webhook: { label: "URL", ph: "http://127.0.0.1:8123/api/services/light/toggle", hint: "" },
   page: { label: "Target page", ph: "", hint: "Switches the phone that pressed it." },
-  shell: { label: "Command", ph: 'notify-send "Live!"', hint: "Runs only if the server was started with --allow-shell." },
 };
 
 let pin = null, info = {};
@@ -719,10 +707,7 @@ function renderInspector() {
   $("action-sec").hidden = editing === "on";
   $("f-type").querySelector('option[value="cycle"]').disabled = isStep();
   $("f-type").value = a.type;
-  $("f-value").value = a.type === "webhook" ? a.url || a.value || "" : a.value ?? "";
-  $("f-method").value = a.method || "POST";
-  $("f-headers").value = a.headers ? Object.entries(a.headers).map(([k, v]) => `${k}: ${v}`).join("\n") : "";
-  $("f-body").value = a.body == null ? "" : typeof a.body === "string" ? a.body : JSON.stringify(a.body);
+  $("f-value").value = a.value ?? "";
   $("f-steps").value = JSON.stringify(a.type === "multi" ? a.steps || [] : [], null, 2);
   fillPages(a.type === "page" ? (a.to ? "@" + a.to : a.value) : "");
   fillFolders(a.type === "folder" ? a.value : "");
@@ -754,7 +739,6 @@ function fillFolders(value) {
 function showFields(type) {
   const app = !!byName[type];
   $("app-extra").hidden = !app;
-  $("webhook-extra").hidden = type !== "webhook";
   $("multi-extra").hidden = type !== "multi";
   $("cycle-extra").hidden = type !== "cycle";
   $("value-wrap").hidden = app || type === "multi" || type === "cycle";
@@ -768,10 +752,10 @@ function showFields(type) {
   $("f-value").placeholder = t.ph || "";
   $("f-value-hint").textContent = type === "folder"
     ? "Opens a page of pads. Your phone shows a Back button inside it; folders can hold more folders."
-    : t.hint + (type === "shell" && !info.shell_enabled ? " It's currently off." : "");
+    : t.hint;
   if (type === "none") {
     const btn = selected(false), was = btn && actionOf(btn).was;
-    $("f-value-hint").textContent = was ? `This pad used to press or type "${was}". DummyDeck no longer does that: choose an action for one of your apps.` : "Choose what this pad does.";
+    $("f-value-hint").textContent = was ? `What this pad did before: "${was}". DummyDeck no longer does that: choose an action for one of your apps.` : "Choose what this pad does.";
   }
 }
 function renderCycleSteps(btn) {
@@ -786,14 +770,6 @@ function buildAction(prev) {
     for (const el of document.querySelectorAll("#app-params [data-param]")) {
       if (el.value !== "") a[el.dataset.param] = el.dataset.kind === "number" ? Number(el.value) : el.value;
     }
-    return a;
-  }
-  if (type === "webhook") {
-    const a = { type, url: val, method: $("f-method").value };
-    if ($("f-body").value.trim()) a.body = $("f-body").value;
-    const headers = {};
-    for (const line of $("f-headers").value.split("\n")) { const i = line.indexOf(":"); if (i > 0) headers[line.slice(0, i).trim()] = line.slice(i + 1).trim(); }
-    if (Object.keys(headers).length) a.headers = headers;
     return a;
   }
   if (type === "page") { const v = $("f-page").value; return v.startsWith("@") ? { type, to: v.slice(1) } : { type, value: v }; }
@@ -832,8 +808,8 @@ function update() {
   renderGrid(); renderPreview();
   if (btn.action.type === "cycle" && !isStep()) renderCycleSteps(btn);
 }
-for (const id of ["f-icon", "f-label", "f-value", "f-headers", "f-body", "f-steps"]) $(id).oninput = update;
-for (const id of ["f-method", "f-page"]) $(id).onchange = update;
+for (const id of ["f-icon", "f-label", "f-value", "f-steps"]) $(id).oninput = update;
+$("f-page").onchange = update;
 $("f-folder").onchange = async () => {
   if ($("f-folder").value === "@new") {
     const btn = selected(true);

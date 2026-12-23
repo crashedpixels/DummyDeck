@@ -341,7 +341,7 @@ NAV_PROFILES = [
         {"id": "cyc", "row": 1, "col": 0, "label": "Scene", "action": {"type": "cycle", "steps": [
             {"label": "A", "action": {"type": "delay", "value": 1}},
             {"label": "B", "icon": "🅱️", "action": {"type": "delay", "value": 1}},
-            {"label": "Bad", "action": {"type": "shell", "value": "true"}},
+            {"label": "Bad", "action": {"type": "none"}},
         ]}},
     ]},
     {"id": "two", "name": "Two", "rows": 1, "cols": 1, "buttons": [
@@ -412,7 +412,7 @@ class NavigationAndCycleTests(ServerTestCase):
         self.assertEqual(await b.recv(), {"type": "button_steps", "steps": {"one/cyc": 1}})  # other phones follow
         await self.press(a, "one", "cyc")
         self.assertEqual((await a.recv())["steps"], {"one/cyc": 2})
-        # step 3 fails (shell is disabled): it stays on step 3 so the next press retries it
+        # step 3 fails (it has no action yet): it stays on step 3 so the next press retries it
         msgs = await self.press(a, "one", "cyc")
         self.assertFalse(msgs[-1]["ok"])
         with self.assertRaises(asyncio.TimeoutError):

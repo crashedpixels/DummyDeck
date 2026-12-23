@@ -30,7 +30,8 @@ class DummyTuberIntegration(Integration):
         "clear_expressions": Op("Clear expressions"),
         "reaction": Op("Reaction", [Param("name", "Reaction", options="reactions")]),
         "throw": Op("Throw something at the avatar", [
-            Param("item", "What: an emoji, or random", default="random"), Param("count", "How many (1-30)", kind="number", default=1)]),
+            Param("item", "What: emoji, emote names, or random", default="random"), Param("count", "How many (1-30)", kind="number", default=1),
+            Param("how", "How", choices=["throw", "drop"], default="throw")]),
         "frame": Op("Camera", [Param("name", "Show", choices=["face", "upper", "full"], default="upper")]),
         "motion": Op("Motion", [Param("name", "Motion", options="motions")]),
         "background": Op("Background", [Param("mode", "Background", options="backgrounds")]),
@@ -90,7 +91,7 @@ class DummyTuberIntegration(Integration):
         elif op in {"reaction", "motion", "rule"}:
             body["name"] = a["name"]
         elif op == "throw":
-            body.update(item=str(a.get("item") or "random"), count=int(float(a.get("count") or 1)))
+            body.update(item=str(a.get("item") or "random"), count=int(float(a.get("count") or 1)), how=str(a.get("how") or "throw"))
         elif op == "frame":
             body["name"] = a.get("name", "upper")
         elif op == "background":

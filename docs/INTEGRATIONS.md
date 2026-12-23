@@ -137,7 +137,7 @@ Google requires each tool to have its own free project. It takes about five minu
 5. In DummyDeck: paste both, enable, **Save & Connect**, then press **Sign in**. Open the link, enter the code and choose the account with your channel. Google warns that it hasn't checked the app; it's your own, so continue (**Advanced → Go to…**).
 
 - **Go live** starts the next stream scheduled in YouTube Studio. OBS must already be sending video to it. If the stream has **Auto-start** on, starting OBS is enough and you don't need this pad.
-- **Super Chats and members:** YouTube has no instant messages for these, so DummyDeck asks every 15 seconds while you're live. Google allows a limited number of requests a day, enough for about 6 hours of streaming. For longer streams, or when DummyTuber follows your YouTube chat with the same Google project, untick **Follow Super Chats and members**; the rest then lasts all day.
+- **Super Chats and members:** YouTube has no instant messages for these, so DummyDeck asks every 15 seconds while you're live. Google allows a limited number of requests a day, enough for about 6 hours of streaming. For longer streams, untick **Follow Super Chats and members**; the rest then lasts all day.
 - **Polls** take 2 to 4 answers, separated by `/`. **Ads** need a monetized channel.
 
 ## Discord

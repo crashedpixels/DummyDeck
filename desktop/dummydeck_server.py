@@ -34,7 +34,7 @@ from wsproto import accept_key as ws_accept_key
 from wsproto import encode_frame as ws_encode_frame
 from wsproto import read_frame as ws_read_frame
 
-SERVER_VERSION = "1.7.0"
+SERVER_VERSION = "1.8.0"
 
 
 log = logging.getLogger("dummydeck.server")

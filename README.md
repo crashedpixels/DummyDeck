@@ -16,8 +16,8 @@ Get the Linux AppImage and the Android APK from the **[Releases page](https://gi
 Download `DummyDeck-<version>-x86_64.AppImage` from Releases, make it executable and run it:
 
 ```bash
-chmod +x DummyDeck-1.7.0-x86_64.AppImage
-./DummyDeck-1.7.0-x86_64.AppImage
+chmod +x DummyDeck-1.8.0-x86_64.AppImage
+./DummyDeck-1.8.0-x86_64.AppImage
 ```
 
 Nothing else to install: it carries its own Python and the Nest Hub support. A small **DummyDeck window** shows the pairing PIN, the address phones use and what's connected, with buttons for Config Studio and the browser deck. Closing it stops DummyDeck. The first start opens Config Studio in your browser.

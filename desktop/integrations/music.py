@@ -18,7 +18,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import dbusproto
 from actions import USER_AGENT, ActionResult
 
-from .base import MODE_PARAM, Integration, IntegrationError, Op, mode_target
+from .base import MODE_PARAM, Field, Integration, IntegrationError, Op, Param, mode_target
 
 PREFIX = "org.mpris.MediaPlayer2."
 PATH = "/org/mpris/MediaPlayer2"
@@ -50,6 +50,9 @@ MUTE_QUESTIONS = {
 }
 MUTED = re.compile(r"\[MUTED\]|Mute: yes")
 SOUND_CHANGED = re.compile(r" on (sink|source|server)\b(?!-)")  # not the apps playing or recording
+SOUND_FILES = {".wav", ".ogg", ".oga", ".opus", ".flac", ".mp3"}
+PLAYERS = ("pw-play", "paplay")  # these come with the sound system too
+MAX_SOUNDS = 8  # at once
 SOUND_POLL_SECONDS = 5  # where the sound system can't report changes
 
 
@@ -120,7 +123,8 @@ def fetch_cover(url: str) -> Optional[bytes]:
 class MusicIntegration(Integration):
     name = "music"
     title = "Music and volume"
-    description = "Song title, cover and play/pause for Spotify, browsers and most other players on this PC, plus its volume and microphone. Linux only."
+    description = "Song title, cover and play/pause for Spotify, browsers and most other players on this PC, its volume and microphone, and a soundboard. Linux only."
+    fields = [Field("sounds", "Sounds folder", "~/Music/Soundboard", "text", "Put your own .wav, .ogg, .flac or .mp3 files here for the soundboard")]
     on_by_default = sys.platform.startswith("linux")  # nothing to set up
     ops = {
         "play": Op("Play/pause, showing the cover", stateful=True),
@@ -129,6 +133,8 @@ class MusicIntegration(Integration):
         "volume_up": Op("Volume up"),
         "volume_down": Op("Volume down"),
         "volume_mute": Op("Mute sound", [MODE_PARAM], stateful=True),
+        "sound": Op("Play sound (soundboard)", [Param("file", "Sound", options="sounds"), Param("volume", "Volume 1-100", kind="number", default=80)], stateful=True),
+        "sound_stop": Op("Stop all sounds"),
         "mic_mute": Op("Mute microphone (in every app)", [MODE_PARAM], stateful=True),
     }
     triggers = {"mic_mute": "Microphone muted on this PC", "volume_mute": "Sound muted on this PC"}
@@ -143,8 +149,10 @@ class MusicIntegration(Integration):
         self.cover: Optional[bytes] = None
         self.muted: Dict[str, bool] = {}  # by op
         self._sound_task: Optional[asyncio.Task] = None
+        self._playing: Dict[str, List[asyncio.subprocess.Process]] = {}  # soundboard, by file
 
     async def cleanup(self) -> None:
+        self._stop_sounds()
         if self._cover_task is not None:
             self._cover_task.cancel()
             self._cover_task = None
@@ -257,6 +265,50 @@ class MusicIntegration(Integration):
                         proc.kill()
             await asyncio.sleep(SOUND_POLL_SECONDS)
 
+    def _sounds(self) -> Dict[str, Path]:
+        folder = Path(str(self.settings.get("sounds") or "~/Music/Soundboard")).expanduser()
+        try:
+            return {p.name: p for p in sorted(folder.iterdir()) if p.suffix.lower() in SOUND_FILES and p.is_file()}
+        except OSError:
+            return {}
+
+    async def options(self) -> Dict[str, List[str]]:
+        return {"sounds": list(await asyncio.to_thread(self._sounds))}
+
+    def _stop_sounds(self) -> None:
+        for processes in self._playing.values():
+            for proc in processes:
+                if proc.returncode is None:
+                    proc.terminate()
+
+    async def _play_sound(self, name: str, volume: int) -> ActionResult:
+        path = (await asyncio.to_thread(self._sounds)).get(name)  # only files from that folder
+        if path is None:
+            return ActionResult(False, f"'{name}' isn't in the sounds folder ({self.settings.get('sounds')})")
+        if sum(map(len, self._playing.values())) >= MAX_SOUNDS:
+            return ActionResult(False, "Too many sounds at once")
+        error = "this PC has no PipeWire or PulseAudio player"
+        for tool in filter(shutil.which, PLAYERS):
+            loudness = f"--volume={volume / 100:.2f}" if tool == "pw-play" else f"--volume={round(65536 * volume / 100)}"
+            proc = await asyncio.create_subprocess_exec(tool, loudness, str(path.resolve()), stdin=asyncio.subprocess.DEVNULL,
+                                                        stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE)
+            self._playing.setdefault(name, []).append(proc)
+            self.changed()
+            done = asyncio.get_running_loop().create_task(self._sound_ended(name, proc))
+            await asyncio.wait({done}, timeout=0.3)  # long enough to notice that it can't play
+            if not done.done() or proc.returncode == 0:
+                return ActionResult(True, f"Playing {path.stem}")
+            error = done.result() or "it could not be played"
+        return ActionResult(False, f"{name}: {error}")
+
+    async def _sound_ended(self, name: str, proc: asyncio.subprocess.Process) -> str:
+        _, err = await proc.communicate()
+        self._playing[name].remove(proc)
+        if not self._playing[name]:
+            del self._playing[name]
+        self.changed()
+        return err.decode(errors="replace").strip()[:120]
+
     async def _change_sound(self, op: str, a: Dict[str, Any]) -> ActionResult:
         if op in ("volume_up", "volume_down"):
             await ask_sound(VOLUME_COMMANDS, op)
@@ -270,6 +322,8 @@ class MusicIntegration(Integration):
         return ActionResult(True, f"{'Microphone' if op == 'mic_mute' else 'Sound'} {'muted' if on else 'on'}")
 
     def is_active(self, action: Dict[str, Any]) -> Optional[bool]:
+        if action.get("op") == "sound":
+            return action.get("file") in self._playing
         if action.get("op") in ("mic_mute", "volume_mute"):
             return self.muted.get(action["op"])
         return self.state.get("status") == "Playing"
@@ -281,6 +335,11 @@ class MusicIntegration(Integration):
         return self.cover if action.get("op") == "play" else None
 
     async def execute_op(self, op: str, a: Dict[str, Any]) -> ActionResult:
+        if op == "sound":
+            return await self._play_sound(str(a["file"]), max(1, min(100, int(float(a.get("volume") or 80)))))
+        if op == "sound_stop":
+            self._stop_sounds()
+            return ActionResult(True, "Sounds stopped")
         if op not in VERBS:
             return await self._change_sound(op, a)
         if self._bus is None or not self.state:

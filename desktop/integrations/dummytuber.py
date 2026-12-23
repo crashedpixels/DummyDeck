@@ -19,7 +19,7 @@ OPTION_KEYS = ("expressions", "reactions", "motions", "backgrounds", "rules", "p
 class DummyTuberIntegration(Integration):
     name = "dummytuber"
     title = "DummyTuber"
-    description = "Expressions, reactions, motions, backgrounds, lighting and rules. In DummyTuber: Stream integrations > Control API."
+    description = "Expressions, reactions, throwing things, motions, backgrounds, lighting and rules. In DummyTuber: Stream integrations > Control API."
     fields = [
         Field("host", "Host", "127.0.0.1"),
         Field("port", "Port", 18765, "number"),
@@ -29,6 +29,9 @@ class DummyTuberIntegration(Integration):
         "expression": Op("Expression", [Param("name", "Expression", options="expressions"), MODE_PARAM, SECONDS_PARAM], stateful=True),
         "clear_expressions": Op("Clear expressions"),
         "reaction": Op("Reaction", [Param("name", "Reaction", options="reactions")]),
+        "throw": Op("Throw something at the avatar", [
+            Param("item", "What: an emoji, or random", default="random"), Param("count", "How many (1-30)", kind="number", default=1)]),
+        "frame": Op("Camera", [Param("name", "Show", choices=["face", "upper", "full"], default="upper")]),
         "motion": Op("Motion", [Param("name", "Motion", options="motions")]),
         "background": Op("Background", [Param("mode", "Background", options="backgrounds")]),
         "rule": Op("Run rule", [Param("name", "Rule", options="rules")]),
@@ -86,6 +89,10 @@ class DummyTuberIntegration(Integration):
             body.update(name=a["name"], mode=a.get("mode", "toggle"))
         elif op in {"reaction", "motion", "rule"}:
             body["name"] = a["name"]
+        elif op == "throw":
+            body.update(item=str(a.get("item") or "random"), count=int(float(a.get("count") or 1)))
+        elif op == "frame":
+            body["name"] = a.get("name", "upper")
         elif op == "background":
             body["mode"] = a["mode"]
         elif op == "lighting":

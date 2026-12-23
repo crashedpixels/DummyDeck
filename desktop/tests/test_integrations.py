@@ -249,6 +249,8 @@ class VTSTests(Base):
     async def test_token_flow_expressions_and_hotkeys(self) -> None:
         triggered = []
         active = {"Smile.exp3.json": False, "Angry.exp3.json": True}
+        scene: Dict[str, Any] = {"items": [], "on": False, "preset": ""}
+        changes: List[Any] = []
 
         async def handler(conn, target):
             while True:
@@ -265,6 +267,22 @@ class VTSTests(Base):
                     out = {"expressions": [{"file": k, "active": v} for k, v in active.items()]}
                 elif mt == "ExpressionActivationRequest":
                     active[d["expressionFile"]] = d["active"]
+                elif mt == "ItemListRequest":
+                    out = {"itemInstancesInScene": [{"fileName": f} for f in scene["items"]],
+                           "availableItemFiles": [{"fileName": "hat.png"}] if d.get("includeAvailableItemFiles") else []}
+                elif mt == "PostProcessingListRequest":
+                    out = {"postProcessingActive": scene["on"], "presetIsActive": bool(scene["preset"]), "activePreset": scene["preset"],
+                           "postProcessingPresets": ["Rain"] if d.get("fillPostProcessingPresetsArray") else []}
+                elif mt in {"ItemLoadRequest", "ItemUnloadRequest", "PostProcessingUpdateRequest", "ColorTintRequest", "MoveModelRequest"}:
+                    changes.append((mt, d))
+                    if mt == "ItemLoadRequest":
+                        scene["items"].append(d["fileName"])
+                    elif mt == "ItemUnloadRequest":
+                        scene["items"] = [f for f in scene["items"] if f not in d["fileNames"]]
+                    elif mt == "PostProcessingUpdateRequest":
+                        scene.update(on=d["postProcessingOn"], preset=d.get("presetToSet", scene["preset"]))
+                    elif mt == "ColorTintRequest":
+                        out = {"matchedArtMeshes": 0 if d["artMeshMatcher"].get("nameContains") == ["wing"] else 3}
                 elif mt == "HotkeysInCurrentModelRequest":
                     out = {"availableHotkeys": [{"name": "Wave", "hotkeyID": "hk1"}]}
                 elif mt == "HotkeyTriggerRequest":
@@ -292,6 +310,29 @@ class VTSTests(Base):
         opts = await vts.options()
         self.assertEqual(opts["hotkeys"], ["Wave"])
         self.assertIn("Angry.exp3.json", opts["expressions"])
+
+        options = await vts.options()
+        self.assertEqual((options["items"], options["effects"]), (["hat.png"], ["Rain"]))
+        hat = {"type": "vts", "op": "item", "item": "hat.png", "size": 50, "y": 60}
+        self.assertFalse(self.mgr.button_state(hat))
+        self.assertTrue((await self.mgr.execute(hat)).ok)
+        self.assertTrue(self.mgr.button_state(hat))
+        self.assertEqual(changes.pop()[1], {"fileName": "hat.png", "size": 0.5, "fadeTime": 0.3, "positionX": 0.0, "positionY": 0.6})
+        self.assertTrue((await self.mgr.execute(hat)).ok)
+        self.assertFalse(self.mgr.button_state(hat))
+        rain = {"type": "vts", "op": "effects", "preset": "Rain"}
+        self.assertTrue((await self.mgr.execute(rain)).ok)
+        self.assertTrue(self.mgr.button_state(rain))
+        await self.mgr.execute(rain)
+        self.assertFalse(scene["on"])
+        changes.clear()
+        self.assertTrue((await self.mgr.execute({"type": "vts", "op": "tint", "color": "#ff8000", "seconds": 0.1})).ok)
+        await wait_until(lambda: len(changes) == 2)
+        self.assertEqual([tuple(c["colorTint"].values()) for _, c in changes], [(255, 128, 0, 255), (255, 255, 255, 255)])
+        self.assertFalse((await self.mgr.execute({"type": "vts", "op": "tint", "color": "#ff8000", "part": "wing"})).ok)
+        self.assertTrue((await self.mgr.execute({"type": "vts", "op": "move", "x": -50, "size": "", "rotation": 0})).ok)
+        self.assertEqual(changes[-1][1], {"timeInSeconds": 0.5, "valuesAreRelativeToModel": False, "positionX": -0.5, "rotation": 0.0})
+        self.assertFalse((await self.mgr.execute({"type": "vts", "op": "move"})).ok)
 
 
 # --------------------------------------------------------------------------- HTTP-based fakes
@@ -642,6 +683,24 @@ class MusicTests(Base):
             self.assertEqual((await self.mgr.execute(mic)).message, "Microphone on")
             self.assertFalse(self.mgr.button_state(mic))
 
+        # The soundboard, with a stand-in player that keeps playing
+        (tmp / "sounds").mkdir()
+        (tmp / "sounds" / "horn.wav").write_bytes(b"x")
+        (tmp / "secret.wav").write_bytes(b"x")
+        music.settings["sounds"] = str(tmp / "sounds")
+        player = tmp / "pw-play"
+        player.write_text(f'#!/bin/sh\necho "$@" > "{tmp}/played"\nexec sleep 20\n')
+        player.chmod(0o755)
+        horn = {"type": "music", "op": "sound", "file": "horn.wav", "volume": 50}
+        with mock.patch.dict(os.environ, {"PATH": f"{tmp}:{os.environ['PATH']}"}):
+            self.assertEqual(await music.options(), {"sounds": ["horn.wav"]})
+            self.assertEqual((await self.mgr.execute(horn)).message, "Playing horn")
+            self.assertFalse((await self.mgr.execute({**horn, "file": "../secret.wav"})).ok)
+        self.assertEqual((tmp / "played").read_text(), f"--volume=0.50 {(tmp / 'sounds' / 'horn.wav').resolve()}\n")
+        self.assertTrue(self.mgr.button_state(horn))
+        await self.mgr.execute({"type": "music", "op": "sound_stop"})
+        await wait_until(lambda: self.mgr.button_state(horn) is False)
+
         # Another player that's paused doesn't take over, one that plays does once Spotify is paused.
         bus.player("firefox.instance_1", status="Paused", title="Video", artists=[])
         bus.player("spotify", status="Paused", cover="")
@@ -935,6 +994,7 @@ class TwitchTests(Base):
         self.servers.append(srv)
         tw = self.mgr.instances["twitch"]
         tw.AUTH_URL, tw.API_URL = url + "/oauth2", url + "/helix"
+        tw.DEVICE_URL, tw.TOKEN_URL = url + "/oauth2/device", url + "/oauth2/token"
 
         await self.enable("twitch", client_id="cid")
         await wait_until(lambda: tw.status == "needs setup")
@@ -997,6 +1057,140 @@ class TwitchTests(Base):
         self.assertTrue((await self.mgr.execute(emote)).ok)
         self.assertTrue(chat["emote_mode"])
         self.assertTrue(self.mgr.button_state(emote))
+
+
+class YouTubeTests(Base):
+    async def test_sign_in_and_stream(self) -> None:
+        seen: Dict[str, Any] = {"polls": 0, "live": False, "sent": [], "chat": []}
+        upcoming = {"id": "b1", "snippet": {"title": "Old", "description": "Keep me", "scheduledStartTime": "2026-01-02T00:00:00Z", "liveChatId": "c1"}}
+
+        def token(h, body, q):
+            self.assertEqual((body["client_id"], body["client_secret"]), ("cid", "sec"))
+            if body["grant_type"] == "refresh_token":
+                self.assertEqual(body["refresh_token"], "ref1")
+                return 200, {"access_token": "acc2"}  # Google keeps the refresh token
+            seen["polls"] += 1
+            if seen["polls"] < 2:
+                return 428, {"error": "authorization_pending", "error_description": "Precondition Required"}
+            return 200, {"access_token": "acc1", "refresh_token": "ref1"}
+
+        def authed(fn):
+            def wrapped(h, body, q):
+                if h.headers.get("Authorization") != "Bearer acc2":
+                    return 401, {"error": {"code": 401, "message": "Invalid Credentials"}}
+                return fn(h, body, q)
+            return wrapped
+
+        def broadcasts(h, body, q):
+            return 200, {"items": [upcoming] if seen["live"] == (q["broadcastStatus"] == "active") else []}
+
+        def transition(h, body, q):
+            if q["broadcastStatus"] == "live" and not seen.get("obs"):
+                return 403, {"error": {"message": 'Stream is <a href="x">inactive</a>'}}
+            seen["live"] = q["broadcastStatus"] == "live"
+            return 200, {}
+
+        def chat_get(h, body, q):
+            seen["page"] = q.get("pageToken")
+            return 200, {"items": seen["chat"], "nextPageToken": "p1", "pollingIntervalMillis": 10}
+
+        def send(h, body, q):
+            seen["sent"].append((h.command, h.path.split("?")[0], q, body))
+            return 200, {"id": "m1"}
+
+        srv, url = http_fake({
+            ("POST", "/device"): lambda h, b, q: (200, {"device_code": "d", "user_code": "ABC-DEF", "verification_url": "https://www.google.com/device", "interval": 0}),
+            ("POST", "/token"): token, ("GET", "/channels"): authed(lambda h, b, q: (200, {"items": [{"snippet": {"title": "Crash"}}]})),
+            ("GET", "/liveBroadcasts"): authed(broadcasts), ("POST", "/liveBroadcasts/transition"): authed(transition),
+            ("PUT", "/liveBroadcasts"): authed(send), ("POST", "/liveBroadcasts/cuepoint"): authed(send),
+            ("GET", "/videos"): authed(lambda h, b, q: (200, {"items": [{"statistics": {"likeCount": "7"}, "liveStreamingDetails": {
+                "concurrentViewers": "31", "actualStartTime": "2026-01-01T10:00:00.5Z"}}]})),
+            ("GET", "/liveChat/messages"): authed(chat_get), ("POST", "/liveChat/messages"): authed(send),
+            ("POST", "/liveChat/messages/transition"): authed(send),
+        })
+        self.servers.append(srv)
+        yt = self.mgr.instances["youtube"]
+        yt.DEVICE_URL, yt.TOKEN_URL, yt.API_URL = url + "/device", url + "/token", url
+        await self.enable("youtube", client_id="cid", client_secret="sec")
+        await wait_until(lambda: yt.status == "needs setup")
+        self.assertEqual((await yt.login())["verification_uri"], "https://www.google.com/device")
+        await wait_until(lambda: yt.connected, timeout=8)
+        self.assertEqual((yt.settings["access_token"], yt.settings["refresh_token"]), ("acc2", "ref1"))
+
+        async def do(**action):
+            return await self.mgr.execute({"type": "youtube", **action})
+
+        live = {"type": "youtube", "op": "live"}
+        self.assertFalse(self.mgr.button_state(live))
+        self.assertIn("aren't live", (await do(op="chat", message="Hi")).message)
+        self.assertTrue((await do(op="title", title="New")).ok)
+        self.assertEqual(seen["sent"].pop()[3], {"id": "b1", "snippet": {"title": "New", "description": "Keep me", "scheduledStartTime": "2026-01-02T00:00:00Z"}})
+        refused = (await do(op="start")).message
+        self.assertIn("Start streaming in OBS first", refused)
+        self.assertIn("Stream is inactive", refused)
+        seen["obs"] = True
+        self.assertTrue((await do(op="start")).ok)
+        seen["chat"] = [{"snippet": {"type": "superChatEvent"}}]  # sent before we looked
+        await yt._look()
+        self.assertTrue(self.mgr.button_state(live))
+        self.assertEqual((self.mgr.live_text("ytviewers"), self.mgr.live_text("ytlikes")), ("31", "7"))
+        self.assertRegex(self.mgr.live_text("ytuptime"), r"^\d+:\d\d$")
+        await wait_until(lambda: "page" in seen)
+        superchat, member = {"type": "youtube", "op": "superchat"}, {"type": "youtube", "op": "member"}
+        self.assertFalse(self.mgr.button_state(superchat))
+        await yt._read_chat("c1", "p1")
+        self.assertTrue(self.mgr.button_state(superchat))
+        self.assertFalse(self.mgr.button_state(member))
+
+        self.assertTrue((await do(op="chat", message="Hi")).ok)
+        self.assertEqual(seen["sent"].pop()[3], {"snippet": {"liveChatId": "c1", "type": "textMessageEvent", "textMessageDetails": {"messageText": "Hi"}}})
+        self.assertTrue((await do(op="poll", title="Next?", choices="A / B")).ok)
+        self.assertEqual(seen["sent"].pop()[3]["snippet"]["pollDetails"], {"metadata": {"questionText": "Next?", "options": [{"optionText": "A"}, {"optionText": "B"}]}})
+        self.assertTrue((await do(op="poll_end")).ok)
+        self.assertEqual(seen["sent"].pop()[2], {"id": "m1", "status": "closed"})
+        self.assertIn("no poll", (await do(op="poll_end")).message)
+        self.assertTrue((await do(op="ad", length="30")).ok)
+        self.assertEqual(seen["sent"].pop()[3], {"cueType": "cueTypeAd", "durationSecs": 30})
+        self.assertTrue((await do(op="end")).ok)
+        self.assertFalse(self.mgr.button_state(live))
+
+
+class WarudoTests(Base):
+    async def test_sends_actions(self) -> None:
+        got = []
+
+        async def handler(conn, target):
+            while True:
+                got.append(await conn.recv_json())
+
+        server, port = await ws_server(handler)
+        self.servers.append(server)
+        warudo = await self.enable("warudo", port=port)
+        await wait_until(lambda: warudo.connected)
+        self.assertTrue((await self.mgr.execute({"type": "warudo", "op": "action", "action": "Throw"})).ok)
+        self.assertTrue((await self.mgr.execute({"type": "warudo", "op": "action", "action": "Say", "data": "hi"})).ok)
+        await wait_until(lambda: len(got) == 2)
+        self.assertEqual(got, [{"action": "Throw"}, {"action": "Say", "data": "hi"}])
+
+
+class TimerTests(Base):
+    async def test_countdown(self) -> None:
+        timer = await self.enable("timer")
+        await wait_until(lambda: timer.connected)
+        start = {"type": "timer", "op": "start", "minutes": 5}
+        self.assertRegex(self.mgr.live_text("clock"), r"^\d\d:\d\d$")
+        self.assertEqual(self.mgr.live_text("timer"), "–")
+        self.assertFalse((await self.mgr.execute({"type": "timer", "op": "add"})).ok)
+        self.assertTrue((await self.mgr.execute(start)).ok)
+        self.assertEqual(self.mgr.live_text("timer"), "5:00")
+        await self.mgr.execute({"type": "timer", "op": "add", "minutes": 60})
+        self.assertEqual(self.mgr.live_text("timer"), "1:05:00")
+        self.assertTrue(self.mgr.button_state(start))
+        await self.mgr.execute(start)
+        self.assertFalse(self.mgr.button_state(start))
+        self.assertTrue((await self.mgr.execute({**start, "minutes": 0.005})).ok)
+        await wait_until(lambda: self.mgr.button_state(start) is False)  # ends by itself
+        self.assertFalse((await self.mgr.execute({**start, "minutes": -1})).ok)
 
 
 # --------------------------------------------------------------------------- Streamer.bot

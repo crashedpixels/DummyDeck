@@ -21,19 +21,22 @@ Integrations are set up in Config Studio → Integrations. The setup guide is [`
 | App | API | Actions | Live state | Confidence |
 |---|---|---|---|---|
 | OBS Studio | obs-websocket v5 | Scene, mute, source visibility, record and pause, stream, replay and save, virtual cam, studio transition | ✅ | High |
-| VTube Studio | Public API, port 8001 | Hotkey, expression, model | ✅ expressions and model | High |
-| DummyTuber | Control API, port 18765 | Expression, clear, reaction, motion, background, lighting, parameters, rule, center, UI, Discord post | ✅ expressions | High (end to end with the real app) |
+| VTube Studio | Public API, port 8001 | Hotkey, expression, model, item, effects, color, movement | ✅ except color and movement | High |
+| Warudo | WebSocket, port 19190 | Run a blueprint | — | Lower (community-documented, simulated only) |
+| DummyTuber | Control API, port 18765 | Expression, clear, reaction, throw, camera, motion, background, lighting, parameters, rule, center, UI, Discord post | ✅ expressions | High (end to end with the real app) |
 | DummyPSC | psctrl HTTP API, port 8741 | Battery, lightbar color, flash and brightness, controller type, rumble, motion sensors, idle power-off, hide, power off | ✅ | High (end to end with its simulated controller) |
 | DummyLauncher | `library.json` and its command line | Start a game; rules for when a game starts or ends | ✅ | Medium (no real game started yet) |
 | Twitch | Helix + device sign-in | Clip, marker, chat, title, category, ad, raid, shoutout, chat modes, on-air light | ✅ live and chat modes | High |
+| YouTube | Data API v3 + device sign-in | Go live, end, chat, title, ad, poll, on-air, Super Chat and member lights | ✅ | Medium (simulated only) |
 | Discord | Local RPC (IPC) | Mute, deafen, PTT mode, mic and output volume, join or leave voice, in-call light | ✅ also for calls on other devices | Medium (tester gating) |
 | GoXLR Utility | WebSocket, port 14564 | Fader and cough mute, effects, profile, mic profile, volume | ✅ | Medium |
 | GoXLR App (official) | Stands in for the Stream Deck plugin on port 6805 | Profile, routing | — | Lower (reverse-engineered) |
 | Streamer.bot | WebSocket, port 8080 | Run any action | — | Medium |
 | Home Assistant | WebSocket API | Switch, light, scene/script/automation/button, event | ✅ | Medium (simulated only) |
-| Music | MPRIS over D-Bus (Linux) | Play/pause with cover, next, previous, volume, mute sound and microphone | ✅ | High (real D-Bus and PulseAudio, simulated player) |
+| Music | MPRIS over D-Bus (Linux) | Play/pause with cover, next, previous, volume, mute sound and microphone, soundboard | ✅ | High (real D-Bus and PulseAudio, simulated player) |
 | Elgato Key Light | HTTP on the light | On/off, brightness, warmth | ✅ | Medium (simulated light) |
 | WLED | HTTP on the light | On/off, color, brightness, presets | ✅ | Medium (simulated light) |
+| Timer | Built in | Countdown, add time | ✅ | High |
 | This PC | logind, power profiles and screen saver over D-Bus (Linux) | Lock, sleep, keep the screen on, power profile | ✅ | Medium (real D-Bus, simulated services) |
 | Nest Hub (Cast displays) | Google Cast + DashCast (pychromecast) | Shows the deck on the display; Cast deck on/off | ✅ casting | Medium (touch pass-through unverified) |
 

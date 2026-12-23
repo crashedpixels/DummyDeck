@@ -16,7 +16,7 @@
   };
   const OPTIONS = {
     obs: { scenes: ["Main", "BRB", "Camera Only", "Starting Soon"], inputs: ["Mic/Aux", "Desktop Audio"], sources: ["Webcam", "Chat Box", "Alerts"], media: ["Alerts"], texts: ["Chat Box"], filtered: ["Webcam"], filters: ["Blur"] },
-    vts: { hotkeys: ["Wave", "Blush", "Spin"], expressions: ["Smile.exp3.json", "Angry.exp3.json"], models: ["CrashDummyVillain"] },
+    vts: { hotkeys: ["Wave", "Blush", "Spin"], expressions: ["Smile.exp3.json", "Angry.exp3.json"], models: ["CrashDummyVillain"], items: ["b_woozy.png"], effects: ["Raid"] }, music: { sounds: ["airhorn.wav"] },
     dummytuber: { expressions: ["Angry", "Shocked", "SmugWink"], reactions: ["bonk", "nod", "shake", "wave", "laugh", "spin_eyes"], motions: ["tour", "sway", "look", "talk", "stop"], backgrounds: ["color", "green", "magenta", "checker"],
       rules: ["Raid!", "Big cheer"], params: ["ParamAngleX", "ParamMouthForm"], lighting: ["Studio"] },
     dummylauncher: { games: ["Portal"] },
@@ -91,7 +91,7 @@
       case "cycle": return run(((a.steps || [])[0] || {}).action || {});
       case "multi": { for (const s of a.steps || []) run(s); return { ok: true, message: `Ran ${(a.steps || []).length} steps` }; }
       case "none": return { ok: false, message: "Choose an action for this pad" };
-      case "music": case "homeassistant": case "keylight": case "wled": case "pc": return { ok: true, message: "Done (demo)" };
+      case "music": case "homeassistant": case "timer": case "warudo": case "keylight": case "wled": case "pc": return { ok: true, message: "Done (demo)" };
       case "url": return { ok: true, message: `Opened ${a.value} (demo)` };
       default: return { ok: true, message: `${a.type}: ${a.op || ""} (demo)` };
     }
@@ -144,8 +144,8 @@
       }
       if (m[2] === "options") return { options: OPTIONS[integ.name] || {} };
       if (m[2] === "login") {
-        if (integ.name === "twitch") {
-          integ.extra = { user_code: "WDJB-MJHT", verification_uri: "https://www.twitch.tv/activate" };
+        if (integ.name === "twitch" || integ.name === "youtube") {
+          integ.extra = { user_code: "WDJB-MJHT", verification_uri: integ.name === "twitch" ? "https://www.twitch.tv/activate" : "https://www.google.com/device" };
           integ.status = "waiting"; integ.status_message = "";
           setTimeout(() => { integ.extra = { signed_in_as: "crashdummy" }; integ.status = "connected"; integ.status_message = "Signed in as crashdummy"; push({ type: "integrations", integrations: clone(integrations) }); pushStates(); }, 6000);
         } else {

@@ -8,15 +8,14 @@ Client ID into DummyDeck and press "Sign in".
 from __future__ import annotations
 
 import asyncio
-import calendar
 import re
 import time
-import urllib.parse
 from typing import Any, Dict, List, Optional, Set
 
 from actions import ActionResult
 
-from .base import MODE_PARAM, Field, Integration, IntegrationError, Op, Param, http_json, mode_target
+from .base import MODE_PARAM, Field, IntegrationError, Op, Param, http_json, mode_target
+from .signin import CodeSignIn, split_answers, uptime
 
 SCOPES = [
     "clips:edit",
@@ -49,17 +48,7 @@ CHAT_MODES = {
 }
 
 
-def uptime(started_at: Any) -> Optional[str]:
-    """'2026-01-01T10:00:00Z' -> '1:23' (hours and minutes)"""
-    try:
-        start = calendar.timegm(time.strptime(str(started_at), "%Y-%m-%dT%H:%M:%SZ"))
-    except ValueError:
-        return None
-    minutes = max(0, int(time.time() - start) // 60)
-    return f"{minutes // 60}:{minutes % 60:02}"
-
-
-class TwitchIntegration(Integration):
+class TwitchIntegration(CodeSignIn):
     name = "twitch"
     title = "Twitch"
     description = "Clips, markers, chat, title/category, ads, raids, shoutouts, chat modes, polls, predictions, announcements and Shield Mode. Needs a free Twitch app (Client ID) and a one-time sign-in."
@@ -96,108 +85,19 @@ class TwitchIntegration(Integration):
     live = {"viewers": "Twitch viewers", "uptime": "Time live on Twitch"}
     triggers = {"live": "Live on Twitch"}
 
+    SERVICE = "Twitch"
     AUTH_URL = "https://id.twitch.tv/oauth2"
+    DEVICE_URL, TOKEN_URL, REVOKE_URL = f"{AUTH_URL}/device", f"{AUTH_URL}/token", f"{AUTH_URL}/revoke"
     API_URL = "https://api.twitch.tv/helix"
+    SCOPES = SCOPES
+    SCOPE_KEY = "scopes"
+    VERIFY_URL = "https://www.twitch.tv/activate"
 
     def __init__(self, manager, settings) -> None:
         super().__init__(manager, settings)
         self.user_id = ""
-        self.login_name = ""
         self.expires_at = 0.0
         self.scopes: List[str] = []
-        self.device: Optional[Dict[str, Any]] = None
-        self._login_task: Optional[asyncio.Task] = None
-
-    def missing_settings(self) -> List[str]:
-        missing = super().missing_settings()
-        if not self.settings.get("access_token"):
-            missing.append("Twitch sign-in (press Sign in)")
-        return missing
-
-    # ------------------------------------------------------------------ auth
-
-    async def login(self) -> Dict[str, Any]:
-        if not self.settings.get("client_id"):
-            raise IntegrationError("Enter your Twitch Client ID and save first")
-        status, data = await asyncio.to_thread(
-            http_json, "POST", f"{self.AUTH_URL}/device", None, None,
-            {"client_id": self.settings["client_id"], "scopes": " ".join(SCOPES)},
-        )
-        if status != 200 or not isinstance(data, dict):
-            raise IntegrationError(f"Twitch refused the sign-in request: {self._err(data)}")
-        self.device = {
-            "user_code": data["user_code"],
-            "verification_uri": data.get("verification_uri", "https://www.twitch.tv/activate"),
-            "expires_at": time.time() + int(data.get("expires_in", 1800)),
-        }
-        if self._login_task is not None:
-            self._login_task.cancel()
-        self._login_task = asyncio.get_running_loop().create_task(
-            self._poll_device(data["device_code"], int(data.get("interval", 5)))
-        )
-        self.set_status("waiting", f"Go to {self.device['verification_uri']} and enter {data['user_code']}")
-        return {"user_code": data["user_code"], "verification_uri": self.device["verification_uri"]}
-
-    async def _poll_device(self, device_code: str, interval: int) -> None:
-        assert self.device is not None
-        while time.time() < self.device["expires_at"]:
-            await asyncio.sleep(interval)
-            status, data = await asyncio.to_thread(
-                http_json, "POST", f"{self.AUTH_URL}/token", None, None,
-                {
-                    "client_id": self.settings["client_id"],
-                    "scopes": " ".join(SCOPES),
-                    "device_code": device_code,
-                    "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
-                },
-            )
-            if status == 200 and isinstance(data, dict) and data.get("access_token"):
-                self.device = None
-                self.save_settings(access_token=data["access_token"], refresh_token=data.get("refresh_token", ""))
-                await self.stop()
-                self.start()
-                return
-            message = self._err(data)
-            if "pending" in message.lower():
-                continue
-            if "slow" in message.lower():
-                interval += 5
-                continue
-            self.device = None
-            self.set_status("error", f"Sign-in failed: {message}")
-            return
-        self.device = None
-        self.set_status("needs setup", "Sign-in code expired; press Sign in again")
-
-    async def logout(self) -> None:
-        token = self.settings.get("access_token")
-        if token:
-            await asyncio.to_thread(
-                http_json, "POST", f"{self.AUTH_URL}/revoke", None, None,
-                {"client_id": self.settings["client_id"], "token": token},
-            )
-        self.save_settings(access_token="", refresh_token="")
-        await self.stop()
-        self.start()
-
-    @staticmethod
-    def _err(data: Any) -> str:
-        if isinstance(data, dict):
-            return str(data.get("message") or data.get("error") or data)
-        return str(data)
-
-    async def _refresh(self) -> None:
-        rt = self.settings.get("refresh_token")
-        if not rt:
-            raise IntegrationError("Twitch sign-in expired; press Sign in again")
-        status, data = await asyncio.to_thread(
-            http_json, "POST", f"{self.AUTH_URL}/token", None, None,
-            {"client_id": self.settings["client_id"], "grant_type": "refresh_token", "refresh_token": rt},
-        )
-        if status != 200 or not isinstance(data, dict) or not data.get("access_token"):
-            self.save_settings(access_token="", refresh_token="")
-            raise IntegrationError("Twitch sign-in expired; press Sign in again")
-        self.save_settings(access_token=data["access_token"], refresh_token=data.get("refresh_token", rt))
 
     async def _validate(self) -> None:
         for attempt in range(2):
@@ -218,20 +118,11 @@ class TwitchIntegration(Integration):
                 await self._refresh()
         raise IntegrationError("Twitch rejected the sign-in; press Sign in again")
 
+    def api_headers(self) -> Dict[str, str]:
+        return {**super().api_headers(), "Client-Id": self.settings["client_id"]}
+
     async def api(self, method: str, path: str, query: Optional[Dict[str, Any]] = None, body: Any = None) -> Any:
-        url = f"{self.API_URL}{path}"
-        if query:
-            url += "?" + urllib.parse.urlencode(query)
-        for attempt in range(2):
-            headers = {"Authorization": f"Bearer {self.settings.get('access_token', '')}", "Client-Id": self.settings["client_id"]}
-            status, data = await asyncio.to_thread(http_json, method, url, body, headers)
-            if status == 401 and attempt == 0:
-                await self._refresh()
-                continue
-            if status >= 400:
-                raise IntegrationError(self._err(data))
-            return data
-        raise IntegrationError("Twitch sign-in expired")
+        return await self.call_api(method, self.API_URL + path, query, body)
 
     # ------------------------------------------------------------------ session
 
@@ -311,10 +202,7 @@ class TwitchIntegration(Integration):
 
     async def _start_vote(self, op: str, a: Dict[str, Any]) -> ActionResult:
         poll = op == "poll"
-        most = 5 if poll else 10
-        choices = [c.strip()[:25] for c in str(a.get("choices") or ("Yes / No" if poll else "Win / Lose")).split("/") if c.strip()]
-        if not 2 <= len(choices) <= most:
-            raise ValueError(f"give 2 to {most} answers, separated by /")
+        choices = split_answers(a.get("choices"), "Yes / No" if poll else "Win / Lose", 5 if poll else 10, 25)
         seconds = max(15 if poll else 30, min(1800, int(float(a.get("seconds") or (60 if poll else 120)))))
         body = {"broadcaster_id": self.user_id, "title": str(a["title"])[:60 if poll else 45]}
         rows = [{"title": c} for c in choices]
@@ -424,9 +312,3 @@ class TwitchIntegration(Integration):
         if op == "live":
             return ActionResult(True, "Live" if self.state.get("live") else "Offline")
         return ActionResult(False, f"Unsupported Twitch action {op}")
-
-    def describe_extra(self) -> Dict[str, Any]:
-        extra: Dict[str, Any] = {"signed_in_as": self.login_name if self.connected else ""}
-        if self.device:
-            extra.update(user_code=self.device["user_code"], verification_uri=self.device["verification_uri"])
-        return extra

@@ -26,8 +26,11 @@ from .nesthub import NestHubIntegration
 from .obs import OBSIntegration
 from .pc import PCIntegration
 from .streamerbot import StreamerBotIntegration
+from .timer import TimerIntegration
 from .twitch import TwitchIntegration
 from .vts import VTubeStudioIntegration
+from .warudo import WarudoIntegration
+from .youtube import YouTubeIntegration
 
 log = logging.getLogger("dummydeck.integrations")
 
@@ -36,16 +39,19 @@ REGISTRY: Dict[str, Type[Integration]] = {
     for cls in (
         OBSIntegration,
         VTubeStudioIntegration,
+        WarudoIntegration,
         DummyTuberIntegration,
         DummyPSCIntegration,
         DummyLauncherIntegration,
         TwitchIntegration,
+        YouTubeIntegration,
         DiscordIntegration,
         HomeAssistantIntegration,
         KeyLightIntegration,
         WLEDIntegration,
         MusicIntegration,
         PCIntegration,
+        TimerIntegration,
         GoXLRUtilityIntegration,
         GoXLRAppIntegration,
         StreamerBotIntegration,

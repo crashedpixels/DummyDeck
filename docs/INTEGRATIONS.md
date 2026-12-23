@@ -9,19 +9,22 @@ DummyDeck reconnects by itself whenever an app is closed and opened again.
 | App | What buttons can do | Lights up when… |
 |---|---|---|
 | OBS Studio | Switch scene, mute/unmute audio, set volume, show/hide source, filter on/off, play or stop media, change text, save a screenshot, record, chapter marks, pause, stream, replay buffer, save replay, virtual cam, studio-mode transition | Scene is live, source muted or visible, filter on, recording, streaming… |
-| VTube Studio | Trigger hotkey, expression on/off, load model | Expression active, model loaded |
-| DummyTuber | Expression (optionally for some seconds), clear, reaction, motion, background, lighting, hold or release a parameter, run rule, avatar picture on the pad, re-center, show/hide UI, post to Discord | Expression active |
+| VTube Studio | Trigger hotkey, expression on/off, load model, show/hide an item, visual effects preset, color the model, move, resize or rotate it | Expression active, model loaded, item shown, effects on |
+| Warudo | Run a blueprint | — |
+| DummyTuber | Expression (optionally for some seconds), clear, reaction, throw something at the avatar, camera (face, upper body, full), motion, background, lighting, hold or release a parameter, run rule, avatar picture on the pad, re-center, show/hide UI, post to Discord | Expression active |
 | DummyPSC | Battery level, lightbar color, flash the lightbar, brightness, controller type (Sony/Xbox), rumble, motion sensors, turn off when idle, hide the real controller, turn the controller off | Battery low, that color or type is set, switch is on |
 | DummyLauncher | Start a game from your library | The game is running, however it was started |
 | Twitch | Clip, marker, chat message, title, category (also the running game's), ad, raid, shoutout, chat modes, polls, predictions, announcements, Shield Mode, on-air light | Live, chat mode or Shield Mode on |
+| YouTube | Go live, end stream, chat message, title, ad, poll, on-air light, Super Chat and new member lights | Live; for 10 seconds after a Super Chat or a new member |
 | Discord | Mute, deafen, push-to-talk mode, mic and output volume, join or leave a voice channel, in-call light | Muted, deafened, PTT, in that channel, in a call on any of your devices |
 | GoXLR Utility | Fader mute, mic (cough) mute, effects (FX, megaphone, robot, hard tune), profile, mic profile, volume | Muted, effect on, profile loaded |
 | GoXLR App (official) | Load profile, routing table | (it doesn't report its state) |
 | Streamer.bot | Run any action | — |
 | Home Assistant | Switch devices on/off, light color and brightness, run scenes, scripts, automations and buttons, send events | The device is on |
-| Music and volume | Play/pause with the song's cover on the pad, next, previous, volume up/down, mute sound, mute microphone | Playing, muted |
+| Music and volume | Play/pause with the song's cover on the pad, next, previous, volume up/down, mute sound, mute microphone, soundboard | Playing, muted |
 | Elgato Key Light | On/off, brightness, warmth, brighter/dimmer | On |
 | WLED | On/off, color, brightness, load a preset | On, that preset is loaded |
+| Timer | Countdown, add time | Countdown running |
 | This PC | Lock, sleep, keep the screen on, power profile | Screen kept on, that profile is active |
 
 Every on/off action has a **Mode**: `toggle`, `on` or `off`. Use `on`/`off` in multi-step sequences so a step always ends in the same state.
@@ -34,6 +37,8 @@ Put a name in braces in a pad's label and it shows the current value, e.g. `Pad 
 | `{battery}` | Controller battery, ⚡ while charging | DummyPSC |
 | `{game}` | Running game | DummyLauncher |
 | `{viewers}`, `{uptime}` | Viewers, time live (hours:minutes) | Twitch |
+| `{ytviewers}`, `{ytlikes}`, `{ytuptime}` | Viewers, likes, time live | YouTube |
+| `{timer}`, `{clock}` | Countdown, time of day | Timer |
 | `{voice}` | Voice channel you're in | Discord |
 | `{scene}` | Live scene | OBS Studio |
 | `{song}`, `{artist}` | What's playing | Music |
@@ -43,7 +48,9 @@ Put a name in braces in a pad's label and it shows the current value, e.g. `Pad 
 At the top of **Integrations** you can have a pad pressed, or a page shown, by itself:
 - **Discord:** muted, deafened, in a call. For example, press an avatar expression's pad (Mode **on**) when you mute, and the same expression with Mode **off** when you unmute.
 - **Microphone or sound muted on this PC** (in every app), through Music and volume.
-- **Streaming, recording or virtual camera** in OBS, or **live** on Twitch.
+- **Streaming, recording or virtual camera** in OBS, or **live** on Twitch or YouTube.
+- **YouTube:** a Super Chat or Sticker, or a new or gifted membership. For example, throw something at your avatar.
+- **Countdown:** press a pad when it ends, e.g. to switch from "Starting soon" to your main scene.
 - **Controller buttons**, through DummyPSC: hold PS, Create/Share, Options or the touchpad and press another button, or just press the mute button. The game gets those buttons too, and Steam has its own uses for the PS button, so Create or the touchpad may suit you better.
 
 The pads can be on any page. A rule that keeps setting itself off is paused after 8 presses in 20 seconds.
@@ -70,6 +77,17 @@ Needs OBS 28 or newer (obs-websocket v5 is built in). If OBS runs on another PC,
 3. VTube Studio shows a popup asking to allow the "DummyDeck" plugin. Click **Allow**.
 
 The token is saved automatically. To revoke access, remove DummyDeck from VTube Studio's plugin list.
+
+- **Items** are the ones in VTube Studio's own Items folder. Size 32 is its usual size.
+- **Visual effects** are the presets you saved there. They work on Windows and macOS only.
+- **Color the model** goes back to normal when DummyDeck disconnects. To color one part, enter some of its name, e.g. `hair`.
+
+## Warudo
+1. In a Warudo blueprint, add an **On WebSocket Action** node, give it an action name such as `Throw`, and connect what should happen (throw a prop, change expression, switch camera).
+2. In DummyDeck: enable, then **Save & Connect**. Warudo listens on port 19190.
+3. Make a pad: **Warudo → Run blueprint**, with exactly the same action name.
+
+Warudo doesn't answer, so a pad says it worked even when no blueprint has that name.
 
 ## DummyTuber
 The easiest way is to press **Add DummyTuber page to DummyDeck** in DummyTuber. It needs the DummyDeck PIN once, then sets this integration up for you (port and token) and adds a page of buttons.
@@ -105,6 +123,18 @@ DummyDeck asks for these permissions: clips, stream markers, title/category, ads
 
 - **Signed in before polls and predictions were added?** Press **Sign out**, then **Sign in** once, so Twitch can allow the new actions. The others keep working without it.
 - **Polls and predictions** need an Affiliate or Partner channel. Separate the answers with `/`, e.g. `Win / Lose`.
+
+## YouTube
+Google requires each tool to have its own free project. It takes about five minutes, once:
+1. Go to https://console.cloud.google.com, create a project (any name), search for **YouTube Data API v3** and click **Enable**.
+2. Open **Google Auth Platform** and click **Get started**: any app name, your own email address, audience **External**.
+3. Under **Audience**, click **Publish app** so it says **In production**. While it says "Testing", Google signs you out every 7 days.
+4. Under **Clients**, click **Create client**, choose **TVs and Limited Input devices**, and copy the **Client ID** and **Client secret**.
+5. In DummyDeck: paste both, enable, **Save & Connect**, then press **Sign in**. Open the link, enter the code and choose the account with your channel. Google warns that it hasn't checked the app; it's your own, so continue (**Advanced → Go to…**).
+
+- **Go live** starts the next stream scheduled in YouTube Studio. OBS must already be sending video to it. If the stream has **Auto-start** on, starting OBS is enough and you don't need this pad.
+- **Super Chats and members:** YouTube has no instant messages for these, so DummyDeck asks every 15 seconds while you're live. Google allows a limited number of requests a day, enough for about 6 hours of streaming. For longer streams, untick **Follow Super Chats and members**; the rest then lasts all day.
+- **Polls** take 2 to 4 answers, separated by `/`. **Ads** need a monetized channel.
 
 ## Discord
 Discord reports mutes, deafens and calls the moment they change, so pads and lights follow whatever you mute with. This includes a call on **another device**, such as a Steam Deck with DeckyCord, as long as it's in a voice channel of a server you're in and Discord's desktop app is open on this PC. DummyDeck watches the first 150 voice channels. Discord lets only the device that's in the call mute it, so a mute pad then lights up but can't change it.
@@ -153,6 +183,11 @@ Works with Spotify, browsers and most other players on **Linux**. It's on from t
 
 **Mute microphone** mutes your default microphone for every app at once, and lights up however it was muted. To mute only one app, use its own mute (Discord, OBS).
 
+**Soundboard:** put `.wav`, `.ogg`, `.flac` or `.mp3` files in the **Sounds folder** (`Music/Soundboard` in your home folder unless you change it), then choose **Play sound** on a pad. They play on this PC's default output; for viewers to hear them, OBS must capture that (Desktop Audio).
+
+## Timer
+On from the start, no setup. Put `{timer}` in the pad's label to see the countdown. Pressing the pad again stops it. **When something happens → Countdown running** can press a pad when it starts and when it ends.
+
 ## Elgato Key Light and WLED
 Switch the integration on. DummyDeck looks for lights on your network by itself. If it finds none, enter the light's address: the Elgato app shows it in the light's settings, WLED in **Config → WiFi Setup**. Give the light a fixed address in your router so it doesn't change.
 
@@ -187,6 +222,8 @@ Every integration is tested automatically against a simulated version of the app
   - Discord RPC: documented, but Discord's approval rules for testers change from time to time.
   - Streamer.bot's WebSocket handshake.
   - GoXLR Utility: built from its source code and its own Stream Deck plugin.
+- **Medium:** YouTube. Built from Google's published interface and tested against a simulated one, not a real channel.
+- **Lower:** Warudo. The message format comes from its community's guides, and it was not tried with Warudo itself.
 - **Medium:** Elgato Key Light and WLED. Built from their published interfaces and tested against simulated lights, not real ones.
 - **Medium:** Nest Hub. DummyDeck's side is tested against a simulated display, and the cast page was checked in a browser at the Nest Hub's 1024×600 size with touch input. A real display, and whether its touch input reaches the page, still need checking.
 - **Lower:** the official GoXLR App. The protocol is reverse-engineered by the community and not documented.

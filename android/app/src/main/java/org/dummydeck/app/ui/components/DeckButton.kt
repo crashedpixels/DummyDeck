@@ -59,7 +59,7 @@ val LocalPadImages = compositionLocalOf<Map<String, ImageBitmap>> { emptyMap() }
 private val APP_TAGS = mapOf(
     "obs" to "OBS", "vts" to "VTS", "dummytuber" to "DT", "dummypsc" to "PS", "dummylauncher" to "DL", "twitch" to "TW",
     "discord" to "DC", "goxlr" to "GX", "goxlr_app" to "GX", "streamerbot" to "SB", "nesthub" to "NH", "homeassistant" to "HA", "music" to "♪",
-    "youtube" to "YT", "warudo" to "WA", "timer" to "⏱", "pulsoid" to "♥", "hyperate" to "♥", "hue" to "HU",
+    "warudo" to "WA", "timer" to "⏱", "pulsoid" to "♥", "hyperate" to "♥", "hue" to "HU",
     "keylight" to "KL", "wled" to "WL", "pc" to "PC",
 )
 

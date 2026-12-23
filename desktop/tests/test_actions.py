@@ -76,7 +76,8 @@ class ProfileValidationTests(unittest.TestCase):
         self.assertEqual(clean({"type": "webhook"}), {"type": "none"})
         self.assertEqual(clean({"type": "webhook", "url": "http://[bad"}), {"type": "none"})
         self.assertEqual(clean({"type": "shell", "value": "notify-send hi"}), {"type": "none", "was": "notify-send hi"})
-        for removed in ("webhook", "shell"):
+        self.assertEqual(clean({"type": "youtube", "op": "poll_end"}), {"type": "none", "was": "YouTube: poll end"})
+        for removed in ("webhook", "shell", "youtube"):
             self.assertIn("Unsupported", run(ActionExecutor().execute({"type": removed, "value": "true"})).message)
 
     def _btn(self, action):

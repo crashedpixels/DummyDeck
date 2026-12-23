@@ -27,7 +27,6 @@ Integrations are set up in Config Studio → Integrations. The setup guide is [`
 | DummyPSC | psctrl HTTP API, port 8741 | Battery, lightbar color, flash and brightness, controller type, rumble, motion sensors, idle power-off, hide, power off | ✅ | High (end to end with its simulated controller) |
 | DummyLauncher | `library.json` and its command line | Start a game; rules for when a game starts or ends | ✅ | Medium (no real game started yet) |
 | Twitch | Helix + device sign-in | Clip, marker, chat, title, category, ad, raid, shoutout, chat modes, on-air light | ✅ live and chat modes | High |
-| YouTube | Data API v3 + device sign-in | Go live, end, chat, title, ad, poll, on-air, Super Chat and member lights | ✅ | Medium (simulated only) |
 | Discord | Local RPC (IPC) | Mute, deafen, PTT mode, mic and output volume, join or leave voice, in-call light | ✅ also for calls on other devices | Medium (tester gating) |
 | GoXLR Utility | WebSocket, port 14564 | Fader and cough mute, effects, profile, mic profile, volume | ✅ | Medium |
 | GoXLR App (official) | Stands in for the Stream Deck plugin on port 6805 | Profile, routing | — | Lower (reverse-engineered) |

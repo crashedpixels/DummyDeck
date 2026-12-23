@@ -21,8 +21,8 @@ ALLOWED_ACTION_TYPES = {
     "folder",
     "cycle",
 }
-# Earlier versions could also press keys, type text, run commands and send web requests.
-REMOVED_TYPES = {"hotkey", "text", "shell", "webhook"}
+# Earlier versions could also press keys, type text, run commands, send web requests and use YouTube's API.
+REMOVED_TYPES = {"hotkey", "text", "shell", "webhook", "youtube"}
 # These keys have an integration that does the same.
 OLD_MEDIA_KEYS = {
     "play": {"media_play_pause", "play_pause", "playpause"},
@@ -46,6 +46,8 @@ def replace_removed(action_type: str, action: Dict[str, Any], in_sequence: bool)
         for op, names in OLD_MEDIA_KEYS.items():
             if was.lower() in names:
                 return {"type": "music", "op": op}
+    elif action_type == "youtube":
+        was = f"YouTube: {str(action.get('op') or '').replace('_', ' ')}"
     elif action_type == "webhook":
         try:
             url = urllib.parse.urlsplit(str(action.get("url") or was).strip())

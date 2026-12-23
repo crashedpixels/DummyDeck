@@ -1,4 +1,4 @@
-"""Signing in with a short code on another page (OAuth's device flow), as Twitch and Google offer it."""
+"""Signing in with a short code on another page (OAuth's device flow), as Twitch and Pulsoid offer it."""
 
 from __future__ import annotations
 
@@ -19,8 +19,6 @@ class CodeSignIn(Integration):
     SCOPES: List[str] = []
     SCOPE_KEY = "scope"
     VERIFY_URL = ""  # when the service doesn't say where to enter the code
-    REVOKES = "access_token"  # the token to hand back when signing out
-    EXPIRED_HINT = "press Sign in again"
 
     def __init__(self, manager, settings) -> None:
         super().__init__(manager, settings)
@@ -33,13 +31,6 @@ class CodeSignIn(Integration):
         if not self.settings.get("access_token"):
             missing.append(f"{self.SERVICE} sign-in (press Sign in)")
         return missing
-
-    def client(self, secret: bool = True) -> Dict[str, str]:
-        """How this app identifies itself."""
-        found = {"client_id": self.settings["client_id"]}
-        if secret and self.settings.get("client_secret"):
-            found["client_secret"] = self.settings["client_secret"]
-        return found
 
     async def _post(self, url: str, form: Dict[str, str]) -> tuple:
         return await asyncio.to_thread(http_json, "POST", url, None, None, form)
@@ -58,10 +49,10 @@ class CodeSignIn(Integration):
         if absent:
             raise IntegrationError(f"Enter {' and '.join(absent).replace('_', ' ')} and save first")
         scopes = " ".join(self.SCOPES)
-        status, data = await self._post(self.DEVICE_URL, {**self.client(secret=False), self.SCOPE_KEY: scopes})
+        status, data = await self._post(self.DEVICE_URL, {"client_id": self.settings["client_id"], self.SCOPE_KEY: scopes})
         if status != 200 or not isinstance(data, dict):
             raise IntegrationError(f"{self.SERVICE} refused the sign-in request: {self._err(data)}")
-        page = data.get("verification_uri") or data.get("verification_url") or self.VERIFY_URL
+        page = data.get("verification_uri") or self.VERIFY_URL
         self.device = {"user_code": data["user_code"], "verification_uri": page,
                        "expires_at": time.time() + int(data.get("expires_in", 1800))}
         if self._login_task is not None:
@@ -76,7 +67,7 @@ class CodeSignIn(Integration):
             await asyncio.sleep(interval)
             try:
                 status, data = await self._post(self.TOKEN_URL, {
-                    **self.client(), self.SCOPE_KEY: " ".join(self.SCOPES), "device_code": device_code,
+                    "client_id": self.settings["client_id"], self.SCOPE_KEY: " ".join(self.SCOPES), "device_code": device_code,
                     "grant_type": "urn:ietf:params:oauth:grant-type:device_code"})
             except OSError as exc:  # the network may be back for the next question
                 self.log.debug("sign-in: %s", exc)
@@ -104,7 +95,7 @@ class CodeSignIn(Integration):
         self.save_settings(access_token=data["access_token"], refresh_token=data.get("refresh_token") or self.settings.get("refresh_token", ""))
 
     async def logout(self) -> None:
-        token = self.settings.get(self.REVOKES)
+        token = self.settings.get("access_token")
         if token and self.REVOKE_URL:
             await self._post(self.REVOKE_URL, {"client_id": self.settings["client_id"], "token": token})
         self.save_settings(access_token="", refresh_token="")
@@ -115,12 +106,12 @@ class CodeSignIn(Integration):
         refresh_token = self.settings.get("refresh_token")
         status, data = 0, None
         if refresh_token:
-            status, data = await self._post(self.TOKEN_URL, {**self.client(), "grant_type": "refresh_token", "refresh_token": refresh_token})
+            status, data = await self._post(self.TOKEN_URL, {"client_id": self.settings["client_id"], "grant_type": "refresh_token", "refresh_token": refresh_token})
             if status >= 500:
                 raise IntegrationError(f"{self.SERVICE} can't renew the sign-in right now")
         if status != 200 or not isinstance(data, dict) or not data.get("access_token"):
             self.save_settings(access_token="", refresh_token="")
-            raise IntegrationError(f"{self.SERVICE} sign-in expired; {self.EXPIRED_HINT}")
+            raise IntegrationError(f"{self.SERVICE} sign-in expired; press Sign in again")
         self._store_tokens(data)
 
     def api_headers(self) -> Dict[str, str]:

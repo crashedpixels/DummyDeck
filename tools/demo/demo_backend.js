@@ -144,8 +144,8 @@
       }
       if (m[2] === "options") return { options: OPTIONS[integ.name] || {} };
       if (m[2] === "login") {
-        if (integ.name === "twitch" || integ.name === "youtube") {
-          integ.extra = { user_code: "WDJB-MJHT", verification_uri: integ.name === "twitch" ? "https://www.twitch.tv/activate" : "https://www.google.com/device" };
+        if (integ.name === "twitch") {
+          integ.extra = { user_code: "WDJB-MJHT", verification_uri: "https://www.twitch.tv/activate" };
           integ.status = "waiting"; integ.status_message = "";
           setTimeout(() => { integ.extra = { signed_in_as: "crashdummy" }; integ.status = "connected"; integ.status_message = "Signed in as crashdummy"; push({ type: "integrations", integrations: clone(integrations) }); pushStates(); }, 6000);
         } else {

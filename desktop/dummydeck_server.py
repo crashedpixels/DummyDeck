@@ -27,7 +27,7 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Set
 
 from actions import ActionExecutor, ActionResult
 from discovery import DISCOVERY_PORT, start_discovery_responder
-from integrations import IntegrationManager
+from integrations import REGISTRY, IntegrationManager
 from profiles import ProfileStore
 from wsproto import OP_CLOSE, OP_CONT, OP_PING, OP_PONG, OP_TEXT
 from wsproto import accept_key as ws_accept_key
@@ -285,6 +285,7 @@ class DummyDeckServer:
         self.cycle_steps: Dict[str, int] = {}  # "page/button" -> next step of a cycle pad
         self.clients: Set[WsClient] = set()
         self.save_config = save_config or (lambda _cfg: None)
+        self._forget_removed_apps()
         self.integrations = IntegrationManager(
             settings=dict(config.get("integrations") or {}),
             save=self._save_integrations,
@@ -307,6 +308,14 @@ class DummyDeckServer:
             h.strip().lower() for h in allowed_hosts if h.strip()
         }
         self.allowed_hostnames.discard("")
+
+    def _forget_removed_apps(self) -> None:
+        """Drop the settings (sign-ins included) and triggers of apps this version no longer supports."""
+        kept = {k: v for k, v in (self.config.get("integrations") or {}).items() if k in REGISTRY}
+        triggers = [t for t in self.config.get("triggers") or [] if t["when"]["type"] in REGISTRY]
+        if len(kept) < len(self.config.get("integrations") or {}) or len(triggers) < len(self.config.get("triggers") or []):
+            self.config.update(integrations=kept, triggers=triggers)
+            self.save_config(self.config)
 
     @property
     def pin(self) -> str:

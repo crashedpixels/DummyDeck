@@ -497,6 +497,18 @@ class GameRuleTests(ServerTestCase):
 class TriggerAndLiveTests(ServerTestCase):
     MUTE = {"type": "discord", "op": "mute"}
 
+    async def test_removed_apps_are_forgotten(self):
+        mute = {"when": {"type": "discord", "op": "mute"}, "start": None, "stop": None}
+        self.app.config["integrations"] = {"youtube": {"enabled": True, "refresh_token": "secret"}, "obs": {"enabled": False}}
+        self.app.config["triggers"] = [{"when": {"type": "youtube", "op": "superchat"}, "start": None, "stop": None}, mute]
+        saved = []
+        self.app.save_config = lambda config: saved.append(json.dumps(config))
+        self.app._forget_removed_apps()
+        self.assertEqual((self.app.config["integrations"], self.app.config["triggers"]), ({"obs": {"enabled": False}}, [mute]))
+        self.app._forget_removed_apps()  # nothing left to do
+        self.assertEqual(len(saved), 1)
+        self.assertNotIn("secret", saved[0])
+
     async def put(self, triggers):
         return await self.http("PUT", "/api/triggers", {"X-DummyDeck-Pin": PIN, "Content-Type": "application/json"},
                                json.dumps({"triggers": triggers}).encode())

@@ -32,7 +32,6 @@ from .timer import TimerIntegration
 from .twitch import TwitchIntegration
 from .vts import VTubeStudioIntegration
 from .warudo import WarudoIntegration
-from .youtube import YouTubeIntegration
 
 log = logging.getLogger("dummydeck.integrations")
 
@@ -46,7 +45,6 @@ REGISTRY: Dict[str, Type[Integration]] = {
         DummyPSCIntegration,
         DummyLauncherIntegration,
         TwitchIntegration,
-        YouTubeIntegration,
         DiscordIntegration,
         HomeAssistantIntegration,
         HueIntegration,

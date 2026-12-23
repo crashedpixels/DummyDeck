@@ -115,7 +115,7 @@ These are all set up in Config Studio's pad editor:
 
 ## App Integrations
 
-DummyDeck connects directly to **OBS Studio, VTube Studio, DummyTuber, Twitch, Discord, GoXLR (GoXLR Utility and the official GoXLR App) and Streamer.bot**, and can show the deck on a **Google Nest Hub** (or other Cast display) instead of a phone. It talks to the same APIs Elgato's Stream Deck plugins use. Buttons such as the live scene, a muted mic or an active expression **light up on your phone**.
+DummyDeck connects directly to **OBS Studio, VTube Studio, DummyTuber, DummyPSC, DummyLauncher, Twitch, Discord, GoXLR (GoXLR Utility and the official GoXLR App) and Streamer.bot**, and can show the deck on a **Google Nest Hub** (or other Cast display) instead of a phone. It talks to the same APIs Elgato's Stream Deck plugins use. Buttons such as the live scene, a muted mic or an active expression **light up on your phone**.
 
 Set them up in **Config Studio → Integrations**. Step-by-step setup for each app is in [`docs/INTEGRATIONS.md`](docs/INTEGRATIONS.md).
 
@@ -131,7 +131,7 @@ Set them up in **Config Studio → Integrations**. Step-by-step setup for each a
 | `page` | Switch the pressing phone to another page | `streaming` |
 | `multi` | Run a sequence of actions | Mute + wait + switch page |
 | `delay` | Wait N milliseconds, up to 30000 (inside `multi`) | `500` |
-| `obs`, `vts`, `dummytuber`, `twitch`, `discord`, `goxlr`, `goxlr_app`, `streamerbot` | App actions; see [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md) | `{"type":"obs","op":"scene","scene":"BRB"}` |
+| `obs`, `vts`, `dummytuber`, `dummypsc`, `dummylauncher`, `twitch`, `discord`, `goxlr`, `goxlr_app`, `streamerbot` | App actions; see [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md) | `{"type":"obs","op":"scene","scene":"BRB"}` |
 
 Key names: modifiers are `ctrl`, `alt`, `shift` and `win`/`cmd`/`super`. Named keys are `enter`, `escape`, `tab`, `space`, `backspace`, `delete`, `insert`, `home`, `end`, `pageup`, `pagedown`, `up`, `down`, `left`, `right`, `printscreen`, `f1`–`f24`, `media_play_pause`, `media_next`, `media_previous`, `media_stop`, `volume_up`, `volume_down` and `volume_mute`. Any single character also works. Write `ctrl++` for ctrl and plus.
 
@@ -170,7 +170,7 @@ DummyDeck is licensed under the **GNU GPL v3** (see `LICENSE`). It started from 
 - `desktop/actions.py`: cross-platform action executor.
 - `desktop/profiles.py`: profile validation and storage.
 - `desktop/discovery.py`: UDP LAN discovery responder.
-- `desktop/integrations/`: app integrations (OBS, VTube Studio, DummyTuber, Twitch, Discord, GoXLR, Streamer.bot, Nest Hub).
+- `desktop/integrations/`: app integrations (OBS, VTube Studio, DummyTuber, DummyPSC, DummyLauncher, Twitch, Discord, GoXLR, Streamer.bot, Nest Hub).
 - `desktop/wsproto.py`: standard-library WebSocket client and server code.
 - `docs/INTEGRATIONS.md`: setup guide for each app.
 - `desktop/static/index.html`: Config Studio.

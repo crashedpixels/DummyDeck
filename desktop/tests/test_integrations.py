@@ -312,7 +312,7 @@ class DummyTuberTests(Base):
             if h.headers.get("X-DummyTuber-Token") != "sekrit":
                 return 401, {"ok": False, "error": "Token required"}
             return 200, {"ok": True, "expressions": ["happy", "sad"], "active": active, "reactions": ["bonk"],
-                         "motions": ["sway", "stop"], "params": [], "backgrounds": ["green"]}
+                         "motions": ["sway", "stop"], "params": ["ParamAngleX"], "backgrounds": ["green"], "rules": ["Raid!"]}
 
         def action(h, body, q):
             if h.headers.get("X-DummyTuber-Token") != "sekrit":
@@ -348,9 +348,101 @@ class DummyTuberTests(Base):
         await self.mgr.execute({"type": "dummytuber", "op": "discord_post", "text": "hi", "snapshot": "yes"})
         self.assertEqual(calls[1], {"type": "reaction", "name": "bonk"})
         self.assertEqual(calls[2], {"type": "discord_post", "text": "hi", "snapshot": True})
-        self.assertEqual((await dt.options())["reactions"], ["bonk"])
+        await self.mgr.execute({"type": "dummytuber", "op": "param", "id": "ParamAngleX", "value": 10, "seconds": 2})
+        self.assertEqual(calls[3], {"type": "param", "id": "ParamAngleX", "value": 10.0, "seconds": 2.0})
+        options = await dt.options()
+        self.assertEqual((options["reactions"], options["rules"], options["lighting"]), (["bonk"], ["Raid!"], []))
         await self.mgr.execute({"type": "dummytuber", "op": "clear_expressions"})
         self.assertFalse(self.mgr.button_state(happy))  # refreshed immediately
+
+
+class DummyPSCTests(Base):
+    async def test_state_switches_and_flash(self) -> None:
+        config = {"output_mode": "sony", "lightbar_color": "#112233", "suppress_rumble": False, "low_battery_threshold_pct": 20}
+        telemetry = {"battery_pct": 15, "charging": False}
+
+        def status(h, body, q):
+            return 200, {"controller": {"name": "DualSense"}, "telemetry": telemetry, "config": dict(config)}
+
+        def update(h, body, q):
+            if body.get("output_mode") == "bad":
+                return 400, {"error": "output_mode must be 'sony' or 'xbox'"}
+            config.update(body)
+            return status(h, body, q)
+
+        srv, _ = http_fake({("GET", "/api/status"): status, ("POST", "/api/config"): update})
+        self.servers.append(srv)
+        psc = await self.enable("dummypsc", port=srv.server_address[1])
+        await wait_until(lambda: psc.connected)
+
+        def pad(op, **kw):
+            return {"type": "dummypsc", "op": op, **kw}
+
+        self.assertTrue(self.mgr.button_state(pad("battery")))  # 15% is low
+        self.assertEqual((await self.mgr.execute(pad("battery"))).message, "DualSense: 15%")
+        self.assertTrue(self.mgr.button_state(pad("rumble")))
+        await self.mgr.execute(pad("rumble", mode="toggle"))
+        self.assertTrue(config["suppress_rumble"])
+        self.assertFalse(self.mgr.button_state(pad("rumble")))
+        self.assertTrue(self.mgr.button_state(pad("lightbar", color="112233")))
+        self.assertFalse((await self.mgr.execute(pad("lightbar", color="red"))).ok)
+        res = await self.mgr.execute(pad("output_mode", target="bad"))
+        self.assertIn("must be", res.message)
+
+        # Two overlapping flashes still end on the color from before the first.
+        await self.mgr.execute(pad("flash", color="#ff0000", seconds=5))
+        await self.mgr.execute(pad("flash", color="#00ff00", seconds=0.2))
+        self.assertEqual(config["lightbar_color"], "#00ff00")
+        await wait_until(lambda: config["lightbar_color"] == "#112233")
+        # Turning the integration off mid-flash puts the color back too.
+        await self.mgr.execute(pad("flash", color="#ff0000", seconds=30))
+        await psc.stop()
+        self.assertEqual(config["lightbar_color"], "#112233")
+
+
+class DummyLauncherTests(Base):
+    async def test_launch_from_library(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "dummylauncher"
+            home.mkdir()
+            old = os.environ.get("XDG_CONFIG_HOME")
+            os.environ["XDG_CONFIG_HOME"] = tmp
+            try:
+                dl = await self.enable("dummylauncher")
+                await wait_until(lambda: dl.status == "error")
+                self.assertIn("Open DummyLauncher once", dl.status_message)
+
+                script = home / "cli.py"
+                script.write_text(
+                    "import sys, time, pathlib\n"
+                    "assert sys.argv[1] == 'launch'\n"
+                    "if sys.argv[2] == 'gog:bad': sys.exit('Proton not found')\n"
+                    "stop = pathlib.Path(__file__).with_name('stop')\n"
+                    "while not stop.exists(): time.sleep(0.05)\n"
+                )
+                (home / "cli.json").write_text(json.dumps({"command": [sys.executable, str(script)]}))
+                (home / "library.json").write_text(json.dumps({
+                    "egs:portal": {"title": "Portal"}, "gog:portal": {"title": "Portal"}, "gog:bad": {"title": "Broken"}}))
+                dl = await self.enable("dummylauncher")
+                await wait_until(lambda: dl.connected)
+                self.assertEqual((await dl.options())["games"], ["Broken", "Portal (egs:portal)", "Portal (gog:portal)"])
+                pad = {"type": "dummylauncher", "op": "launch", "game": "Portal (gog:portal)"}
+                self.assertFalse(self.mgr.button_state(pad))
+                res = await self.mgr.execute(pad)
+                self.assertTrue(res.ok, res.message)
+                self.assertTrue(self.mgr.button_state(pad))
+                self.assertIn("already running", (await self.mgr.execute(pad)).message)
+                res = await self.mgr.execute(dict(pad, game="broken"))
+                self.assertFalse(res.ok)
+                self.assertIn("Proton not found", res.message)
+                self.assertFalse((await self.mgr.execute(dict(pad, game="Nope"))).ok)
+                (home / "stop").touch()
+                await wait_until(lambda: not self.mgr.button_state(pad))
+            finally:
+                if old is None:
+                    del os.environ["XDG_CONFIG_HOME"]
+                else:
+                    os.environ["XDG_CONFIG_HOME"] = old
 
 
 class TwitchTests(Base):

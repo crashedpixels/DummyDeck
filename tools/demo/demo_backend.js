@@ -15,7 +15,9 @@
   const OPTIONS = {
     obs: { scenes: ["Main", "BRB", "Camera Only", "Starting Soon"], inputs: ["Mic/Aux", "Desktop Audio"], sources: ["Webcam", "Chat Box", "Alerts"] },
     vts: { hotkeys: ["Wave", "Blush", "Spin"], expressions: ["Smile.exp3.json", "Angry.exp3.json"], models: ["CrashDummyVillain"] },
-    dummytuber: { expressions: ["Angry", "Shocked", "SmugWink"], reactions: ["bonk", "nod", "shake", "wave", "laugh", "spin_eyes"], motions: ["tour", "sway", "look", "talk", "stop"], backgrounds: ["color", "green", "magenta", "checker"] },
+    dummytuber: { expressions: ["Angry", "Shocked", "SmugWink"], reactions: ["bonk", "nod", "shake", "wave", "laugh", "spin_eyes"], motions: ["tour", "sway", "look", "talk", "stop"], backgrounds: ["color", "green", "magenta", "checker"],
+      rules: ["Raid!", "Big cheer"], params: ["ParamAngleX", "ParamMouthForm"], lighting: ["Studio"] },
+    dummylauncher: { games: ["Portal"] },
     goxlr: { profiles: ["Default", "Gaming", "Podcast"], mic_profiles: ["SM7B", "Broadcast"] },
     goxlr_app: { profiles: ["Default", "Gaming"] },
     streamerbot: { actions: ["Hype Train", "Sound: Airhorn", "First Chatter"] },

@@ -144,6 +144,14 @@ def load_or_create_config(path: Path, reset_pin: bool = False) -> Dict[str, Any]
     return config
 
 
+def runs_dummytuber_rule(action: Dict[str, Any]) -> bool:
+    """Whether an action, or any step in it, runs a DummyTuber rule (those can press pads themselves)."""
+    if action.get("type") == "dummytuber" and action.get("op") == "rule":
+        return True
+    steps = action.get("steps") or []
+    return any(runs_dummytuber_rule(s.get("action") if isinstance(s.get("action"), dict) else s) for s in steps)
+
+
 @dataclass(eq=False)
 class WsClient:
     writer: asyncio.StreamWriter
@@ -343,6 +351,40 @@ class DummyDeckServer:
         else:
             return None
         return None
+
+    async def run_button(self, profile_id: str, btn: Dict[str, Any]) -> ActionResult:
+        """Run a pad's action. A cycle pad runs its next step."""
+        action = btn["action"]
+        if action.get("type") != "cycle":
+            return await self.executor.execute(action)
+        key, steps = f"{profile_id}/{btn['id']}", action["steps"]
+        step = self.cycle_steps.get(key, 0) % len(steps)
+        res = await self.executor.execute(steps[step]["action"])
+        if res.ok:  # a failed step is retried on the next press
+            self.cycle_steps[key] = (step + 1) % len(steps)
+        return res
+
+    async def press_from_app(self, profile_id: str, button_id: str) -> ActionResult:
+        """Press a pad for another app (POST /api/press). Page and folder pads move every connected phone."""
+        _, btn = self.store.find_button(profile_id, button_id)
+        if btn is None:
+            return ActionResult(False, "Button not found")
+        if runs_dummytuber_rule(btn["action"]):
+            return ActionResult(False, "This pad runs a DummyTuber rule, which could press it again without end")
+        res = await self.run_button(profile_id, btn)
+        if res.ok and (res.switch_profile_id or res.nav):
+            for client in list(self.clients):
+                if not client.authenticated or client.kind != "phone":
+                    continue
+                error = self.navigate(client, res)
+                if error and res.nav != "back":
+                    return ActionResult(False, error)
+                try:
+                    await self.send_page(client)
+                except OSError:
+                    self.clients.discard(client)
+        await self.push_button_steps()
+        return res
 
     async def push_button_states(self) -> None:
         states = self.compute_button_states()
@@ -663,16 +705,7 @@ class DummyDeckServer:
                 return True
 
             log.info("[%s] Press %s/%s (%s)", client.device_name, profile_id, button_id, btn["label"])
-            action = btn["action"]
-            cycle_key = None
-            if action.get("type") == "cycle":
-                cycle_key = f"{profile_id}/{button_id}"
-                step = self.cycle_steps.get(cycle_key, 0) % len(action["steps"])
-                res = await self.executor.execute(action["steps"][step]["action"])
-                if res.ok:  # a failed step is retried on the next press
-                    self.cycle_steps[cycle_key] = (step + 1) % len(action["steps"])
-            else:
-                res = await self.executor.execute(action)
+            res = await self.run_button(profile_id, btn)
             if res.ok and (res.switch_profile_id or res.nav):
                 before = (client.active_profile_id, len(client.nav_stack))
                 error = self.navigate(client, res)
@@ -688,8 +721,7 @@ class DummyDeckServer:
                     "message": res.message,
                 }
             )
-            if cycle_key:
-                await self.push_button_steps()
+            await self.push_button_steps()
             return True
 
         if mtype == "set_profile":  # the phone picked a page tab: start a fresh trail
@@ -802,6 +834,18 @@ class DummyDeckServer:
                     )
                 except (ValueError, TypeError, AttributeError, UnicodeDecodeError) as exc:
                     await self._send_http_json(writer, 400, {"error": str(exc)})
+                return
+
+            if path == "/api/press" and method == "POST":
+                try:
+                    data = json.loads(body.decode("utf-8"))
+                    profile_id, button_id = str(data["profile_id"]), str(data["button_id"])
+                except (ValueError, TypeError, KeyError, UnicodeDecodeError):
+                    await self._send_http_json(writer, 400, {"error": "Send profile_id and button_id"})
+                    return
+                log.info("[%s] Press %s/%s", remote_ip, profile_id, button_id)
+                res = await self.press_from_app(profile_id, button_id)
+                await self._send_http_json(writer, 200, {"ok": res.ok, "message": res.message})
                 return
 
             if path.startswith("/api/integrations"):

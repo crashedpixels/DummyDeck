@@ -374,7 +374,7 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const SWATCHES = ["#ef4444", "#f97316", "#f2c21b", "#22c55e", "#14b8a6", "#3b82f6", "#6366f1", "#a855f7", "#ec4899", "#475569"];
 const APP_LOOK = {
-  obs: ["#302e31", "OBS"], vts: ["#e0527f", "VTS"], dummytuber: ["#f2c21b", "DT"], twitch: ["#9146ff", "TW"],
+  obs: ["#302e31", "OBS"], vts: ["#e0527f", "VTS"], dummytuber: ["#f2c21b", "DT"], dummypsc: ["#0070d1", "PS"], dummylauncher: ["#1a9fff", "DL"], twitch: ["#9146ff", "TW"],
   discord: ["#5865f2", "DC"], goxlr: ["#e2483d", "GX"], goxlr_app: ["#3b3f45", "GX"], streamerbot: ["#2f80ed", "SB"], nesthub: ["#4285f4", "NH"],
 };
 const TYPE_INFO = {
@@ -1016,7 +1016,7 @@ async function renderAppParams(name, action) {
       el.onchange = update;
     } else {
       el = document.createElement("input");
-      if (p.kind === "number") el.type = "number";
+      if (p.kind === "number") { el.type = "number"; el.step = "any"; }
       el.oninput = update;
       const list = options[p.options] || [];
       if (list.length) {

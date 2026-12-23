@@ -15,6 +15,8 @@ from actions import ActionResult
 
 from .base import SECRET_MASK, Integration, IntegrationError
 from .discord import DiscordIntegration
+from .dummylauncher import DummyLauncherIntegration
+from .dummypsc import DummyPSCIntegration
 from .dummytuber import DummyTuberIntegration
 from .goxlr import GoXLRAppIntegration, GoXLRUtilityIntegration
 from .nesthub import NestHubIntegration
@@ -31,6 +33,8 @@ REGISTRY: Dict[str, Type[Integration]] = {
         OBSIntegration,
         VTubeStudioIntegration,
         DummyTuberIntegration,
+        DummyPSCIntegration,
+        DummyLauncherIntegration,
         TwitchIntegration,
         DiscordIntegration,
         GoXLRUtilityIntegration,

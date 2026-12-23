@@ -22,7 +22,9 @@ Integrations are set up in Config Studio → Integrations. The setup guide is [`
 |---|---|---|---|---|
 | OBS Studio | obs-websocket v5 | Scene, mute, source visibility, record and pause, stream, replay and save, virtual cam, studio transition | ✅ | High |
 | VTube Studio | Public API, port 8001 | Hotkey, expression, model | ✅ expressions and model | High |
-| DummyTuber | Control API, port 18765 | Expression, clear, reaction, motion, background, rule, center, UI, Discord post | ✅ expressions | High (end to end with DummyTuber's code) |
+| DummyTuber | Control API, port 18765 | Expression, clear, reaction, motion, background, lighting, parameters, rule, center, UI, Discord post | ✅ expressions | High (end to end with the real app) |
+| DummyPSC | psctrl HTTP API, port 8741 | Battery, lightbar color, flash and brightness, controller type, rumble, motion sensors, idle power-off, hide, power off | ✅ | High (end to end with its simulated controller) |
+| DummyLauncher | `library.json` and its command line | Start a game | ✅ games started from a pad | Medium (no real game started yet) |
 | Twitch | Helix + device sign-in | Clip, marker, chat, title, category, ad, raid, shoutout, chat modes, on-air light | ✅ live and chat modes | High |
 | Discord | Local RPC (IPC) | Mute, deafen, PTT mode, mic and output volume, join or leave voice | ✅ | Medium (tester gating) |
 | GoXLR Utility | WebSocket, port 14564 | Fader and cough mute, effects, profile, mic profile, volume | ✅ | Medium |

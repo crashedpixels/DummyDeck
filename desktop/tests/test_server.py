@@ -420,6 +420,33 @@ class NavigationAndCycleTests(ServerTestCase):
         self.assertEqual(self.app.compute_button_steps(), {"one/cyc": 2})
 
 
+    async def api_press(self, page, button):
+        body = json.dumps({"profile_id": page, "button_id": button}).encode()
+        return await self.http("POST", "/api/press", {"X-DummyDeck-Pin": PIN, "Content-Type": "application/json"}, body)
+
+    async def test_press_from_another_app(self) -> None:
+        self.assertEqual((await self.http("POST", "/api/press", {"Content-Type": "application/json"}, b"{}"))[0], 401)
+        phone = await self.ws()
+        await phone.send({"type": "auth", "pin": PIN})
+        await phone.recv()
+        await phone.recv()  # button_steps
+        # cycles move on, and phones see it
+        self.assertEqual(await self.api_press("one", "cyc"), (200, {"ok": True, "message": "Waited 1ms"}))
+        self.assertEqual(await phone.recv(), {"type": "button_steps", "steps": {"one/cyc": 1}})
+        # page and folder pads move the phone
+        self.assertTrue((await self.api_press("one", "fold"))[1]["ok"])
+        self.assertEqual(await phone.recv(), {"type": "set_profile", "profile_id": "f1", "can_go_back": True})
+        self.assertFalse((await self.api_press("one", "nope"))[1]["ok"])
+        self.assertEqual((await self.http("POST", "/api/press", {"X-DummyDeck-Pin": PIN, "Content-Type": "application/json"}, b"[]"))[0], 400)
+        # a pad that runs a DummyTuber rule could loop, however deep it is
+        rule = {"type": "dummytuber", "op": "rule", "name": "Raid!"}
+        self.app.store.replace_all([{"id": "p", "name": "P", "rows": 1, "cols": 2, "buttons": [
+            {"id": "m", "row": 0, "col": 0, "action": {"type": "multi", "steps": [rule]}},
+            {"id": "c", "row": 0, "col": 1, "action": {"type": "cycle", "steps": [{"action": rule}]}}]}])
+        for button in ("m", "c"):
+            self.assertIn("without end", (await self.api_press("p", button))[1]["message"])
+
+
 class ImageTests(ServerTestCase):
     PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
 

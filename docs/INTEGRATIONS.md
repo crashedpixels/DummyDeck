@@ -10,7 +10,9 @@ DummyDeck reconnects by itself whenever an app is closed and opened again.
 |---|---|---|
 | OBS Studio | Switch scene, mute/unmute audio, show/hide source, record, pause, stream, replay buffer, save replay, virtual cam, studio-mode transition | Scene is live, source muted or visible, recording, streaming… |
 | VTube Studio | Trigger hotkey, expression on/off, load model | Expression active, model loaded |
-| DummyTuber | Expression, clear, reaction, motion, background, run rule, re-center, show/hide UI, post to Discord | Expression active |
+| DummyTuber | Expression (optionally for some seconds), clear, reaction, motion, background, lighting, hold or release a parameter, run rule, re-center, show/hide UI, post to Discord | Expression active |
+| DummyPSC | Battery level, lightbar color, flash the lightbar, brightness, controller type (Sony/Xbox), rumble, motion sensors, turn off when idle, hide the real controller, turn the controller off | Battery low, that color or type is set, switch is on |
+| DummyLauncher | Start a game from your library | The game is running (if a pad started it) |
 | Twitch | Clip, marker, chat message, title, category, ad, raid, shoutout, chat modes, on-air light | Live, chat mode on |
 | Discord | Mute, deafen, push-to-talk mode, mic and output volume, join or leave a voice channel | Muted, deafened, PTT, in that channel |
 | GoXLR Utility | Fader mute, mic (cough) mute, effects (FX, megaphone, robot, hard tune), profile, mic profile, volume | Muted, effect on, profile loaded |
@@ -39,6 +41,17 @@ The token is saved automatically. To revoke access, remove DummyDeck from VTube 
 The easiest way is to press **Add DummyTuber page to DummyDeck** in DummyTuber. It needs the DummyDeck PIN once, then sets this integration up for you (port and token) and adds a page of buttons.
 
 To set it up by hand: in DummyTuber, turn on **Stream integrations → Control API**, then copy its port (default 18765) and token, if you set one, into DummyDeck.
+
+**From DummyTuber to DummyDeck:** a DummyTuber rule can also press a pad here ("Press DummyDeck pad" in its rule editor). A raid on Twitch can then switch your OBS scene, flash your controller's lightbar or run anything else a pad can do.
+
+## DummyPSC
+Start `psctrld` on this PC, then enable the integration. The default port is 8741.
+
+- **Flash lightbar** puts the previous color back afterwards. Lightbar brightness and "off when idle" in DummyPSC still apply.
+- DummyPSC remembers the lightbar color and whether the real controller is hidden. The other settings last until its daemon restarts.
+
+## DummyLauncher
+Open DummyLauncher once on this PC so DummyDeck can find it, then enable the integration. DummyLauncher doesn't have to stay open. If you move it, open it once more. Games keep running when DummyDeck stops.
 
 ## Twitch
 Twitch requires each tool to have an "application". It's free and takes about two minutes:

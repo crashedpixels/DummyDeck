@@ -10,24 +10,29 @@ from actions import ActionResult
 from .base import MODE_PARAM, Field, Integration, IntegrationError, Op, Param, http_json
 
 POLL_SECONDS = 1.5
+SECONDS_PARAM = Param("seconds", "For how many seconds (empty: until changed)", kind="number", optional=True)
+OPTION_KEYS = ("expressions", "reactions", "motions", "backgrounds", "rules", "params", "lighting")  # lists in /api/state
 
 
 class DummyTuberIntegration(Integration):
     name = "dummytuber"
     title = "DummyTuber"
-    description = "Expressions, reactions, motions, backgrounds and rules. In DummyTuber: Stream integrations > Control API."
+    description = "Expressions, reactions, motions, backgrounds, lighting and rules. In DummyTuber: Stream integrations > Control API."
     fields = [
         Field("host", "Host", "127.0.0.1"),
         Field("port", "Port", 18765, "number"),
         Field("token", "Token", "", "password", "Only if you set a token in DummyTuber's Control API settings"),
     ]
     ops = {
-        "expression": Op("Expression", [Param("name", "Expression", options="expressions"), MODE_PARAM], stateful=True),
+        "expression": Op("Expression", [Param("name", "Expression", options="expressions"), MODE_PARAM, SECONDS_PARAM], stateful=True),
         "clear_expressions": Op("Clear expressions"),
         "reaction": Op("Reaction", [Param("name", "Reaction", options="reactions")]),
         "motion": Op("Motion", [Param("name", "Motion", options="motions")]),
         "background": Op("Background", [Param("mode", "Background", options="backgrounds")]),
-        "rule": Op("Run rule", [Param("name", "Rule name")]),
+        "rule": Op("Run rule", [Param("name", "Rule", options="rules")]),
+        "lighting": Op("Lighting (3D models)", [Param("preset", "Preset", options="lighting")]),
+        "param": Op("Hold a parameter", [Param("id", "Parameter", options="params"), Param("value", "Value", kind="number"), SECONDS_PARAM]),
+        "unpin": Op("Release held parameters"),
         "center": Op("Re-center"),
         "toggle_ui": Op("Show/hide UI"),
         "discord_post": Op("Post to Discord", [Param("text", "Message", optional=True), Param("snapshot", "Attach snapshot", choices=["no", "yes"], default="no")]),
@@ -57,7 +62,7 @@ class DummyTuberIntegration(Integration):
             data = await self._call("GET", "/api/state")
             if not data.get("ok", True):
                 raise IntegrationError(data.get("error", "DummyTuber returned an error"))
-            new = {k: data.get(k, []) for k in ("expressions", "active", "reactions", "motions", "backgrounds")}
+            new = {k: data.get(k, []) for k in ("active", *OPTION_KEYS)}
             if first:
                 self.set_status("connected")
                 first = False
@@ -80,9 +85,15 @@ class DummyTuberIntegration(Integration):
             body["name"] = a["name"]
         elif op == "background":
             body["mode"] = a["mode"]
+        elif op == "lighting":
+            body["preset"] = a["preset"]
+        elif op == "param":
+            body.update(id=a["id"], value=float(a["value"]))
         elif op == "discord_post":
             body["text"] = a.get("text", "")
             body["snapshot"] = str(a.get("snapshot", "no")).lower() in {"yes", "true", "1"}
+        if op in {"expression", "param"} and str(a.get("seconds") or "").strip():
+            body["seconds"] = float(a["seconds"])
         data = await self._call("POST", "/api/action", body)
         if not data.get("ok"):
             return ActionResult(False, f"DummyTuber: {data.get('error', 'failed')}")
@@ -98,4 +109,4 @@ class DummyTuberIntegration(Integration):
 
     async def options(self) -> Dict[str, List[str]]:
         st = self.state or {}
-        return {k: list(st.get(k, [])) for k in ("expressions", "reactions", "motions", "backgrounds")}
+        return {k: list(st.get(k, [])) for k in OPTION_KEYS}

@@ -209,6 +209,7 @@ Request rules:
 | `POST /api/test` | Body `{ "action": {...} }`. Runs one action on the PC and returns `{ "ok", "message" }`. |
 | `POST /api/images` **(1.5)** | Body `{ "data": "<base64>" }` with a PNG, JPEG, WebP or GIF up to 1.5 MB. Returns `{ "id": "<16 hex>.<ext>" }`. Ids are content hashes, so the same image always gets the same id. |
 | `GET /images/<id>` **(1.5)** | Serves a stored image. No PIN is needed: ids are unguessable, and the Host and Origin checks still apply. Cached as immutable. |
+| `POST /api/press` | Body `{ "profile_id", "button_id" }`. Presses a pad for another app and returns `{ "ok", "message" }`. A cycle pad moves on, and page and folder pads move every connected phone. Pads that run a DummyTuber rule are refused, because a rule can press pads and the two could loop. |
 | `GET /api/button-states` **(1.2)** | `{ "states": { "profile/button": bool } }` for every button with a known state. |
 | `GET /api/integrations` **(1.2)** | Every integration: `name`, `title`, `enabled`, `status` (`connected`, `connecting`, `waiting`, `needs setup`, `disconnected`, `error`, `disabled`), `status_message`, `settings` (secrets masked as `••••••••`), `fields`, `ops` (actions and their params), `has_login`, `extra`. |
 | `GET/PUT /api/integrations/<name>` **(1.2)** | Read one, or update it with `{ "enabled": bool, "settings": {...} }`. Sending the mask leaves a secret unchanged. The integration reconnects. |
@@ -245,7 +246,7 @@ Limits:
 - Colours are `#RRGGBB`; an invalid colour becomes `#334155`.
 - Profile IDs and button IDs (within a profile) must be unique.
 
-Action types: `hotkey`, `url`, `webhook`, `text`, `shell`, `page`, `delay` and `multi`. **(1.2)** Also the app types `obs`, `vts`, `dummytuber`, `twitch`, `discord`, `goxlr`, `goxlr_app` and `streamerbot`. They need an `op`, plus that action's parameters, and most on/off actions take `mode` (`toggle`, `on` or `off`). `GET /api/integrations` lists every op and its parameters. Example:
+Action types: `hotkey`, `url`, `webhook`, `text`, `shell`, `page`, `delay` and `multi`. **(1.2)** Also the app types `obs`, `vts`, `dummytuber`, `dummypsc`, `dummylauncher`, `twitch`, `discord`, `goxlr`, `goxlr_app` and `streamerbot`. They need an `op`, plus that action's parameters, and most on/off actions take `mode` (`toggle`, `on` or `off`). `GET /api/integrations` lists every op and its parameters. Example:
 
 ```json
 { "type": "obs", "op": "mute", "input": "Mic/Aux", "mode": "toggle" }

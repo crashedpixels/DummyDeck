@@ -124,7 +124,7 @@ const castArgs = new URLSearchParams(location.hash.slice(1));
 const CAST = castArgs.get("cast") ? { key: castArgs.get("cast"), name: castArgs.get("name") || "Cast display" } : null;
 if (CAST) { history.replaceState(null, "", location.pathname); document.documentElement.classList.add("cast"); }
 const KEYS = ["1","2","3","4","5","6","7","8","9","0","q","w","e","r","t","y","u","i","o","p"];
-const APP_TAGS = { obs: "OBS", vts: "VTS", dummytuber: "DT", dummypsc: "PS", dummylauncher: "DL", twitch: "TW", discord: "DC", goxlr: "GX", goxlr_app: "GX", streamerbot: "SB", nesthub: "NH", homeassistant: "HA", music: "♪" };
+const APP_TAGS = { obs: "OBS", vts: "VTS", dummytuber: "DT", dummypsc: "PS", dummylauncher: "DL", twitch: "TW", discord: "DC", goxlr: "GX", goxlr_app: "GX", streamerbot: "SB", nesthub: "NH", homeassistant: "HA", music: "♪", keylight: "KL", wled: "WL", pc: "PC" };
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const imgUrl = (id) => (DEMO ? DEMO.imageUrl(id) : `/images/${encodeURIComponent(id)}`);

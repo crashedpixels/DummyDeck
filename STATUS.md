@@ -31,7 +31,10 @@ Integrations are set up in Config Studio → Integrations. The setup guide is [`
 | GoXLR App (official) | Stands in for the Stream Deck plugin on port 6805 | Profile, routing | — | Lower (reverse-engineered) |
 | Streamer.bot | WebSocket, port 8080 | Run any action | — | Medium |
 | Home Assistant | WebSocket API | Switch, light, scene/script/automation/button, event | ✅ | Medium (simulated only) |
-| Music | MPRIS over D-Bus (Linux) | Play/pause with cover, next, previous, volume | ✅ | High (real D-Bus, simulated player) |
+| Music | MPRIS over D-Bus (Linux) | Play/pause with cover, next, previous, volume, mute sound and microphone | ✅ | High (real D-Bus and PulseAudio, simulated player) |
+| Elgato Key Light | HTTP on the light | On/off, brightness, warmth | ✅ | Medium (simulated light) |
+| WLED | HTTP on the light | On/off, color, brightness, presets | ✅ | Medium (simulated light) |
+| This PC | logind, power profiles and screen saver over D-Bus (Linux) | Lock, sleep, keep the screen on, power profile | ✅ | Medium (real D-Bus, simulated services) |
 | Nest Hub (Cast displays) | Google Cast + DashCast (pychromecast) | Shows the deck on the display; Cast deck on/off | ✅ casting | Medium (touch pass-through unverified) |
 
 ---

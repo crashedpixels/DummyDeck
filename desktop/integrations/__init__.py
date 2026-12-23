@@ -20,9 +20,11 @@ from .dummypsc import DummyPSCIntegration
 from .dummytuber import DummyTuberIntegration
 from .goxlr import GoXLRAppIntegration, GoXLRUtilityIntegration
 from .homeassistant import HomeAssistantIntegration
+from .lights import KeyLightIntegration, WLEDIntegration
 from .music import MusicIntegration
 from .nesthub import NestHubIntegration
 from .obs import OBSIntegration
+from .pc import PCIntegration
 from .streamerbot import StreamerBotIntegration
 from .twitch import TwitchIntegration
 from .vts import VTubeStudioIntegration
@@ -40,7 +42,10 @@ REGISTRY: Dict[str, Type[Integration]] = {
         TwitchIntegration,
         DiscordIntegration,
         HomeAssistantIntegration,
+        KeyLightIntegration,
+        WLEDIntegration,
         MusicIntegration,
+        PCIntegration,
         GoXLRUtilityIntegration,
         GoXLRAppIntegration,
         StreamerBotIntegration,

@@ -102,7 +102,7 @@ These are all set up in Config Studio's pad editor:
 
 ## App Integrations
 
-DummyDeck connects directly to **OBS Studio, VTube Studio, DummyTuber, DummyPSC, DummyLauncher, Twitch, Discord, GoXLR (GoXLR Utility and the official GoXLR App), Streamer.bot, Home Assistant and music players**, and can show the deck on a **Google Nest Hub** (or other Cast display) instead of a phone. It talks to the same APIs Elgato's Stream Deck plugins use. Buttons such as the live scene, a muted mic or an active expression **light up on your phone**.
+DummyDeck connects directly to **OBS Studio, VTube Studio, DummyTuber, DummyPSC, DummyLauncher, Twitch, Discord, GoXLR (GoXLR Utility and the official GoXLR App), Streamer.bot, Home Assistant, Elgato Key Lights, WLED, music players and your Linux PC itself**, and can show the deck on a **Google Nest Hub** (or other Cast display) instead of a phone. It talks to the same APIs Elgato's Stream Deck plugins use. Buttons such as the live scene, a muted mic or an active expression **light up on your phone**.
 
 Set them up in **Config Studio → Integrations**. They can also do more than react to a tap:
 - **Live text:** write `{battery}`, `{game}`, `{viewers}`, `{voice}`, `{scene}`, `{song}` or a Home Assistant entity in a pad's label, and it shows the current value.
@@ -119,7 +119,7 @@ Step-by-step setup for each app is in [`docs/INTEGRATIONS.md`](docs/INTEGRATIONS
 | `page` | Switch the pressing phone to another page | `streaming` |
 | `multi` | Run a sequence of actions | Mute + wait + switch page. `"optional": true` on a step lets the rest go on if it fails |
 | `delay` | Wait N milliseconds, up to 30000 (inside `multi`) | `500` |
-| `obs`, `vts`, `dummytuber`, `dummypsc`, `dummylauncher`, `twitch`, `discord`, `goxlr`, `goxlr_app`, `streamerbot`, `homeassistant`, `music` | App actions; see [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md) | `{"type":"obs","op":"scene","scene":"BRB"}` |
+| `obs`, `vts`, `dummytuber`, `dummypsc`, `dummylauncher`, `twitch`, `discord`, `goxlr`, `goxlr_app`, `streamerbot`, `homeassistant`, `keylight`, `wled`, `music`, `pc` | App actions; see [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md) | `{"type":"obs","op":"scene","scene":"BRB"}` |
 
 DummyDeck only controls apps through their integrations: it doesn't press keys, type, run commands or send web requests of its own. Pads from earlier versions that did are changed to the matching integration where there is one (media and volume keys, DummyTuber). The others ask you to choose a new action.
 
@@ -158,8 +158,8 @@ DummyDeck is licensed under the **GNU GPL v3** (see `LICENSE`). It started from 
 - `desktop/actions.py`: runs pad actions.
 - `desktop/profiles.py`: profile validation and storage.
 - `desktop/discovery.py`: UDP LAN discovery responder.
-- `desktop/integrations/`: app integrations (OBS, VTube Studio, DummyTuber, DummyPSC, DummyLauncher, Twitch, Discord, GoXLR, Streamer.bot, Home Assistant, music players, Nest Hub).
-- `desktop/dbusproto.py`: standard-library D-Bus client (music players).
+- `desktop/integrations/`: app integrations (OBS, VTube Studio, DummyTuber, DummyPSC, DummyLauncher, Twitch, Discord, GoXLR, Streamer.bot, Home Assistant, Elgato Key Light, WLED, music players, this PC, Nest Hub).
+- `desktop/dbusproto.py`: standard-library D-Bus client (music players, this PC).
 - `desktop/wsproto.py`: standard-library WebSocket client and server code.
 - `docs/INTEGRATIONS.md`: setup guide for each app.
 - `desktop/static/index.html`: Config Studio.

@@ -92,6 +92,8 @@ class FakeOBS:
         self.scene = "Main"
         self.muted = {"Mic": False}
         self.recording = False
+        self.blur = False
+        self.requests: List[Any] = []
         self.items = {("Main", "Camera"): [7, True]}
         self.conns: List[wsproto.WebSocketConnection] = []
 
@@ -115,7 +117,8 @@ class FakeOBS:
             if rt == "GetSceneList":
                 resp = {"currentProgramSceneName": self.scene, "scenes": [{"sceneName": "BRB"}, {"sceneName": "Main"}]}
             elif rt == "GetInputList":
-                resp = {"inputs": [{"inputName": "Mic"}, {"inputName": "Cam"}]}
+                resp = {"inputs": [{"inputName": "Mic", "inputKind": "pulse_input_capture"}, {"inputName": "Cam", "inputKind": "v4l2_input"},
+                                   {"inputName": "Horn", "inputKind": "ffmpeg_source"}, {"inputName": "Title", "inputKind": "text_ft2_source_v2"}]}
             elif rt == "GetInputMute":
                 if data["inputName"] in self.muted:
                     resp = {"inputMuted": self.muted[data["inputName"]]}
@@ -139,6 +142,15 @@ class FakeOBS:
             elif rt == "SetSceneItemEnabled":
                 self.items[(data["sceneName"], "Camera")][1] = data["sceneItemEnabled"]
                 event = ("SceneItemEnableStateChanged", {"sceneName": data["sceneName"], "sceneItemId": data["sceneItemId"], "sceneItemEnabled": data["sceneItemEnabled"]})
+            elif rt == "GetSourceFilterList":
+                resp = {"filters": [{"filterName": "Blur", "filterEnabled": self.blur}] if data["sourceName"] == "Cam" else []}
+            elif rt == "SetSourceFilterEnabled":
+                self.blur = data["filterEnabled"]
+                event = ("SourceFilterEnableStateChanged", data)
+            elif rt == "GetRecordDirectory":
+                resp = {"recordDirectory": "/home/me/Videos"}
+            elif rt in {"SaveSourceScreenshot", "SetInputVolume", "TriggerMediaInputAction", "SetInputSettings", "CreateRecordChapter"}:
+                self.requests.append((rt, data))
             elif rt == "StartRecord":
                 self.recording = True
                 event = ("RecordStateChanged", {"outputActive": True, "outputState": "OBS_WEBSOCKET_OUTPUT_STARTED"})
@@ -185,6 +197,26 @@ class OBSTests(Base):
         self.assertTrue((await self.mgr.execute(rec)).ok)
         await wait_until(lambda: self.mgr.button_state(rec) is True)
         self.assertIsNone(self.mgr.button_state({"type": "obs", "op": "replay"}))  # replay buffer off in OBS
+
+        self.assertEqual({k: v for k, v in (await obs.options()).items() if k in {"media", "texts", "filtered", "filters"}},
+                         {"media": ["Horn"], "texts": ["Title"], "filtered": ["Cam"], "filters": ["Blur"]})
+        blur = {"type": "obs", "op": "filter", "source": "Cam", "filter": "Blur", "mode": "toggle"}
+        self.assertFalse(self.mgr.button_state(blur))
+        self.assertTrue((await self.mgr.execute(blur)).ok)
+        await wait_until(lambda: self.mgr.button_state(blur) is True)
+        self.assertFalse((await self.mgr.execute({**blur, "filter": "Gone"})).ok)
+        for action in ({"op": "screenshot"}, {"op": "volume", "input": "Mic", "db": "-6"}, {"op": "media", "input": "Horn"},
+                       {"op": "text", "input": "Title", "text": "BRB"}, {"op": "chapter"}):
+            res = await self.mgr.execute({"type": "obs", **action})
+            self.assertTrue(res.ok, res.message)
+        shot, *rest = fake.requests
+        self.assertRegex(shot[1].pop("imageFilePath"), r"^/home/me/Videos/Screenshot [-\d]+ [-\d]+\.png$")
+        self.assertEqual(shot, ("SaveSourceScreenshot", {"sourceName": "BRB", "imageFormat": "png"}))
+        self.assertEqual(rest, [
+            ("SetInputVolume", {"inputName": "Mic", "inputVolumeDb": -6.0}),
+            ("TriggerMediaInputAction", {"inputName": "Horn", "mediaAction": "OBS_WEBSOCKET_MEDIA_INPUT_ACTION_RESTART"}),
+            ("SetInputSettings", {"inputName": "Title", "inputSettings": {"text": "BRB"}, "overlay": True}),
+            ("CreateRecordChapter", {})])
 
         bad = await self.mgr.execute({"type": "obs", "op": "nope"})
         self.assertFalse(bad.ok)
@@ -476,7 +508,7 @@ class HomeAssistantTests(Base):
         self.assertEqual(websocket_url("https://ha.example.com"), "wss://ha.example.com/api/websocket")
 
 
-class FakeSessionBus:
+class FakeBus:
     """The desktop's message bus, with music players on it."""
 
     def __init__(self) -> None:
@@ -575,7 +607,7 @@ class MusicTests(Base):
         tmp = Path(tempfile.mkdtemp())
         cover = tmp / "a cover.png"
         cover.write_bytes(b"\x89PNG\r\n\x1a\nx")
-        bus = FakeSessionBus()
+        bus = FakeBus()
         await bus.start(tmp / "a bus")
         self.servers.append(bus.server)
         env = mock.patch.dict(os.environ, {"DBUS_SESSION_BUS_ADDRESS": f"unix:path={tmp}/a%20bus,guid=12"})
@@ -596,11 +628,19 @@ class MusicTests(Base):
 
         # The volume, with a stand-in for the sound system's own tool
         tool = tmp / "wpctl"
-        tool.write_text(f'#!/bin/sh\necho "$@" >> "{tmp}/volume"\n')
+        # get-volume answers muted while the file "muted" says 1
+        tool.write_text(f'#!/bin/sh\necho "$@" >> "{tmp}/volume"\n[ "$1" = set-mute ] && echo "$3" > "{tmp}/muted"\n'
+                        f'[ "$1" = get-volume ] && echo "Volume: 0.40$(grep -q 1 "{tmp}/muted" 2>/dev/null && echo " [MUTED]")"\ntrue\n')
         tool.chmod(0o755)
         with mock.patch.dict(os.environ, {"PATH": f"{tmp}:{os.environ['PATH']}"}):
             self.assertTrue((await self.mgr.execute({"type": "music", "op": "volume_down"})).ok)
-        self.assertEqual((tmp / "volume").read_text(), "set-volume @DEFAULT_AUDIO_SINK@ 5%-\n")
+            self.assertTrue((tmp / "volume").read_text().startswith("set-volume @DEFAULT_AUDIO_SINK@ 5%-\n"))
+            mic = {"type": "music", "op": "mic_mute", "mode": "toggle"}
+            self.assertEqual((await self.mgr.execute(mic)).message, "Microphone muted")
+            self.assertTrue(self.mgr.button_state(mic))
+            self.assertIn("set-mute @DEFAULT_AUDIO_SOURCE@ 1\n", (tmp / "volume").read_text())
+            self.assertEqual((await self.mgr.execute(mic)).message, "Microphone on")
+            self.assertFalse(self.mgr.button_state(mic))
 
         # Another player that's paused doesn't take over, one that plays does once Spotify is paused.
         bus.player("firefox.instance_1", status="Paused", title="Video", artists=[])
@@ -618,6 +658,134 @@ class MusicTests(Base):
         self.assertTrue(music.connected)
         bus.writer.close()
         await wait_until(lambda: not music.connected)
+
+
+@unittest.skipUnless(sys.platform.startswith("linux"), "Linux only")
+class PCTests(Base):
+    async def test_over_dbus(self) -> None:
+        tmp = Path(tempfile.mkdtemp())
+        calls: List[Any] = []
+        conns: List[Any] = []
+
+        async def on_client(reader, writer):
+            try:
+                await reader.readline()
+                writer.write(b"OK 0123\r\n")
+                await reader.readline()
+                conns.append(writer)
+                while True:
+                    msg = await dbusproto.read_message(reader)
+                    member, answer = msg.fields["member"], ("", ())
+                    if member == "Hello":
+                        answer = ("s", (":1.4",))
+                    elif member == "Get" and msg.fields["destination"].startswith("org.freedesktop.UPower"):
+                        writer.write(dbusproto.encode(dbusproto.ERROR, 1, "s", ("not provided",), reply_to=msg.serial, error="x.ServiceUnknown"))
+                        continue
+                    elif member == "Get":
+                        answer = ("v", (("s", "balanced"),))
+                    elif member == "Inhibit":
+                        answer = ("u", (7,))
+                    if member not in {"Hello", "AddMatch", "Get"}:
+                        calls.append((msg.fields["path"], member, msg.body))
+                    writer.write(dbusproto.encode(dbusproto.REPLY, 1, answer[0], answer[1], reply_to=msg.serial))
+            except (EOFError, ConnectionError):
+                calls.append("closed")
+            finally:
+                writer.close()
+
+        self.servers.append(await asyncio.start_unix_server(on_client, str(tmp / "bus")))
+        address = f"unix:path={tmp}/bus"
+        with mock.patch.dict(os.environ, {"DBUS_SESSION_BUS_ADDRESS": address, "DBUS_SYSTEM_BUS_ADDRESS": address}):
+            pc = await self.enable("pc")
+            await wait_until(lambda: pc.connected)
+            fast = {"type": "pc", "op": "power", "profile": "performance"}
+            self.assertFalse(self.mgr.button_state(fast))
+            self.assertTrue((await self.mgr.execute(fast)).ok)
+            self.assertTrue(self.mgr.button_state(fast))
+            self.assertEqual(calls.pop(), ("/net/hadess/PowerProfiles", "Set", ["net.hadess.PowerProfiles", "ActiveProfile", "performance"]))
+            conns[0].write(dbusproto.encode(dbusproto.SIGNAL, 2, "sa{sv}as", ("net.hadess.PowerProfiles", {"ActiveProfile": ("s", "balanced")}, []),
+                                            path="/net/hadess/PowerProfiles", interface="i", member="PropertiesChanged"))
+            await wait_until(lambda: self.mgr.button_state(fast) is False)  # changed in the desktop's own menu
+            await self.mgr.execute({"type": "pc", "op": "lock"})
+            await self.mgr.execute({"type": "pc", "op": "sleep"})
+            self.assertEqual([c[1:] for c in calls], [("Lock", []), ("Suspend", [False])])
+            awake = {"type": "pc", "op": "awake", "mode": "toggle"}
+            self.assertTrue((await self.mgr.execute(awake)).ok)
+            self.assertTrue(self.mgr.button_state(awake))
+            self.assertTrue((await self.mgr.execute(awake)).ok)
+            self.assertFalse(self.mgr.button_state(awake))
+            await wait_until(lambda: calls[-1] == "closed")  # which ends it
+
+
+class LightTests(Base):
+    async def test_key_light(self) -> None:
+        light = {"on": 0, "brightness": 20, "temperature": 213}
+        srv, url = http_fake({
+            ("GET", "/elgato/accessory-info"): lambda h, b, q: (200, {"productName": "Elgato Key Light", "displayName": "Left"}),
+            ("GET", "/elgato/lights"): lambda h, b, q: (200, {"numberOfLights": 1, "lights": [dict(light)]}),
+            ("PUT", "/elgato/lights"): lambda h, b, q: (light.update(b["lights"][0]), (200, {"lights": [light]}))[1],
+        })
+        self.servers.append(srv)
+        kl = await self.enable("keylight", addresses=url[7:] + ", 127.0.0.1:1")
+        await wait_until(lambda: kl.connected)
+        self.assertIn("No answer from 127.0.0.1:1", kl.status_message)
+        self.assertEqual(await kl.options(), {"lights": ["Left"]})
+        pad = {"type": "keylight", "op": "switch"}
+        self.assertFalse(self.mgr.button_state(pad))
+        self.assertEqual((await self.mgr.execute(pad)).message, "Light on")
+        self.assertTrue(self.mgr.button_state(pad))
+        self.assertEqual(light["on"], 1)
+        self.assertTrue((await self.mgr.execute({"type": "keylight", "op": "set", "light": "left", "kelvin": 2900, "brightness": ""})).ok)
+        self.assertEqual(light, {"on": 1, "brightness": 20, "temperature": 344})
+        await self.mgr.execute({"type": "keylight", "op": "step", "percent": -50})
+        self.assertEqual(light["brightness"], 3)
+        self.assertFalse((await self.mgr.execute({**pad, "light": "Right"})).ok)
+        self.assertIsNone(self.mgr.button_state({**pad, "light": "Right"}))
+
+    async def test_wled(self) -> None:
+        state: Dict[str, Any] = {"on": True, "bri": 128, "ps": -1}
+        posts = []
+
+        def post(h, body, q):
+            posts.append(body)
+            state.update({k: v for k, v in body.items() if k != "seg"})
+            return 200, {"success": True}
+
+        srv, url = http_fake({
+            ("GET", "/json/si"): lambda h, b, q: (200, {"state": state, "info": {"name": "Desk", "fs": {"pmt": 5}}}),
+            ("GET", "/presets.json"): lambda h, b, q: (200, {"0": {}, "1": {"n": "Raid", "on": True}, "4": {"n": "Calm"}}),
+            ("POST", "/json/state"): post,
+        })
+        self.servers.append(srv)
+        wled = await self.enable("wled", addresses=url + "/")
+        await wait_until(lambda: wled.connected)
+        self.assertEqual(await wled.options(), {"lights": ["Desk"], "presets": ["Calm", "Raid"]})
+        calm = {"type": "wled", "op": "preset", "preset": "Calm"}
+        self.assertFalse(self.mgr.button_state(calm))
+        self.assertTrue((await self.mgr.execute(calm)).ok)
+        self.assertEqual(posts.pop(), {"ps": 4})
+        self.assertTrue(self.mgr.button_state(calm))
+        self.assertFalse((await self.mgr.execute({**calm, "preset": "Gone"})).ok)
+        self.assertTrue((await self.mgr.execute({"type": "wled", "op": "set", "color": "#ff8000", "brightness": 100})).ok)
+        self.assertEqual(posts.pop(), {"on": True, "bri": 255, "seg": {"col": [[255, 128, 0]], "fx": 0}})
+        self.assertFalse((await self.mgr.execute({"type": "wled", "op": "set", "color": "red"})).ok)
+
+    async def test_finding_lights(self) -> None:
+        from integrations.lights import find_devices
+
+        class Light(asyncio.DatagramProtocol):
+            def connection_made(self, transport):
+                self.transport = transport
+
+            def datagram_received(self, data, addr):
+                if b"\x05_wled\x04_tcp\x05local\0" in data:
+                    self.transport.sendto(data[:2] + b"\x84\0" + data[4:], addr)
+
+        transport, _ = await asyncio.get_running_loop().create_datagram_endpoint(Light, ("127.0.0.1", 0))
+        self.addCleanup(transport.close)
+        target = transport.get_extra_info("sockname")
+        self.assertEqual(await find_devices("_wled._tcp", 0.2, target), ["127.0.0.1"])
+        self.assertEqual(await find_devices("_elg._tcp", 0.2, target), [])
 
 
 class DummyLauncherTests(Base):
@@ -707,7 +875,7 @@ class TwitchTests(Base):
             return h.headers.get("Authorization") == "Bearer acc2" and h.headers.get("Client-Id") == "cid"
 
         def streams(h, body, q):
-            return 200, {"data": [{"id": "s1", "viewer_count": 12}] if auth_ok(h) else []}
+            return 200, {"data": [{"id": "s1", "viewer_count": 12, "started_at": "2026-01-01T10:00:00Z"}] if auth_ok(h) else []}
 
         def chat_get(h, body, q):
             return 200, {"data": [dict(chat)]}
@@ -741,7 +909,23 @@ class TwitchTests(Base):
             seen["category"] = body["game_id"]
             return 200, None
 
+        votes = []
+
+        def vote(h, body, q):
+            votes.append(body)
+            return 200, {"data": [body]}
+
+        def shield(h, body, q):
+            seen["shield"] = body["is_active"] if body else seen.get("shield", False)
+            return 200, {"data": [{"is_active": seen["shield"]}]}
+
         srv, url = http_fake({
+            ("POST", "/helix/polls"): vote, ("PATCH", "/helix/polls"): vote, ("POST", "/helix/predictions"): vote, ("PATCH", "/helix/predictions"): vote,
+            ("GET", "/helix/polls"): lambda h, b, q: (200, {"data": [{"id": "old", "status": "COMPLETED"}]}),
+            ("GET", "/helix/predictions"): lambda h, b, q: (200, {"data": [{"id": "p1", "status": "LOCKED", "outcomes": [
+                {"id": "o1", "title": "Win"}, {"id": "o2", "title": "Lose"}]}]}),
+            ("GET", "/helix/moderation/shield_mode"): shield, ("PUT", "/helix/moderation/shield_mode"): shield,
+            ("POST", "/helix/chat/announcements"): lambda h, b, q: (votes.append((q, b)), (204, None))[1],
             ("GET", "/helix/games"): games, ("GET", "/helix/search/categories"): search, ("PATCH", "/helix/channels"): channels,
             ("POST", "/oauth2/device"): device, ("POST", "/oauth2/token"): token, ("GET", "/oauth2/validate"): validate,
             ("GET", "/helix/streams"): streams, ("GET", "/helix/chat/settings"): chat_get,
@@ -767,6 +951,29 @@ class TwitchTests(Base):
         self.assertEqual(seen["clip_for"], "42")
         self.assertTrue((await self.mgr.execute({"type": "twitch", "op": "raid", "channel": "@Friend"})).ok)
         self.assertEqual(seen["raid"], {"from_broadcaster_id": "42", "to_broadcaster_id": "77"})
+
+        async def do(**action):
+            return await self.mgr.execute({"type": "twitch", **action})
+
+        self.assertTrue((await do(op="poll", title="Next game?", choices="Hades / Portal 2 /")).ok)
+        self.assertEqual(votes.pop(), {"broadcaster_id": "42", "title": "Next game?", "choices": [{"title": "Hades"}, {"title": "Portal 2"}], "duration": 60})
+        self.assertFalse((await do(op="poll", title="Next game?", choices="Hades")).ok)
+        self.assertIn("no poll is running", (await do(op="poll_end")).message)
+        self.assertTrue((await do(op="prediction", title="Boss?", seconds=5)).ok)
+        self.assertEqual(votes.pop(), {"broadcaster_id": "42", "title": "Boss?", "outcomes": [{"title": "Win"}, {"title": "Lose"}], "prediction_window": 30})
+        self.assertEqual((await do(op="prediction_end", result="outcome 2")).message, "Prediction result: Lose")
+        self.assertEqual(votes.pop(), {"broadcaster_id": "42", "id": "p1", "status": "RESOLVED", "winning_outcome_id": "o2"})
+        self.assertTrue((await do(op="announce", message="Hi", color="blue")).ok)
+        self.assertEqual(votes.pop(), ({"broadcaster_id": "42", "moderator_id": "42"}, {"message": "Hi", "color": "blue"}))
+        self.assertFalse(self.mgr.button_state({"type": "twitch", "op": "shield"}))
+        self.assertTrue((await do(op="shield")).ok)
+        self.assertTrue(seen["shield"] and self.mgr.button_state({"type": "twitch", "op": "shield"}))
+        self.assertEqual(self.mgr.live_text("viewers"), "12")
+        self.assertRegex(self.mgr.live_text("uptime"), r"^\d+:\d\d$")
+        scopes, tw.scopes = tw.scopes, ["clips:edit"]  # signed in with an earlier version
+        self.assertIn("press Sign out, then Sign in", (await do(op="poll", title="x")).message)
+        tw.scopes = scopes
+
         missing = await self.mgr.execute({"type": "twitch", "op": "raid", "channel": "nobody"})
         self.assertFalse(missing.ok)
         self.assertIn("no Twitch channel", missing.message)

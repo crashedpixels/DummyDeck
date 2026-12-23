@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import hashlib
+import time
 from typing import Any, Dict, List, Optional
 
 import wsproto
@@ -12,8 +13,9 @@ from actions import ActionResult
 
 from .base import MODE_PARAM, Field, Integration, IntegrationError, Op, Param, WsRequester, mode_target
 
-# Event subscription bits: Scenes(4) | Inputs(8) | Outputs(64) | SceneItems(128)
-EVENT_SUBS = 4 | 8 | 64 | 128
+# Event subscription bits: Scenes(4) | Inputs(8) | Filters(32) | Outputs(64) | SceneItems(128)
+EVENT_SUBS = 4 | 8 | 32 | 64 | 128
+MEDIA_ACTIONS = {"play": "RESTART", "stop": "STOP", "pause": "PAUSE", "continue": "PLAY"}
 
 
 def obs_auth(password: str, salt: str, challenge: str) -> str:
@@ -24,7 +26,7 @@ def obs_auth(password: str, salt: str, challenge: str) -> str:
 class OBSIntegration(Integration):
     name = "obs"
     title = "OBS Studio"
-    description = "Scenes, sources, mute, recording and streaming. In OBS: Tools > WebSocket Server Settings > Enable."
+    description = "Scenes, sources, sound, filters, media, text, recording and streaming. In OBS: Tools > WebSocket Server Settings > Enable."
     fields = [
         Field("host", "Host", "127.0.0.1"),
         Field("port", "Port", 4455, "number"),
@@ -38,8 +40,18 @@ class OBSIntegration(Integration):
             [Param("scene", "Scene", options="scenes"), Param("source", "Source", options="sources"), MODE_PARAM],
             stateful=True,
         ),
+        "filter": Op(
+            "Filter on/off",
+            [Param("source", "Source or scene", options="filtered"), Param("filter", "Filter", options="filters"), MODE_PARAM],
+            stateful=True,
+        ),
+        "volume": Op("Set volume", [Param("input", "Audio source", options="inputs"), Param("db", "Volume in dB (0 = full, -20 = quieter)", kind="number", default=0)]),
+        "media": Op("Play media source", [Param("input", "Media source", options="media"), Param("media", "Do", choices=list(MEDIA_ACTIONS), default="play")]),
+        "text": Op("Change text source", [Param("input", "Text source", options="texts"), Param("text", "Text (empty: clear it)", optional=True)]),
+        "screenshot": Op("Save a screenshot of the scene"),
         "record": Op("Recording", [MODE_PARAM], stateful=True),
         "record_pause": Op("Pause recording", [MODE_PARAM], stateful=True),
+        "chapter": Op("Chapter mark in the recording", [Param("chapter", "Name", optional=True)]),
         "stream": Op("Streaming", [MODE_PARAM], stateful=True),
         "replay": Op("Replay buffer", [MODE_PARAM], stateful=True),
         "replay_save": Op("Save replay"),
@@ -48,7 +60,7 @@ class OBSIntegration(Integration):
     }
 
     live = {"scene": "OBS scene"}
-    triggers = {"stream": "Streaming in OBS", "record": "Recording in OBS"}
+    triggers = {"stream": "Streaming in OBS", "record": "Recording in OBS", "virtualcam": "Virtual camera on in OBS"}
 
     def live_value(self, token: str) -> Optional[str]:
         return self.state.get("scene")
@@ -120,14 +132,18 @@ class OBSIntegration(Integration):
                 self._on_event(d.get("eventType", ""), d.get("eventData") or {})
 
     async def _load_state(self) -> None:
-        st: Dict[str, Any] = {"mutes": {}, "items": {}}
+        st: Dict[str, Any] = {"mutes": {}, "items": {}, "filters": {}, "media": [], "texts": []}
         scenes = await self.request("GetSceneList")
         st["scene"] = scenes.get("currentProgramSceneName")
         st["scenes"] = [s.get("sceneName") for s in reversed(scenes.get("scenes", []))]
         inputs = await self.request("GetInputList")
         st["inputs"] = []
         for inp in inputs.get("inputs", []):
-            name = inp.get("inputName")
+            name, kind = inp.get("inputName"), str(inp.get("inputKind") or "")
+            if kind.startswith(("ffmpeg_source", "vlc_source")):
+                st["media"].append(name)
+            elif kind.startswith("text_"):
+                st["texts"].append(name)
             try:
                 st["mutes"][name] = (await self.request("GetInputMute", {"inputName": name})).get("inputMuted")
                 st["inputs"].append(name)  # only inputs that have audio answer GetInputMute
@@ -137,6 +153,10 @@ class OBSIntegration(Integration):
             items = await self.request("GetSceneItemList", {"sceneName": scene}, check=False)
             for it in items.get("sceneItems", []) or []:
                 st["items"][(scene, it.get("sourceName"))] = [it.get("sceneItemId"), it.get("sceneItemEnabled")]
+        for source in [*st["scenes"], *(inp.get("inputName") for inp in inputs.get("inputs", []))]:
+            filters = await self.request("GetSourceFilterList", {"sourceName": source}, check=False)
+            for f in filters.get("filters") or []:
+                st["filters"][(source, f.get("filterName"))] = f.get("filterEnabled")
         for key, req in (
             ("record", "GetRecordStatus"),
             ("stream", "GetStreamStatus"),
@@ -177,7 +197,9 @@ class OBSIntegration(Integration):
             for key, val in st["items"].items():
                 if key[0] == d.get("sceneName") and val[0] == d.get("sceneItemId"):
                     val[1] = d.get("sceneItemEnabled")
-        elif event in {"SceneListChanged", "InputCreated", "InputRemoved", "InputNameChanged",
+        elif event == "SourceFilterEnableStateChanged":
+            st["filters"][(d.get("sourceName"), d.get("filterName"))] = d.get("filterEnabled")
+        elif event in {"SourceFilterCreated", "SourceFilterRemoved", "SourceFilterNameChanged", "SceneListChanged", "InputCreated", "InputRemoved", "InputNameChanged",
                        "SceneItemCreated", "SceneItemRemoved", "SceneNameChanged"}:
             asyncio.get_running_loop().create_task(self._reload())
             return
@@ -204,6 +226,8 @@ class OBSIntegration(Integration):
         if op == "source":
             item = st["items"].get((action.get("scene"), action.get("source")))
             return None if item is None else bool(item[1])
+        if op == "filter":
+            return st["filters"].get((action.get("source"), action.get("filter")))
         if op in {"record", "record_pause", "stream", "replay", "virtualcam"}:
             return st.get(op)
         return None
@@ -233,6 +257,38 @@ class OBSIntegration(Integration):
                 {"sceneName": a["scene"], "sceneItemId": item[0], "sceneItemEnabled": target},
             )
             return ActionResult(True, f"{a['source']} {'shown' if target else 'hidden'}")
+        if op == "filter":
+            key = (a["source"], a["filter"])
+            if key not in st.get("filters", {}):
+                return ActionResult(False, f"OBS: '{key[0]}' has no filter '{key[1]}'")
+            target = mode_target(mode, st["filters"][key])
+            await self.request("SetSourceFilterEnabled", {"sourceName": key[0], "filterName": key[1], "filterEnabled": target})
+            return ActionResult(True, f"{key[1]} {'on' if target else 'off'}")
+        if op == "volume":
+            db = max(-100.0, min(26.0, float(a.get("db", 0))))  # OBS's own limits
+            await self.request("SetInputVolume", {"inputName": a["input"], "inputVolumeDb": db})
+            return ActionResult(True, f"{a['input']}: {db:g} dB")
+        if op == "media":
+            verb = str(a.get("media", "play"))
+            if verb not in MEDIA_ACTIONS:
+                raise IntegrationError(f"unknown media action '{verb}'")
+            await self.request("TriggerMediaInputAction", {"inputName": a["input"], "mediaAction": f"OBS_WEBSOCKET_MEDIA_INPUT_ACTION_{MEDIA_ACTIONS[verb]}"})
+            return ActionResult(True, f"{a['input']}: {verb}")
+        if op == "text":
+            await self.request("SetInputSettings", {"inputName": a["input"], "inputSettings": {"text": str(a.get("text") or "")}, "overlay": True})
+            return ActionResult(True, f"{a['input']} changed")
+        if op == "screenshot":
+            folder = (await self.request("GetRecordDirectory"))["recordDirectory"]
+            path = f"{folder.rstrip('/')}/Screenshot {time.strftime('%Y-%m-%d %H-%M-%S')}.png"
+            await self.request("SaveSourceScreenshot", {"sourceName": st["scene"], "imageFormat": "png", "imageFilePath": path})
+            return ActionResult(True, f"Saved in {folder}")
+        if op == "chapter":
+            name = str(a.get("chapter") or "").strip()
+            try:
+                await self.request("CreateRecordChapter", {"chapterName": name} if name else None)
+            except IntegrationError as exc:
+                raise IntegrationError(f"no chapter marked. It needs OBS 30.2 or newer, recording as Hybrid MP4 ({exc})") from None
+            return ActionResult(True, "Chapter marked")
         outputs = {
             "record": ("StartRecord", "StopRecord", "Recording"),
             "record_pause": ("PauseRecord", "ResumeRecord", "Recording pause"),
@@ -259,4 +315,7 @@ class OBSIntegration(Integration):
     async def options(self) -> Dict[str, List[str]]:
         st = self.state or {}
         sources = sorted({src for (_scene, src) in st.get("items", {})})
-        return {"scenes": st.get("scenes", []), "inputs": st.get("inputs", []), "sources": sources}
+        return {"scenes": st.get("scenes", []), "inputs": st.get("inputs", []), "sources": sources,
+                "media": st.get("media", []), "texts": st.get("texts", []),
+                "filtered": sorted({source for source, _ in st.get("filters", {})}),
+                "filters": sorted({name for _, name in st.get("filters", {})})}

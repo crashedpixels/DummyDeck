@@ -8,18 +8,21 @@ DummyDeck reconnects by itself whenever an app is closed and opened again.
 
 | App | What buttons can do | Lights up when… |
 |---|---|---|
-| OBS Studio | Switch scene, mute/unmute audio, show/hide source, record, pause, stream, replay buffer, save replay, virtual cam, studio-mode transition | Scene is live, source muted or visible, recording, streaming… |
+| OBS Studio | Switch scene, mute/unmute audio, set volume, show/hide source, filter on/off, play or stop media, change text, save a screenshot, record, chapter marks, pause, stream, replay buffer, save replay, virtual cam, studio-mode transition | Scene is live, source muted or visible, filter on, recording, streaming… |
 | VTube Studio | Trigger hotkey, expression on/off, load model | Expression active, model loaded |
 | DummyTuber | Expression (optionally for some seconds), clear, reaction, motion, background, lighting, hold or release a parameter, run rule, avatar picture on the pad, re-center, show/hide UI, post to Discord | Expression active |
 | DummyPSC | Battery level, lightbar color, flash the lightbar, brightness, controller type (Sony/Xbox), rumble, motion sensors, turn off when idle, hide the real controller, turn the controller off | Battery low, that color or type is set, switch is on |
 | DummyLauncher | Start a game from your library | The game is running, however it was started |
-| Twitch | Clip, marker, chat message, title, category (also the running game's), ad, raid, shoutout, chat modes, on-air light | Live, chat mode on |
+| Twitch | Clip, marker, chat message, title, category (also the running game's), ad, raid, shoutout, chat modes, polls, predictions, announcements, Shield Mode, on-air light | Live, chat mode or Shield Mode on |
 | Discord | Mute, deafen, push-to-talk mode, mic and output volume, join or leave a voice channel, in-call light | Muted, deafened, PTT, in that channel, in a call on any of your devices |
 | GoXLR Utility | Fader mute, mic (cough) mute, effects (FX, megaphone, robot, hard tune), profile, mic profile, volume | Muted, effect on, profile loaded |
 | GoXLR App (official) | Load profile, routing table | (it doesn't report its state) |
 | Streamer.bot | Run any action | — |
 | Home Assistant | Switch devices on/off, light color and brightness, run scenes, scripts, automations and buttons, send events | The device is on |
-| Music and volume | Play/pause with the song's cover on the pad, next, previous, volume up/down, sound on/off | Playing |
+| Music and volume | Play/pause with the song's cover on the pad, next, previous, volume up/down, mute sound, mute microphone | Playing, muted |
+| Elgato Key Light | On/off, brightness, warmth, brighter/dimmer | On |
+| WLED | On/off, color, brightness, load a preset | On, that preset is loaded |
+| This PC | Lock, sleep, keep the screen on, power profile | Screen kept on, that profile is active |
 
 Every on/off action has a **Mode**: `toggle`, `on` or `off`. Use `on`/`off` in multi-step sequences so a step always ends in the same state.
 
@@ -30,7 +33,7 @@ Put a name in braces in a pad's label and it shows the current value, e.g. `Pad 
 |---|---|---|
 | `{battery}` | Controller battery, ⚡ while charging | DummyPSC |
 | `{game}` | Running game | DummyLauncher |
-| `{viewers}` | Viewers | Twitch |
+| `{viewers}`, `{uptime}` | Viewers, time live (hours:minutes) | Twitch |
 | `{voice}` | Voice channel you're in | Discord |
 | `{scene}` | Live scene | OBS Studio |
 | `{song}`, `{artist}` | What's playing | Music |
@@ -39,13 +42,14 @@ Put a name in braces in a pad's label and it shows the current value, e.g. `Pad 
 ## When something happens
 At the top of **Integrations** you can have a pad pressed, or a page shown, by itself:
 - **Discord:** muted, deafened, in a call. For example, press an avatar expression's pad (Mode **on**) when you mute, and the same expression with Mode **off** when you unmute.
-- **Streaming or recording** in OBS, or **live** on Twitch.
+- **Microphone or sound muted on this PC** (in every app), through Music and volume.
+- **Streaming, recording or virtual camera** in OBS, or **live** on Twitch.
 - **Controller buttons**, through DummyPSC: hold PS, Create/Share, Options or the touchpad and press another button, or just press the mute button. The game gets those buttons too, and Steam has its own uses for the PS button, so Create or the touchpad may suit you better.
 
 The pads can be on any page. A rule that keeps setting itself off is paused after 8 presses in 20 seconds.
 
 ## Go live
-In the pad editor, choose **Go live (ready-made sequence)** as the action. It makes a sequence from the apps you've switched on: set the Twitch category to the running game (or Just Chatting), clear the avatar's expressions and re-center it, then start streaming in OBS. Only the stream has to work; the other steps may fail. OBS itself must already be open.
+In the pad editor, choose **Go live (ready-made sequence)** as the action. It makes a sequence from the apps you've switched on: set the Twitch category to the running game (or Just Chatting), clear the avatar's expressions and re-center it, switch on your Key Lights and WLED, then start streaming in OBS. Only the stream has to work; the other steps may fail. OBS itself must already be open.
 
 ---
 
@@ -55,6 +59,10 @@ In the pad editor, choose **Go live (ready-made sequence)** as the action. It ma
 3. In DummyDeck: host `127.0.0.1`, port `4455`, then paste the password.
 
 Needs OBS 28 or newer (obs-websocket v5 is built in). If OBS runs on another PC, use that PC's IP.
+
+- **Play media source** plays a sound or video you've added to a scene, e.g. an airhorn.
+- **Save a screenshot** puts a PNG of the live scene in OBS's recording folder.
+- **Chapter mark** needs OBS 30.2 or newer and the Hybrid MP4 recording format.
 
 ## VTube Studio
 1. In VTube Studio: **Settings → General → Start API** (port 8001).
@@ -93,7 +101,10 @@ Twitch requires each tool to have an "application". It's free and takes about tw
 4. In DummyDeck: paste the Client ID, enable, **Save & Connect**, then press **Sign in**.
 5. The card shows a code. Open the link (twitch.tv/activate), enter the code and approve.
 
-DummyDeck asks for these permissions: clips, stream markers, title/category, ads, raids, chat messages, shoutouts and chat settings. It refreshes its sign-in by itself. Use **Sign out** to revoke it.
+DummyDeck asks for these permissions: clips, stream markers, title/category, ads, raids, chat messages, shoutouts, chat settings, polls, predictions, announcements and Shield Mode. It refreshes its sign-in by itself. Use **Sign out** to revoke it.
+
+- **Signed in before polls and predictions were added?** Press **Sign out**, then **Sign in** once, so Twitch can allow the new actions. The others keep working without it.
+- **Polls and predictions** need an Affiliate or Partner channel. Separate the answers with `/`, e.g. `Win / Lose`.
 
 ## Discord
 Discord reports mutes, deafens and calls the moment they change, so pads and lights follow whatever you mute with. This includes a call on **another device**, such as a Steam Deck with DeckyCord, as long as it's in a voice channel of a server you're in and Discord's desktop app is open on this PC. DummyDeck watches the first 150 voice channels. Discord lets only the device that's in the call mute it, so a mute pad then lights up but can't change it.
@@ -140,6 +151,18 @@ To have lights react to a raid, going live or a game, make a pad for the scene, 
 ## Music and volume
 Works with Spotify, browsers and most other players on **Linux**. It's on from the start and needs no setup. A **Play/pause** pad without its own image shows the song's cover; add `{song}` to its label for the title.
 
+**Mute microphone** mutes your default microphone for every app at once, and lights up however it was muted. To mute only one app, use its own mute (Discord, OBS).
+
+## Elgato Key Light and WLED
+Switch the integration on. DummyDeck looks for lights on your network by itself. If it finds none, enter the light's address: the Elgato app shows it in the light's settings, WLED in **Config → WiFi Setup**. Give the light a fixed address in your router so it doesn't change.
+
+Leave **Light** empty on a pad to control all of them. The lights answer anyone on your home network and have no password of their own.
+
+## This PC
+**Linux** only. It's on from the start and needs no setup or permission.
+- **Keep the screen on** lasts until you switch it off or DummyDeck stops. With **When something happens**, it can follow streaming in OBS.
+- **Power profile** needs the desktop's own power mode switch (GNOME and KDE usually have one).
+
 ## Nest Hub (Google Cast displays)
 Shows the deck on a Google Nest Hub, Nest Hub Max or other Cast display, so it can sit on your desk in place of a phone. It works without the Android app.
 
@@ -159,11 +182,12 @@ Good to know:
 ## How well each one is tested
 Every integration is tested automatically against a simulated version of the app that speaks its real protocol (`desktop/tests/test_integrations.py`). That includes OBS's and Streamer.bot's password challenge, VTube Studio's Allow flow, Twitch's device sign-in and token refresh, Discord's IPC framing and sign-in, GoXLR Utility's status patches, and the GoXLR App's connection. None of them has been tried against the real apps yet. Confidence by app:
 
-- **High** (protocols are publicly documented): OBS, VTube Studio, DummyTuber (tested end to end with DummyTuber's own code), Twitch.
+- **High** (protocols are publicly documented): OBS (also run against real OBS 30, except chapter marks), VTube Studio, DummyTuber (tested end to end with DummyTuber's own code), Twitch.
 - **Medium:**
   - Discord RPC: documented, but Discord's approval rules for testers change from time to time.
   - Streamer.bot's WebSocket handshake.
   - GoXLR Utility: built from its source code and its own Stream Deck plugin.
+- **Medium:** Elgato Key Light and WLED. Built from their published interfaces and tested against simulated lights, not real ones.
 - **Medium:** Nest Hub. DummyDeck's side is tested against a simulated display, and the cast page was checked in a browser at the Nest Hub's 1024×600 size with touch input. A real display, and whether its touch input reaches the page, still need checking.
 - **Lower:** the official GoXLR App. The protocol is reverse-engineered by the community and not documented.
 

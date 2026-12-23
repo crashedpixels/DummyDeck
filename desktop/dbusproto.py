@@ -1,4 +1,4 @@
-"""A small D-Bus client (standard library only) for the Linux desktop's session bus.
+"""A small D-Bus client (standard library only) for the Linux desktop's session bus and the system bus.
 
 Values are plain Python ones, following the D-Bus signature: "s" str, "as" list, "a{sv}" dict, "(ss)" tuple.
 A variant is written as (signature, value) and read as just the value.
@@ -154,20 +154,20 @@ async def read_message(reader: asyncio.StreamReader) -> Message:
     return Message(start[1], serial, fields, body)
 
 
-def session_bus_paths() -> List[str]:
-    """Socket paths of the session bus. One starting with a zero byte is an "abstract" socket, without a file."""
+def bus_paths(system: bool = False) -> List[str]:
+    """Socket paths of a bus. One starting with a zero byte is an "abstract" socket, without a file."""
     paths = []
-    for address in os.environ.get("DBUS_SESSION_BUS_ADDRESS", "").split(";"):
+    for address in os.environ.get("DBUS_SYSTEM_BUS_ADDRESS" if system else "DBUS_SESSION_BUS_ADDRESS", "").split(";"):
         transport, _, rest = address.partition(":")
         options = dict(part.split("=", 1) for part in rest.split(",") if "=" in part)
         if transport == "unix" and "path" in options:
             paths.append(urllib.parse.unquote(options["path"]))
         elif transport == "unix" and "abstract" in options:
             paths.append("\0" + urllib.parse.unquote(options["abstract"]))
-    return paths or [f"/run/user/{os.getuid()}/bus"]
+    return paths or ["/run/dbus/system_bus_socket" if system else f"/run/user/{os.getuid()}/bus"]
 
 
-class SessionBus:
+class Bus:
     """One connection. Signals that were asked for with match() arrive in `signals`, None when it closes."""
 
     def __init__(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
@@ -179,9 +179,10 @@ class SessionBus:
         self._task: Optional[asyncio.Task] = None
 
     @classmethod
-    async def connect(cls) -> "SessionBus":
-        error: Exception = OSError("no session bus")
-        for path in session_bus_paths():
+    async def connect(cls, system: bool = False) -> "Bus":
+        """The desktop's session bus, or the system's."""
+        error: Exception = OSError("no message bus")
+        for path in bus_paths(system):
             try:
                 reader, writer = await asyncio.wait_for(asyncio.open_unix_connection(path), 5)
             except (OSError, asyncio.TimeoutError) as exc:
@@ -192,7 +193,7 @@ class SessionBus:
                 writer.write(b"\0AUTH EXTERNAL " + str(os.getuid()).encode().hex().encode() + b"\r\n")
                 answer = await asyncio.wait_for(reader.readline(), 5)
                 if not answer.startswith(b"OK "):
-                    raise ConnectionError("the session bus refused the connection")
+                    raise ConnectionError("the message bus refused the connection")
                 writer.write(b"BEGIN\r\n")
                 bus._task = asyncio.get_running_loop().create_task(bus._read_loop())
                 bus.name = (await bus.ask("Hello"))[0]
@@ -200,6 +201,8 @@ class SessionBus:
                 await bus.close()
                 raise
             return bus
+        if isinstance(error, (FileNotFoundError, ConnectionRefusedError)):
+            raise ConnectionError(f"This PC's {'system' if system else 'desktop'} message bus (D-Bus) isn't running")
         raise error
 
     async def close(self) -> None:
@@ -226,14 +229,14 @@ class SessionBus:
         finally:
             for reply in self._pending.values():
                 if not reply.done():
-                    reply.set_exception(ConnectionError("the session bus closed the connection"))
+                    reply.set_exception(ConnectionError("the message bus closed the connection"))
             self.signals.put_nowait(None)
 
     async def call(self, destination: str, path: str, interface: str, member: str,
                    signature: str = "", *args: Any, timeout: float = 5) -> List[Any]:
         """Call a method and return its answer's values."""
         if self._task is None or self._task.done():
-            raise ConnectionError("not connected to the session bus")
+            raise ConnectionError("not connected to the message bus")
         self._serial += 1
         serial = self._serial
         reply = self._pending[serial] = asyncio.get_running_loop().create_future()

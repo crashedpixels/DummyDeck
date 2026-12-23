@@ -130,14 +130,27 @@ jobs:
             echo "::error title=Missing signing key::Add the repository secret ANDROID_KEYSTORE_B64 (see packaging/RELEASING.md), then re-run this job. Without it the APK could not update installed copies."
             exit 1
           fi
-          mkdir -p ~/.android
+          ks="$RUNNER_TEMP/signing.keystore"
           # Tolerate spaces or line breaks picked up when pasting the secret.
-          printf '%s' "$KEYSTORE_B64" | tr -d ' \r\n\t' | base64 -d > ~/.android/debug.keystore
-          keytool -list -keystore ~/.android/debug.keystore -storepass android > /dev/null \
+          printf '%s' "$KEYSTORE_B64" | tr -d ' \r\n\t' | base64 -d > "$ks"
+          info=$(keytool -list -v -keystore "$ks" -storepass android -alias androiddebugkey 2>&1) \
             || { echo "::error::ANDROID_KEYSTORE_B64 is not a valid keystore (was the whole file pasted?)"; exit 1; }
+          fp=$(echo "$info" | sed -n 's/^[[:space:]]*SHA256: *//p' | head -1 | tr -d ': ' | tr 'A-F' 'a-f')
+          if [ "$fp" != "$EXPECTED_CERT_SHA256" ]; then
+            echo "::error::ANDROID_KEYSTORE_B64 holds a different key ($fp), expected $EXPECTED_CERT_SHA256"; exit 1
+          fi
+          echo "Signing key matches the installed app's key."
+          echo "SIGNING_KEYSTORE=$ks" >> "$GITHUB_ENV"
       - name: Android tests and build
         working-directory: android
-        run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
+        # Pass the key explicitly: runners keep Android's settings outside ~/.android, so the default
+        # debug keystore location can't be relied on (the build would make a fresh key).
+        run: >-
+          ./gradlew --no-daemon testDebugUnitTest assembleDebug
+          -Pandroid.injected.signing.store.file="$SIGNING_KEYSTORE"
+          -Pandroid.injected.signing.store.password=android
+          -Pandroid.injected.signing.key.alias=androiddebugkey
+          -Pandroid.injected.signing.key.password=android
       - name: Check the signature and name the APK
         run: |
           apk=android/app/build/outputs/apk/debug/app-debug.apk

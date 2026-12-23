@@ -35,4 +35,6 @@ to move to a new key.
 
 The workflow refuses a tag that doesn't match the version in the code.
 
-To try the build without releasing: **Actions → Release → Run workflow**. The files are kept as the run's artifacts.
+To try the build without releasing: **Actions → Release → Run workflow** with **release_tag** left empty. The files are kept as the run's artifacts.
+
+To fix a release whose build failed for a workflow reason (not a code one): fix the workflow on `main`, then **Run workflow** with **release_tag** set to the release's tag (e.g. `v1.7.0`). It builds that tag's code with the fixed workflow and attaches the files to the existing release. No new tag is needed.

@@ -840,7 +840,7 @@ class DummyDeckServer:
             if method == "GET":
                 rel = {"/": "index.html", "/deck": "deck.html"}.get(path, path.lstrip("/"))
                 target = (self.static_dir / rel).resolve()
-                if not str(target).startswith(str(self.static_dir.resolve())) or not target.is_file():
+                if not target.is_relative_to(self.static_dir.resolve()) or not target.is_file():
                     await self._send_http_json(writer, 404, {"error": "Not found"})
                     return
                 ctype, _ = mimetypes.guess_type(str(target))

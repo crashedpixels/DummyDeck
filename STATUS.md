@@ -9,7 +9,7 @@ _Last updated: 2026-12-22 (v1.7.0)._ This file tracks what works, how it was che
 | Desktop server | ✅ Works. Secure pairing, per-phone pages, a portable action engine, and **8 app integrations with live button state**. 64 automated tests. |
 | Config Studio | ✅ Edits pages and pads, with an **Integrations** screen (settings, status, sign-in) and app actions whose dropdowns are filled from the live app. Works on the PC and from other devices (PIN). |
 | Android app | ✅ Builds from the command line. Pairs with the real server, auto-reconnects, fits portrait and landscape, and shows the **ON** light for app-linked buttons. |
-| DummyTuber | ✅ The branch `claude/dummydeck-support` in DummyTuber sends the PIN and adds native buttons with state. Tested end to end against the real DummyDeck server. |
+| DummyTuber | ✅ DummyTuber (`main`) sends the PIN and adds native buttons with state. Tested end to end against the real DummyDeck server. |
 | Not yet verified | Real phone, Windows and macOS key sending, the real third-party apps. See "Verification gaps". |
 
 ---

@@ -46,7 +46,7 @@ class DummyTuberIntegration(Integration):
         if status == 401:
             raise IntegrationError("DummyTuber wants a token (set the same one in DummyDeck's Integrations)")
         if status == 403:
-            raise IntegrationError((data or {}).get("error", "DummyTuber refused the request"))
+            raise IntegrationError(data.get("error", "DummyTuber refused the request") if isinstance(data, dict) else "DummyTuber refused the request")
         if not isinstance(data, dict):
             raise IntegrationError(f"Unexpected reply from DummyTuber (HTTP {status})")
         return data
@@ -68,7 +68,8 @@ class DummyTuberIntegration(Integration):
 
     def is_active(self, action: Dict[str, Any]) -> Optional[bool]:
         if action.get("op") == "expression" and self.state:
-            return action.get("name") in self.state.get("active", [])
+            # DummyTuber ignores case in names, so a pad set to "angry" must light up for "Angry".
+            return str(action.get("name", "")).lower() in {str(n).lower() for n in self.state.get("active", [])}
         return None
 
     async def execute_op(self, op: str, a: Dict[str, Any]) -> ActionResult:
@@ -85,8 +86,8 @@ class DummyTuberIntegration(Integration):
         data = await self._call("POST", "/api/action", body)
         if not data.get("ok"):
             return ActionResult(False, f"DummyTuber: {data.get('error', 'failed')}")
-        if op == "expression":
-            # Refresh right away so the button lights up without waiting for the poll.
+        if op in {"expression", "clear_expressions", "rule"}:
+            # These can change expressions. Refresh right away so the button lights up without waiting for the poll.
             try:
                 state = await self._call("GET", "/api/state")
                 self.state["active"] = state.get("active", [])

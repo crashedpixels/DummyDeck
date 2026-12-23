@@ -312,7 +312,7 @@ class DummyTuberTests(Base):
             if h.headers.get("X-DummyTuber-Token") != "sekrit":
                 return 401, {"ok": False, "error": "Token required"}
             return 200, {"ok": True, "expressions": ["happy", "sad"], "active": active, "reactions": ["bonk"],
-                         "motions": ["sway"], "params": [], "backgrounds": ["green"]}
+                         "motions": ["sway", "stop"], "params": [], "backgrounds": ["green"]}
 
         def action(h, body, q):
             if h.headers.get("X-DummyTuber-Token") != "sekrit":
@@ -323,6 +323,8 @@ class DummyTuberTests(Base):
                     active.remove(body["name"])
                 else:
                     active.append(body["name"])
+            elif body["type"] == "clear_expressions":
+                active.clear()
             return 200, {"ok": True, "message": f"did {body['type']}"}
 
         srv, url = http_fake({("GET", "/api/state"): state, ("POST", "/api/action"): action})
@@ -340,11 +342,15 @@ class DummyTuberTests(Base):
         res = await self.mgr.execute(happy)
         self.assertTrue(res.ok, res.message)
         self.assertTrue(self.mgr.button_state(happy))  # refreshed immediately
+        self.assertTrue(self.mgr.button_state(dict(happy, name="Happy")))  # DummyTuber ignores case, so do we
+        self.assertFalse(self.mgr.button_state(dict(happy, name="sad")))
         await self.mgr.execute({"type": "dummytuber", "op": "reaction", "name": "bonk"})
         await self.mgr.execute({"type": "dummytuber", "op": "discord_post", "text": "hi", "snapshot": "yes"})
         self.assertEqual(calls[1], {"type": "reaction", "name": "bonk"})
         self.assertEqual(calls[2], {"type": "discord_post", "text": "hi", "snapshot": True})
         self.assertEqual((await dt.options())["reactions"], ["bonk"])
+        await self.mgr.execute({"type": "dummytuber", "op": "clear_expressions"})
+        self.assertFalse(self.mgr.button_state(happy))  # refreshed immediately
 
 
 class TwitchTests(Base):

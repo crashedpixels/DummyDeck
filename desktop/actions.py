@@ -38,6 +38,7 @@ except Exception:  # pragma: no cover - depends on the host
     pyautogui = None
 
 MAX_MULTI_DEPTH = 4
+USER_AGENT = "DummyDeck"
 
 
 @dataclass
@@ -499,7 +500,7 @@ class ActionExecutor:
         if method not in {"GET", "POST", "PUT", "PATCH", "DELETE"}:
             method = "POST"
 
-        headers = {"User-Agent": "DummyDeck/1.1"}
+        headers = {"User-Agent": USER_AGENT}
         body_raw = action.get("body")
         data = None
         if body_raw is not None and method != "GET":

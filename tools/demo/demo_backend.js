@@ -10,12 +10,12 @@
   const sim = {
     scene: "Main", muted: { "Mic/Aux": false, "Desktop Audio": false }, stream: false, record: false,
     sources: { "Main/Webcam": true, "Main/Chat Box": true },
-    expressions: { happy: false, angry: false, smug: false }, discord: { mute: false, deaf: false }, live: true,
+    expressions: { Angry: false, Shocked: false, SmugWink: false }, discord: { mute: false, deaf: false }, live: true,
   };
   const OPTIONS = {
     obs: { scenes: ["Main", "BRB", "Camera Only", "Starting Soon"], inputs: ["Mic/Aux", "Desktop Audio"], sources: ["Webcam", "Chat Box", "Alerts"] },
     vts: { hotkeys: ["Wave", "Blush", "Spin"], expressions: ["Smile.exp3.json", "Angry.exp3.json"], models: ["CrashDummyVillain"] },
-    dummytuber: { expressions: ["happy", "angry", "smug"], reactions: ["bonk", "nod", "shake", "wave", "laugh", "spin_eyes"], motions: ["tour", "sway", "look", "talk", "stop"], backgrounds: ["color", "green", "magenta", "checker"] },
+    dummytuber: { expressions: ["Angry", "Shocked", "SmugWink"], reactions: ["bonk", "nod", "shake", "wave", "laugh", "spin_eyes"], motions: ["tour", "sway", "look", "talk", "stop"], backgrounds: ["color", "green", "magenta", "checker"] },
     goxlr: { profiles: ["Default", "Gaming", "Podcast"], mic_profiles: ["SM7B", "Broadcast"] },
     goxlr_app: { profiles: ["Default", "Gaming"] },
     streamerbot: { actions: ["Hype Train", "Sound: Airhorn", "First Chatter"] },

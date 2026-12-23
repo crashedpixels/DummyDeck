@@ -329,13 +329,13 @@
         "id": "dt_0",
         "row": 0,
         "col": 0,
-        "label": "Happy",
-        "icon": "😄",
+        "label": "Shocked",
+        "icon": "😱",
         "color": "#F2C21B",
         "action": {
           "type": "dummytuber",
           "op": "expression",
-          "name": "happy",
+          "name": "Shocked",
           "mode": "toggle"
         }
       },
@@ -349,7 +349,7 @@
         "action": {
           "type": "dummytuber",
           "op": "expression",
-          "name": "angry",
+          "name": "Angry",
           "mode": "toggle"
         }
       },
@@ -363,7 +363,7 @@
         "action": {
           "type": "dummytuber",
           "op": "expression",
-          "name": "smug",
+          "name": "SmugWink",
           "mode": "toggle"
         }
       },

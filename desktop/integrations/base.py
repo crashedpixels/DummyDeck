@@ -12,7 +12,7 @@ import urllib.request
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
-from actions import ActionResult
+from actions import USER_AGENT, ActionResult
 
 if TYPE_CHECKING:  # pragma: no cover
     from . import IntegrationManager
@@ -290,7 +290,7 @@ def http_json(
     timeout: float = 8.0,
 ) -> tuple:
     """Blocking HTTP helper (run it with asyncio.to_thread). Returns (status, parsed JSON or text)."""
-    hdrs = {"User-Agent": "DummyDeck/1.2", "Accept": "application/json"}
+    hdrs = {"User-Agent": USER_AGENT, "Accept": "application/json"}
     hdrs.update(headers or {})
     data = None
     if form is not None:

@@ -1009,7 +1009,7 @@ class TwitchTests(Base):
         self.assertIn("crashdummy", tw.status_message)
 
         live = {"type": "twitch", "op": "live"}
-        self.assertTrue(self.mgr.button_state(live))
+        await wait_until(lambda: self.mgr.button_state(live))  # known a moment after connecting
         self.assertTrue((await self.mgr.execute({"type": "twitch", "op": "clip"})).ok)
         self.assertEqual(seen["clip_for"], "42")
         self.assertTrue((await self.mgr.execute({"type": "twitch", "op": "raid", "channel": "@Friend"})).ok)

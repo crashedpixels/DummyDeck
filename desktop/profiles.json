@@ -13,8 +13,9 @@
         "icon": "🎙️",
         "color": "#EF4444",
         "action": {
-          "type": "hotkey",
-          "value": "ctrl+shift+m"
+          "type": "discord",
+          "op": "mute",
+          "mode": "toggle"
         }
       },
       {
@@ -25,8 +26,8 @@
         "icon": "⏯️",
         "color": "#10B981",
         "action": {
-          "type": "hotkey",
-          "value": "media_play_pause"
+          "type": "music",
+          "op": "play"
         }
       },
       {
@@ -37,8 +38,8 @@
         "icon": "🔉",
         "color": "#3B82F6",
         "action": {
-          "type": "hotkey",
-          "value": "volume_down"
+          "type": "music",
+          "op": "volume_down"
         }
       },
       {
@@ -49,8 +50,8 @@
         "icon": "🔊",
         "color": "#2563EB",
         "action": {
-          "type": "hotkey",
-          "value": "volume_up"
+          "type": "music",
+          "op": "volume_up"
         }
       },
       {
@@ -61,8 +62,8 @@
         "icon": "⏮️",
         "color": "#6366F1",
         "action": {
-          "type": "hotkey",
-          "value": "media_previous"
+          "type": "music",
+          "op": "previous"
         }
       },
       {
@@ -73,20 +74,20 @@
         "icon": "⏭️",
         "color": "#6366F1",
         "action": {
-          "type": "hotkey",
-          "value": "media_next"
+          "type": "music",
+          "op": "next"
         }
       },
       {
         "id": "btn_1_2",
         "row": 1,
         "col": 2,
-        "label": "Screenshot",
-        "icon": "📸",
+        "label": "Pad {battery}",
+        "icon": "🎮",
         "color": "#F59E0B",
         "action": {
-          "type": "hotkey",
-          "value": "ctrl+shift+s"
+          "type": "dummypsc",
+          "op": "battery"
         }
       },
       {
@@ -97,8 +98,8 @@
         "icon": "🔇",
         "color": "#EC4899",
         "action": {
-          "type": "hotkey",
-          "value": "volume_mute"
+          "type": "music",
+          "op": "volume_mute"
         }
       },
       {
@@ -121,8 +122,9 @@
         "icon": "💬",
         "color": "#14B8A6",
         "action": {
-          "type": "text",
-          "value": "Thanks for tuning in!"
+          "type": "twitch",
+          "op": "chat",
+          "message": "Thanks for tuning in!"
         }
       },
       {
@@ -489,10 +491,10 @@
         "icon": "💡",
         "color": "#F59E0B",
         "action": {
-          "type": "webhook",
-          "url": "http://127.0.0.1:8123/api/services/light/toggle",
-          "method": "POST",
-          "body": "{\"entity_id\": \"light.studio\"}"
+          "type": "homeassistant",
+          "op": "switch",
+          "entity": "light.studio",
+          "mode": "toggle"
         }
       },
       {
@@ -503,8 +505,9 @@
         "icon": "💬",
         "color": "#14B8A6",
         "action": {
-          "type": "text",
-          "value": "Thanks for watching!"
+          "type": "twitch",
+          "op": "chat",
+          "message": "Thanks for watching!"
         }
       }
     ]

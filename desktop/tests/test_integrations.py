@@ -594,6 +594,14 @@ class MusicTests(Base):
         self.assertEqual(bus.calls, [(":1.5", "Next")])
         self.assertEqual((await self.mgr.execute({"type": "music", "op": "previous"})).message, "spotify: no such song")
 
+        # The volume, with a stand-in for the sound system's own tool
+        tool = tmp / "wpctl"
+        tool.write_text(f'#!/bin/sh\necho "$@" >> "{tmp}/volume"\n')
+        tool.chmod(0o755)
+        with mock.patch.dict(os.environ, {"PATH": f"{tmp}:{os.environ['PATH']}"}):
+            self.assertTrue((await self.mgr.execute({"type": "music", "op": "volume_down"})).ok)
+        self.assertEqual((tmp / "volume").read_text(), "set-volume @DEFAULT_AUDIO_SINK@ 5%-\n")
+
         # Another player that's paused doesn't take over, one that plays does once Spotify is paused.
         bus.player("firefox.instance_1", status="Paused", title="Video", artists=[])
         bus.player("spotify", status="Paused", cover="")

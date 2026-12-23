@@ -1,4 +1,4 @@
-"""The music or video playing on this PC, from Spotify, a browser or most other players.
+"""The music or video playing on this PC, from Spotify, a browser or most other players, and the volume.
 
 Linux players share a standard (MPRIS) on the desktop's session bus, and report changes there as they happen.
 """
@@ -6,20 +6,76 @@ Linux players share a standard (MPRIS) on the desktop's session bus, and report 
 from __future__ import annotations
 
 import asyncio
+import shutil
 import sys
 import urllib.parse
 import urllib.request
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import dbusproto
 from actions import USER_AGENT, ActionResult
-from mpris import IGNORED, PATH, PLAYER, PREFIX, PROPERTIES, app_name, list_players
 
 from .base import Integration, IntegrationError, Op
 
+PREFIX = "org.mpris.MediaPlayer2."
+PATH = "/org/mpris/MediaPlayer2"
+PLAYER = "org.mpris.MediaPlayer2.Player"
+PROPERTIES = "org.freedesktop.DBus.Properties"
+IGNORED = {PREFIX + "playerctld"}  # repeats another player
 MAX_COVER_BYTES = 1536 * 1024
 VERBS = {"play": ("PlayPause", "Play/pause"), "next": ("Next", "Next song"), "previous": ("Previous", "Previous song")}
+
+
+# The sound system has no D-Bus interface, but comes with one of these.
+VOLUME_COMMANDS = {
+    "wpctl": {
+        "volume_up": ["set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", "5%+"],
+        "volume_down": ["set-volume", "@DEFAULT_AUDIO_SINK@", "5%-"],
+        "volume_mute": ["set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"],
+    },
+    "pactl": {
+        "volume_up": ["set-sink-volume", "@DEFAULT_SINK@", "+5%"],
+        "volume_down": ["set-sink-volume", "@DEFAULT_SINK@", "-5%"],
+        "volume_mute": ["set-sink-mute", "@DEFAULT_SINK@", "toggle"],
+    },
+}
+VOLUME_MESSAGES = {"volume_up": "Volume up", "volume_down": "Volume down", "volume_mute": "Sound on/off"}
+
+
+def app_name(name: str) -> str:
+    """'org.mpris.MediaPlayer2.firefox.instance_1' -> 'firefox'"""
+    return name[len(PREFIX):].split(".")[0]
+
+
+async def list_players(bus: dbusproto.SessionBus) -> List[Tuple[str, str]]:
+    """(address on the bus, name) of every open player."""
+    players = []
+    for name in (await bus.ask("ListNames"))[0]:
+        if name.startswith(PREFIX) and name not in IGNORED:
+            try:
+                players.append(((await bus.ask("GetNameOwner", "s", name))[0], name))
+            except dbusproto.DBusError:
+                pass  # just closed
+    return players
+
+
+async def change_volume(op: str) -> ActionResult:
+    tool = next((t for t in VOLUME_COMMANDS if shutil.which(t)), None)
+    if tool is None:
+        return ActionResult(False, "This PC's sound system can't be controlled (no PipeWire or PulseAudio tools)")
+    proc = await asyncio.create_subprocess_exec(
+        tool, *VOLUME_COMMANDS[tool][op],
+        stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE,
+    )
+    try:
+        _, err = await asyncio.wait_for(proc.communicate(), 5)
+    except asyncio.TimeoutError:
+        proc.kill()
+        return ActionResult(False, "The sound system did not react")
+    if proc.returncode:
+        return ActionResult(False, f"Volume: {err.decode(errors='replace').strip()[:120] or 'failed'}")
+    return ActionResult(True, VOLUME_MESSAGES[op])
 
 
 def fetch_cover(url: str) -> Optional[bytes]:
@@ -39,12 +95,16 @@ def fetch_cover(url: str) -> Optional[bytes]:
 
 class MusicIntegration(Integration):
     name = "music"
-    title = "Music"
-    description = "Song title, cover and play/pause for Spotify, browsers and most other players on this PC. Linux only."
+    title = "Music and volume"
+    description = "Song title, cover and play/pause for Spotify, browsers and most other players on this PC, and its volume. Linux only."
+    on_by_default = sys.platform.startswith("linux")  # nothing to set up
     ops = {
         "play": Op("Play/pause, showing the cover", stateful=True),
         "next": Op("Next song"),
         "previous": Op("Previous song"),
+        "volume_up": Op("Volume up"),
+        "volume_down": Op("Volume down"),
+        "volume_mute": Op("Sound on/off"),
     }
     live = {"song": "Song title", "artist": "Artist"}
 
@@ -147,6 +207,8 @@ class MusicIntegration(Integration):
         return self.cover if action.get("op") == "play" else None
 
     async def execute_op(self, op: str, a: Dict[str, Any]) -> ActionResult:
+        if op in VOLUME_MESSAGES:
+            return await change_volume(op)
         if self._bus is None or not self.state:
             return ActionResult(False, "Nothing is playing")
         method, message = VERBS[op]

@@ -89,8 +89,8 @@
       case "folder": return { ok: true, message: "Opens the folder on the phone that presses it" };
       case "cycle": return run(((a.steps || [])[0] || {}).action || {});
       case "multi": { for (const s of a.steps || []) run(s); return { ok: true, message: `Ran ${(a.steps || []).length} steps` }; }
-      case "hotkey": return { ok: true, message: `Pressed ${a.value || "(no keys set)"} on the PC (demo)` };
-      case "text": return { ok: true, message: `Typed ${String(a.value || "").length} chars (demo)` };
+      case "none": return { ok: false, message: "Choose an action for this pad" };
+      case "music": case "homeassistant": return { ok: true, message: "Done (demo)" };
       case "url": return { ok: true, message: `Opened ${a.value} (demo)` };
       case "webhook": return { ok: true, message: `${a.method || "POST"} ${a.url || ""} (demo)` };
       case "shell": return { ok: false, message: "Shell actions are disabled. Restart the server with --allow-shell." };

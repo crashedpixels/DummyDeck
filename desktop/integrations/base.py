@@ -77,6 +77,7 @@ class Integration:
     ops: Dict[str, Op] = {}
     live: Dict[str, str] = {}  # live text for labels: "{battery}" -> what it shows
     triggers: Dict[str, str] = {}  # stateful ops without choices that can press pads: op -> "Muted in Discord"
+    on_by_default = False
     required: List[str] = []  # settings that must be set before connecting
     retry_min = 2.0
     retry_max = 30.0
@@ -85,7 +86,7 @@ class Integration:
         self.manager = manager
         self.settings: Dict[str, Any] = {f.key: f.default for f in self.fields}
         self.settings.update(settings or {})
-        self.enabled = bool(self.settings.pop("enabled", False))
+        self.enabled = bool(self.settings.pop("enabled", self.on_by_default))
         self.status = "disabled"
         self.status_message = ""
         self.state: Dict[str, Any] = {}

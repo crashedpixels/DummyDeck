@@ -12,16 +12,24 @@ from integrations import INTEGRATION_TYPES
 
 HEX_COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
 ALLOWED_ACTION_TYPES = {
-    "hotkey",
+    "none",
     "url",
     "webhook",
-    "text",
     "shell",
     "page",
     "delay",
     "multi",
     "folder",
     "cycle",
+}
+# Earlier versions pressed keys. These have an integration that does the same.
+OLD_MEDIA_KEYS = {
+    "play": {"media_play_pause", "play_pause", "playpause"},
+    "next": {"media_next", "next_track", "nexttrack"},
+    "previous": {"media_previous", "media_prev", "prev_track", "prevtrack"},
+    "volume_up": {"volume_up", "volumeup"},
+    "volume_down": {"volume_down", "volumedown"},
+    "volume_mute": {"volume_mute", "volumemute", "mute"},
 }
 PAGE_MOVES = {"next", "prev", "back", "home"}
 IMAGE_ID_RE = re.compile(r"^[0-9a-f]{16}\.(png|jpg|webp|gif)$")
@@ -93,6 +101,15 @@ class ProfileStore:
             op = {"join": "in_call", "leave": "leave_voice"}.get(str(action.get("op")), action.get("op"))
             action = {k: v for k, v in {**action, "op": op}.items() if k != "channel"}
             action_type = "discord"
+        elif action_type in {"hotkey", "text"}:
+            value = str(action.get("value") or "").strip()
+            op = next((op for op, names in OLD_MEDIA_KEYS.items() if value.lower() in names), None)
+            if action_type == "hotkey" and op:
+                action = {"type": "music", "op": op}
+            else:
+                # Keep what it was, so its owner can choose a replacement. The rest of a sequence still runs.
+                action = {"type": "none", **({"was": value[:200]} if value else {}), **({"optional": True} if depth else {})}
+            action_type = action["type"]
         if action_type not in ALLOWED_ACTION_TYPES and action_type not in INTEGRATION_TYPES:
             raise ValueError(f"Unsupported action type: {action_type!r}")
         if action_type in INTEGRATION_TYPES and not str(action.get("op", "")).strip():

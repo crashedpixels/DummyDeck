@@ -19,7 +19,7 @@ DummyDeck reconnects by itself whenever an app is closed and opened again.
 | GoXLR App (official) | Load profile, routing table | (it doesn't report its state) |
 | Streamer.bot | Run any action | — |
 | Home Assistant | Switch devices on/off, light color and brightness, run scenes, scripts, automations and buttons, send events | The device is on |
-| Music | Play/pause with the song's cover on the pad, next, previous | Playing |
+| Music and volume | Play/pause with the song's cover on the pad, next, previous, volume up/down, sound on/off | Playing |
 
 Every on/off action has a **Mode**: `toggle`, `on` or `off`. Use `on`/`off` in multi-step sequences so a step always ends in the same state.
 
@@ -137,8 +137,8 @@ Only **profile changes** and the **routing table** are supported. They're the pa
 
 To have lights react to a raid, going live or a game, make a pad for the scene, then press it from a DummyTuber rule, **When something happens** or a DummyLauncher game rule. **Send event** needs a token from an administrator; your automations can use it as an *event* trigger.
 
-## Music
-Works with Spotify, browsers and most other players on **Linux**. Nothing to set up: just enable the integration. A **Play/pause** pad without its own image shows the song's cover; add `{song}` to its label for the title.
+## Music and volume
+Works with Spotify, browsers and most other players on **Linux**. It's on from the start and needs no setup. A **Play/pause** pad without its own image shows the song's cover; add `{song}` to its label for the title.
 
 ## Nest Hub (Google Cast displays)
 Shows the deck on a Google Nest Hub, Nest Hub Max or other Cast display, so it can sit on your desk in place of a phone. It works without the Android app.

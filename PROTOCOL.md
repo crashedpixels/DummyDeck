@@ -242,7 +242,7 @@ Request rules:
       "label": "Mute Mic",
       "icon": "🎙️",
       "color": "#EF4444",
-      "action": { "type": "hotkey", "value": "ctrl+shift+m" }
+      "action": { "type": "discord", "op": "mute", "mode": "toggle" }
     }
   ]
 }
@@ -254,7 +254,7 @@ Limits:
 - Colours are `#RRGGBB`; an invalid colour becomes `#334155`.
 - Profile IDs and button IDs (within a profile) must be unique.
 
-Action types: `hotkey`, `url`, `webhook`, `text`, `shell`, `page`, `delay` and `multi`. **(1.2)** Also the app types `obs`, `vts`, `dummytuber`, `dummypsc`, `dummylauncher`, `twitch`, `discord`, `goxlr`, `goxlr_app`, `streamerbot`, `homeassistant` and `music`. A saved `deckycord` action, which older versions had, is read as the matching `discord` one. They need an `op`, plus that action's parameters, and most on/off actions take `mode` (`toggle`, `on` or `off`). `GET /api/integrations` lists every op and its parameters. Example:
+Action types: `none`, `url`, `webhook`, `shell`, `page`, `delay` and `multi`. Older versions also had `hotkey` and `text`, which pressed keys. Saved ones are read as the matching `music` action, or as `none` with the old value in `was`. **(1.2)** Also the app types `obs`, `vts`, `dummytuber`, `dummypsc`, `dummylauncher`, `twitch`, `discord`, `goxlr`, `goxlr_app`, `streamerbot`, `homeassistant` and `music`. A saved `deckycord` action, which older versions had, is read as the matching `discord` one. They need an `op`, plus that action's parameters, and most on/off actions take `mode` (`toggle`, `on` or `off`). `GET /api/integrations` lists every op and its parameters. Example:
 
 ```json
 { "type": "obs", "op": "mute", "input": "Mic/Aux", "mode": "toggle" }

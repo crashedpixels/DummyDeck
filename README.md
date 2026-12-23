@@ -24,7 +24,6 @@ Nothing else to install: it carries its own Python and the Nest Hub support. A s
 
 - Settings, pages and images live in `~/.local/share/dummydeck` (button **Settings folder**), so they survive updates. The log is `server.log` there.
 - Run `./DummyDeck-…AppImage --server` to run only the server in a terminal (no window). Any other option, such as `--port 8791` or `--allow-shell`, goes to the server.
-- Sending keys needs nothing extra either, except on Sway and Hyprland (see [below](#how-keys-and-text-are-sent)).
 - If it doesn't start with a FUSE error, run it with `--appimage-extract-and-run`, or install your distribution's `fuse3` package.
 
 To build it: `packaging/appimage/build.sh <portable-python-3.12-dir> <appimagetool> [runtime]` (details in the script).
@@ -44,20 +43,6 @@ On startup the server prints:
 - The **6-digit pairing PIN**, saved in `desktop/config.json`. Run `--reset-pin` to change it.
 
 Config Studio also works from another device on your network: open `http://<pc-ip>:8790` and enter the PIN.
-
-### How keys and text are sent
-
-| OS | Hotkeys | Typing text | Setup needed |
-|---|---|---|---|
-| **Windows** | Native `SendInput` | Native, full Unicode | None |
-| **macOS** | `osascript` key codes; volume via AppleScript | `osascript` | Allow your terminal in *System Settings → Privacy & Security → Accessibility*. Play/next/previous keys need `pip install pyautogui`. |
-| **Linux (GNOME or KDE on Wayland)** | The desktop's remote desktop portal, over D-Bus | Same; characters your keyboard layout doesn't have are skipped | The desktop asks once. Allow it and leave **Remember** on. |
-| **Linux (X11)** | X's own XTest | XTest, full Unicode | None |
-| **Linux (Sway, Hyprland and similar)** | `wtype` | `wtype` | Install `wtype`: these desktops have no portal for this. |
-
-On Linux, media keys go straight to the player over D-Bus, and the volume is set with `wpctl` or `pactl`, which come with the sound system.
-
-`pyautogui` (`pip install -r desktop/requirements.txt`) is used as a fallback wherever the native tool is missing.
 
 ### CLI Options
 
@@ -131,17 +116,15 @@ Step-by-step setup for each app is in [`docs/INTEGRATIONS.md`](docs/INTEGRATIONS
 
 | Action Type | Description | Example |
 |---|---|---|
-| `hotkey` | Keyboard shortcut or media key | `ctrl+shift+m`, `f13`, `media_play_pause`, `volume_up` |
 | `url` | Open a URL in the default browser | `https://twitch.tv/dashboard` |
 | `webhook` | HTTP GET/POST/PUT/PATCH/DELETE with optional headers and body (OBS, Home Assistant, bots) | `http://127.0.0.1:8123/api/services/light/toggle` with `Authorization: Bearer …` |
-| `text` | Type a snippet | `Thanks for watching!` |
 | `shell` | Run a local shell command (requires `--allow-shell`) | `notify-send "Live!"` |
 | `page` | Switch the pressing phone to another page | `streaming` |
 | `multi` | Run a sequence of actions | Mute + wait + switch page. `"optional": true` on a step lets the rest go on if it fails |
 | `delay` | Wait N milliseconds, up to 30000 (inside `multi`) | `500` |
 | `obs`, `vts`, `dummytuber`, `dummypsc`, `dummylauncher`, `twitch`, `discord`, `goxlr`, `goxlr_app`, `streamerbot`, `homeassistant`, `music` | App actions; see [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md) | `{"type":"obs","op":"scene","scene":"BRB"}` |
 
-Key names: modifiers are `ctrl`, `alt`, `shift` and `win`/`cmd`/`super`. Named keys are `enter`, `escape`, `tab`, `space`, `backspace`, `delete`, `insert`, `home`, `end`, `pageup`, `pagedown`, `up`, `down`, `left`, `right`, `printscreen`, `f1`–`f24`, `media_play_pause`, `media_next`, `media_previous`, `media_stop`, `volume_up`, `volume_down` and `volume_mute`. Any single character also works. Write `ctrl++` for ctrl and plus.
+DummyDeck doesn't press keys or type into other apps. It only controls apps through their integrations. Pads from earlier versions keep working if they were media or volume keys; other hotkey and text pads ask you to choose a new action.
 
 ## Security Model
 
@@ -175,12 +158,11 @@ DummyDeck is licensed under the **GNU GPL v3** (see `LICENSE`). It started from 
 - `PROTOCOL.md`: WebSocket, REST and UDP wire protocol.
 - `STATUS.md`: current state, known limitations and roadmap.
 - `desktop/dummydeck_server.py`: HTTP + RFC 6455 WebSocket server and REST API.
-- `desktop/actions.py`: cross-platform action executor.
+- `desktop/actions.py`: runs pad actions.
 - `desktop/profiles.py`: profile validation and storage.
 - `desktop/discovery.py`: UDP LAN discovery responder.
 - `desktop/integrations/`: app integrations (OBS, VTube Studio, DummyTuber, DummyPSC, DummyLauncher, Twitch, Discord, GoXLR, Streamer.bot, Home Assistant, music players, Nest Hub).
 - `desktop/dbusproto.py`: standard-library D-Bus client (music players).
-- `desktop/linux_keys.py`, `desktop/mpris.py`: key presses and media keys on Linux.
 - `desktop/wsproto.py`: standard-library WebSocket client and server code.
 - `docs/INTEGRATIONS.md`: setup guide for each app.
 - `desktop/static/index.html`: Config Studio.

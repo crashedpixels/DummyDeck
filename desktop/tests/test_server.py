@@ -544,6 +544,30 @@ class TriggerAndLiveTests(ServerTestCase):
         self.app.combo_pressed("ps+triangle")
         self.assertEqual((await phone.recv())["profile_id"], "second")
 
+    async def test_midi_keys_and_knobs(self) -> None:
+        key, knob = ({"type": "midi", "op": op, "combo": "1/7"} for op in ("key", "knob"))
+        for bad in ({"when": {**key, "combo": ""}}, {"when": knob, "start": {"page": "second"}}):
+            self.assertEqual((await self.put([bad]))[0], 400)
+        self.assertEqual((await self.put([{"when": key, "start": {"page": "second"}}, {"when": knob, "start": {"volume": ""}},
+                                          {"when": knob, "start": {"volume": "Firefox"}}]))[0], 200)
+        phone = await self.authed()
+        self.app.combo_pressed("1/7", "midi", "key")
+        self.assertEqual((await phone.recv())["profile_id"], "second")
+        done = []
+
+        async def execute(action):
+            done.append((action["op"], action["percent"]))
+            await asyncio.sleep(0.01)
+            return srv.ActionResult(True, "")
+
+        self.app.integrations.execute = execute
+        for percent in range(0, 101, 5):  # faster than the sound system
+            self.app.knob_turned("1/7", percent)
+            await asyncio.sleep(0.001)
+        await asyncio.sleep(0.05)
+        self.assertEqual({d for d in done if d[1] == 100}, {("volume_set", 100), ("app_set", 100)})
+        self.assertLess(len(done), 20)
+
     async def test_a_trigger_that_sets_itself_off_is_stopped(self) -> None:
         await self.put([{"when": self.MUTE, "start": {"page": "second"}, "stop": {"page": "default"}}])
         runs = []

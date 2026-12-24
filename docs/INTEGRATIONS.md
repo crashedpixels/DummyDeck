@@ -29,7 +29,8 @@ DummyDeck reconnects by itself whenever an app is closed and opened again.
 | Govee, LIFX | On/off, color, brightness | On |
 | Timer | Countdown, add time | Countdown running |
 | Heart rate (Pulsoid, HypeRate) | Heart rate on the pad and in OBS | Your heart rate is high |
-| This PC | Lock, sleep, keep the screen on, power profile, battery of a headset, mouse or keyboard | Screen kept on, that profile is active, battery low |
+| This PC | Lock, sleep, keep the screen on, Do Not Disturb, temperature, power profile, battery of a headset, mouse or keyboard | Screen kept on, Do Not Disturb on, too hot, that profile is active, battery low |
+| MIDI controllers | Keys and buttons press pads, knobs and sliders set volumes | |
 
 Every on/off action has a **Mode**: `toggle`, `on` or `off`. Use `on`/`off` in multi-step sequences so a step always ends in the same state.
 
@@ -43,6 +44,8 @@ Put a name in braces in a pad's label and it shows the current value, e.g. `Pad 
 | `{viewers}`, `{uptime}` | Viewers, time live (hours:minutes) | Twitch |
 | `{ad}` | Time until the next ad, then how long ads still run | Twitch |
 | `{battery:G_Pro_X}` | Battery of a connected device; the editor lists yours | This PC |
+| `{cpu}`, `{gpu}`, `{ram}` | How busy the processor and graphics card are, memory in use | This PC |
+| `{cpu:temp}`, `{gpu:temp}` | Their temperature in °C | This PC |
 | `{heart}` | Heart rate | Pulsoid or HypeRate |
 | `{timer}`, `{clock}` | Countdown, time of day | Timer |
 | `{voice}` | Voice channel you're in | Discord |
@@ -57,6 +60,8 @@ At the top of **Integrations** you can have a pad pressed, or a page shown, by i
 - **Streaming, recording or virtual camera** in OBS, or **live** on Twitch, or **ads running** there.
 - **Heart rate** goes above a number you choose. For example, press an avatar expression's pad.
 - **Countdown:** press a pad when it ends, e.g. to switch from "Starting soon" to your main scene.
+- **Do Not Disturb** is switched on in DummyDeck.
+- **MIDI key or button, knob or slider**: press or move it, then click **Use the last one**. A knob sets the volume of all sound or of one app.
 - **Controller buttons**, through DummyPSC: hold PS, Create/Share, Options or the touchpad and press another button, or just press the mute button. The game gets those buttons too, and Steam has its own uses for the PS button, so Create or the touchpad may suit you better.
 
 The pads can be on any page. A rule that keeps setting itself off is paused after 8 presses in 20 seconds.
@@ -233,7 +238,12 @@ All three are controlled over your home network, without an account. DummyDeck l
 **Linux** only. It's on from the start and needs no setup or permission.
 - **Keep the screen on** lasts until you switch it off or DummyDeck stops. With **When something happens**, it can follow streaming in OBS.
 - **Battery** shows devices that report it to your desktop: if GNOME or KDE shows its battery, DummyDeck can too. The pad lights up at 20% or less.
+- **Do Not Disturb** works in KDE Plasma and GNOME. Tick **Do Not Disturb while live** to have it follow your stream, as seen by OBS or Twitch.
+- **Temperatures and use** come from the Linux kernel, or from NVIDIA's driver. A **–** means this PC doesn't report that one.
 - **Power profile** needs the desktop's own power mode switch (GNOME and KDE usually have one).
+
+## MIDI controllers
+**Linux** only. Switch it on and plug in the controller; it's found by itself. Then add a rule at the top of **Integrations**, under **When something happens**. Only one program can use a MIDI controller this way at a time, and DummyDeck can't light up its buttons.
 
 ## Nest Hub (Google Cast displays)
 Shows the deck on a Google Nest Hub, Nest Hub Max or other Cast display, so it can sit on your desk in place of a phone. It works without the Android app.
@@ -265,6 +275,7 @@ Every integration is tested automatically against a simulated version of the app
 - **Medium:** Elgato Key Light and WLED. Built from their published interfaces and tested against simulated lights, not real ones.
 - **Medium:** Nanoleaf, Govee and LIFX. Built from their published interfaces and tested against simulated lights, not real ones.
 - **Medium:** Steam. Its library files and running games were simulated; it was not tried with Steam itself.
+- **Medium:** Do Not Disturb, temperatures and MIDI. Tested against simulated desktops, sensors and controllers, not real ones.
 - **Medium:** Nest Hub. DummyDeck's side is tested against a simulated display, and the cast page was checked in a browser at the Nest Hub's 1024×600 size with touch input. A real display, and whether its touch input reaches the page, still need checking.
 - **Lower:** the official GoXLR App. The protocol is reverse-engineered by the community and not documented.
 

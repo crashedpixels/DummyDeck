@@ -35,12 +35,14 @@ VOLUME_COMMANDS = {
     "wpctl": {
         "volume_up": ["set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", "5%+"],
         "volume_down": ["set-volume", "@DEFAULT_AUDIO_SINK@", "5%-"],
+        "volume_set": ["set-volume", "@DEFAULT_AUDIO_SINK@"],
         "volume_mute": ["set-mute", "@DEFAULT_AUDIO_SINK@"],
         "mic_mute": ["set-mute", "@DEFAULT_AUDIO_SOURCE@"],
     },
     "pactl": {
         "volume_up": ["set-sink-volume", "@DEFAULT_SINK@", "+5%"],
         "volume_down": ["set-sink-volume", "@DEFAULT_SINK@", "-5%"],
+        "volume_set": ["set-sink-volume", "@DEFAULT_SINK@"],
         "volume_mute": ["set-sink-mute", "@DEFAULT_SINK@"],
         "mic_mute": ["set-source-mute", "@DEFAULT_SOURCE@"],
     },
@@ -178,6 +180,7 @@ class MusicIntegration(Integration):
         "previous": Op("Previous song"),
         "volume_up": Op("Volume up"),
         "volume_down": Op("Volume down"),
+        "volume_set": Op("Set volume", [Param("percent", "Volume 0-100", kind="number", default=50)]),
         "volume_mute": Op("Mute sound", [MODE_PARAM], stateful=True),
         "app_volume": Op("App louder/quieter", [APP, Param("percent", "Change in percent, e.g. 10 or -10", kind="number", default=10)]),
         "app_set": Op("Set app volume", [APP, Param("percent", "Volume 0-100", kind="number", default=50)]),
@@ -404,6 +407,10 @@ class MusicIntegration(Integration):
         if op in ("volume_up", "volume_down"):
             await ask_sound(VOLUME_COMMANDS, op)
             return ActionResult(True, "Volume up" if op == "volume_up" else "Volume down")
+        if op == "volume_set":
+            percent = max(0, min(100, round(float(a.get("percent", 50)))))
+            await ask_sound(VOLUME_COMMANDS, op, f"{percent}%")
+            return ActionResult(True, f"Volume {percent}%")
         await self._read_mutes()
         if op not in self.muted:
             return ActionResult(False, f"Found no {'microphone' if op == 'mic_mute' else 'sound output'} on this PC")

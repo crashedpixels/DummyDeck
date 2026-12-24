@@ -25,6 +25,7 @@ from .homeassistant import HomeAssistantIntegration
 from .hue import HueIntegration
 from .lan_lights import GoveeIntegration, LIFXIntegration, NanoleafIntegration
 from .lights import KeyLightIntegration, WLEDIntegration
+from .midi import MIDIIntegration
 from .music import MusicIntegration
 from .nesthub import NestHubIntegration
 from .obs import OBSIntegration
@@ -59,6 +60,7 @@ REGISTRY: Dict[str, Type[Integration]] = {
         LIFXIntegration,
         MusicIntegration,
         PCIntegration,
+        MIDIIntegration,
         TimerIntegration,
         PulsoidIntegration,
         HypeRateIntegration,
@@ -83,14 +85,16 @@ class IntegrationManager:
         registry: Optional[Dict[str, Type[Integration]]] = None,
         deck_url: Optional[Callable[[str, str], str]] = None,
         on_game: Optional[Callable[[str, bool], None]] = None,
-        on_combo: Optional[Callable[[str], None]] = None,
+        on_combo: Optional[Callable[..., None]] = None,
+        on_knob: Optional[Callable[[str, int], None]] = None,
     ) -> None:
         self._save = save
         # Builds the browser-deck link a cast display opens: deck_url(device_name, host_override).
         self.deck_url = deck_url or (lambda name, host="": f"http://{host or '127.0.0.1'}:8790/deck")
         self.on_change = on_change
         self.on_game = on_game or (lambda key, started: None)  # DummyLauncher or Steam saw a game start or end
-        self.on_combo = on_combo or (lambda combo: None)  # DummyPSC saw a button combination
+        self.on_combo = on_combo or (lambda combo, app="", op="": None)  # a button combination in DummyPSC, or a MIDI key
+        self.on_knob = on_knob or (lambda control, percent: None)  # a MIDI knob or slider was moved
         self.registry = registry or REGISTRY
         self.instances: Dict[str, Integration] = {
             name: cls(self, dict(settings.get(name, {}))) for name, cls in self.registry.items()
@@ -159,6 +163,10 @@ class IntegrationManager:
     def running_game(self) -> Optional[str]:
         """Its title."""
         return next(filter(None, (i.running_title() for i in self.launchers)), None)
+
+    def is_live(self) -> bool:
+        """Whether OBS or Twitch says you're streaming."""
+        return any(self.button_state({"type": app, "op": op, "mode": "toggle"}) for app, op in (("obs", "stream"), ("twitch", "live")) if app in self.instances)
 
     # ------------------------------------------------------------------ actions
 

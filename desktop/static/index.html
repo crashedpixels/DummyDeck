@@ -369,7 +369,7 @@ const SWATCHES = ["#ef4444", "#f97316", "#f2c21b", "#22c55e", "#14b8a6", "#3b82f
 const APP_LOOK = {
   obs: ["#302e31", "OBS"], vts: ["#e0527f", "VTS"], dummytuber: ["#f2c21b", "DT"], dummypsc: ["#0070d1", "PS"], dummylauncher: ["#1a9fff", "DL"], steam: ["#1b2838", "ST"], twitch: ["#9146ff", "TW"],
   discord: ["#5865f2", "DC"], goxlr: ["#e2483d", "GX"], goxlr_app: ["#3b3f45", "GX"], streamerbot: ["#2f80ed", "SB"], nesthub: ["#4285f4", "NH"], homeassistant: ["#18bcf2", "HA"], music: ["#1db954", "♪"],
-  warudo: ["#7c3aed", "WA"], timer: ["#0d9488", "⏱"], pulsoid: ["#e11d48", "♥"], hyperate: ["#e11d48", "♥"], hue: ["#f59e0b", "HU"], keylight: ["#1f4bd8", "KL"], wled: ["#ff5a1f", "WL"], nanoleaf: ["#59a22f", "NL"], govee: ["#0095d9", "GV"], lifx: ["#7b3fe4", "LX"], pc: ["#64748b", "PC"],
+  warudo: ["#7c3aed", "WA"], timer: ["#0d9488", "⏱"], pulsoid: ["#e11d48", "♥"], hyperate: ["#e11d48", "♥"], hue: ["#f59e0b", "HU"], keylight: ["#1f4bd8", "KL"], wled: ["#ff5a1f", "WL"], nanoleaf: ["#59a22f", "NL"], govee: ["#0095d9", "GV"], lifx: ["#7b3fe4", "LX"], pc: ["#64748b", "PC"], midi: ["#334155", "MI"],
 };
 const TYPE_INFO = {
   none: { label: "", ph: "", hint: "" },
@@ -1145,39 +1145,58 @@ async function renderTriggers() {
   const box = $("triggers");
   let triggers;
   try { triggers = (await api("GET", "/api/triggers")).triggers; } catch (err) { box.textContent = err.message; return; }
-  const whenOf = (t) => (t.when.op === "combo" ? "combo" : JSON.stringify({ type: t.when.type, op: t.when.op }));
+  const MOMENTS = { combo: "dummypsc", key: "midi", knob: "midi" };
+  const whenOf = (t) => (MOMENTS[t.when.op] ? t.when.op : JSON.stringify({ type: t.when.type, op: t.when.op }));
+  let apps = [];
   const store = async () => {
     try { await api("PUT", "/api/triggers", { triggers }); } catch (err) { toast("Not saved: " + err.message, "err"); }
   };
   const draw = () => {
     const whens = integrations.flatMap((i) => Object.entries(i.triggers || {}).map(([op, label]) => [JSON.stringify({ type: i.name, op }), label + (i.enabled ? "" : ` (${i.title} is off)`)]));
     whens.push(["combo", "Controller buttons" + ((byName.dummypsc || {}).enabled ? "" : " (DummyPSC is off)")]);
+    const midiOff = (byName.midi || {}).enabled ? "" : " (MIDI controllers is off)";
+    whens.push(["key", "MIDI key or button" + midiOff], ["knob", "MIDI knob or slider" + midiOff]);
     box.innerHTML = '<h3>When something happens</h3><p class="idesc">Press a pad or show a page by itself, for example to change your avatar\'s expression while you\'re muted.</p><div class="rules">'
       + triggers.map((t, n) => {
-        const when = whenOf(t), combo = when === "combo", [hold, button] = (t.when.combo || "").split("+");
+        const when = whenOf(t), combo = when === "combo", moment = !!MOMENTS[when], midi = moment && !combo, [hold, button] = (t.when.combo || "").split("+");
         return `<div class="rule" data-n="${n}" style="margin-top:14px"><div class="row"><select data-k="when" aria-label="When" style="flex:1">${whens.map(([v, l]) => option(v, l, when)).join("")}</select>
           <button class="btn icon danger" data-del aria-label="Remove"><svg width="16" height="16"><use href="#i-trash"/></svg></button></div>`
           + (combo ? `<div class="row" style="margin-top:8px"><select data-k="hold" aria-label="Hold" style="flex:1">${Object.entries(HOLD).map(([v, l]) => option(v, `Hold ${l}`, hold)).join("")}${option("mute", "Mute button", hold)}</select>
               ${hold === "mute" ? "" : `<select data-k="button" aria-label="Press" style="flex:1">${Object.entries(BUTTONS).map(([v, l]) => option(v, `+ ${l}`, button)).join("")}</select>`}</div>
               <div class="hint">The game gets these buttons too, and Steam has its own uses for the PS button.</div>` : "")
-          + `<label class="f">${combo ? "Do this" : "When it starts"}</label><select data-k="start">${ruleTargets(t.start, [["", "Nothing"]])}</select>`
-          + (combo ? "" : `<label class="f">When it ends</label><select data-k="stop">${ruleTargets(t.stop, [["", "Nothing"]])}</select>`) + "</div>";
-      }).join("") + '</div><div class="row" style="margin-top:14px"><button class="btn" data-add><svg width="16" height="16"><use href="#i-plus"/></svg>Add</button></div>';
+          + (midi ? `<div class="row" style="margin-top:8px"><span style="flex:1">${t.when.combo === "none" ? "Not chosen yet" : `Channel ${esc(t.when.combo.replace("/", when === "key" ? ", note " : ", control "))}`}</span><button class="btn" data-learn>Use the last one I ${when === "key" ? "pressed" : "moved"}</button></div>` : "")
+          + (when === "knob" ? `<label class="f">Volume of</label><input data-volume list="knobApps" placeholder="All sound" value="${esc(t.start ? t.start.volume : "")}">` : `<label class="f">${moment ? "Do this" : "When it starts"}</label><select data-k="start">${ruleTargets(t.start, [["", "Nothing"]])}</select>`)
+          + (moment ? "" : `<label class="f">When it ends</label><select data-k="stop">${ruleTargets(t.stop, [["", "Nothing"]])}</select>`) + "</div>";
+      }).join("") + `</div><datalist id="knobApps">${apps.map((a) => `<option value="${esc(a)}">`).join("")}</datalist>` + '<div class="row" style="margin-top:14px"><button class="btn" data-add><svg width="16" height="16"><use href="#i-plus"/></svg>Add</button></div>';
     box.querySelectorAll(".rule").forEach((el) => {
       const t = triggers[el.dataset.n];
       el.querySelectorAll("select").forEach((s) => (s.onchange = () => {
         const k = s.dataset.k, [hold, button] = (t.when.combo || "").split("+");
         if (k === "start" || k === "stop") t[k] = s.value ? JSON.parse(s.value) : null;
-        else if (k === "when") { t.when = s.value === "combo" ? { type: "dummypsc", op: "combo", combo: "share+triangle" } : JSON.parse(s.value); if (s.value === "combo") t.stop = null; }
+        else if (k === "when") {
+          const was = whenOf(t);
+          t.when = MOMENTS[s.value] ? { type: MOMENTS[s.value], op: s.value, combo: s.value === "combo" ? "share+triangle" : "none" } : JSON.parse(s.value);
+          if (MOMENTS[s.value]) t.stop = null;
+          if (s.value === "knob") t.start = { volume: "" }; else if (was === "knob") t.start = null;
+        }
         else if (k === "hold") t.when.combo = s.value === "mute" ? "mute" : `${s.value}+${button || "triangle"}`;
         else t.when.combo = `${hold}+${s.value}`;
         store(); if (k === "when" || k === "hold") draw();
       }));
+      const learn = el.querySelector("[data-learn]"), volume = el.querySelector("[data-volume]");
+      if (learn) learn.onclick = () => {
+        const last = ((byName.midi || {}).extra || {}).last;
+        if (!last || last.op !== t.when.op) { toast((byName.midi || {}).enabled ? `First ${t.when.op === "key" ? "press a key" : "move a knob"} on your MIDI controller` : "First switch on MIDI controllers below", "err"); return; }
+        t.when.combo = last.combo; store(); draw();
+      };
+      if (volume) volume.onchange = () => { t.start = { volume: volume.value.trim() }; store(); };
       el.querySelector("[data-del]").onclick = () => { triggers.splice(el.dataset.n, 1); store(); draw(); };
     });
     box.querySelector("[data-add]").onclick = () => { triggers.push({ when: { type: "discord", op: "mute" }, start: null, stop: null }); store(); draw(); };
   };
   draw();
+  try { apps = (await api("GET", "/api/integrations/music/options")).options.apps || []; } catch (_) { return; }
+  box.querySelector("#knobApps").innerHTML = apps.map((a) => `<option value="${esc(a)}">`).join("");
 }
 // "When a game starts": what the deck does by itself. Saved right away, unlike the deck's own changes.
 function gameRules() {

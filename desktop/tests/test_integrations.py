@@ -32,6 +32,7 @@ from actions import ActionResult  # noqa: E402
 from fake_hue import FakeBridge  # noqa: E402
 from integrations import IntegrationManager  # noqa: E402
 from integrations import discord as discord_mod  # noqa: E402
+from integrations import midi, sensors  # noqa: E402
 from integrations.dummylauncher import process_start  # noqa: E402
 from integrations.goxlr import apply_patch  # noqa: E402
 
@@ -808,6 +809,96 @@ class PCTests(Base):
             self.assertTrue((await self.mgr.execute(awake)).ok)
             self.assertFalse(self.mgr.button_state(awake))
             await wait_until(lambda: calls[-1] == "closed")  # which ends it
+
+            dnd = {"type": "pc", "op": "dnd", "mode": "toggle"}
+            calls.clear()
+            self.assertTrue((await self.mgr.execute(dnd)).ok)
+            self.assertEqual(calls, [("/org/freedesktop/Notifications", "Inhibit", ["dummydeck", "Switched on in DummyDeck", {}])])
+            self.assertTrue(self.mgr.button_state(dnd))
+            self.assertTrue((await self.mgr.execute(dnd)).ok)
+            self.assertFalse(self.mgr.button_state(dnd))
+            await wait_until(lambda: calls[-1] == "closed")
+            for wanted, start in ((False, True), (True, True)):  # by itself while live, if that's switched on
+                pc.settings["dnd_live"], self.mgr.is_live = wanted, lambda: start
+                pc._was_live = False
+                await pc._follow_stream()
+                self.assertEqual(self.mgr.button_state(dnd), wanted)
+            self.mgr.is_live = lambda: False
+            await pc._follow_stream()
+            self.assertFalse(self.mgr.button_state(dnd))
+            pc.state["load"] = {"cpu": 12, "cpu:temp": 71}
+            self.assertEqual([self.mgr.live_text(t) for t in ("cpu", "cpu:temp", "gpu:temp", "battery:G_Pro_X")], ["12%", "71°", "–", "15%"])
+            hot = {"type": "pc", "op": "heat", "part": "Processor", "limit": 70}
+            self.assertEqual([self.mgr.button_state({**hot, **more}) for more in ({}, {"limit": 90}, {"part": "Graphics card"})], [True, False, None])
+            self.assertEqual((await self.mgr.execute(hot)).message, "Processor: 71 °C")
+
+    async def test_do_not_disturb_in_gnome_is_put_back(self) -> None:
+        tmp = Path(tempfile.mkdtemp())
+        (tmp / "value").write_text("true\n")
+        (tmp / "gsettings").write_text(f'#!/bin/sh\n[ "$1" = get ] && exec cat {tmp}/value\necho "$4" > {tmp}/value\n')
+        (tmp / "gsettings").chmod(0o755)
+        pc = self.mgr.instances["pc"]
+        pc.state["dnd"] = False
+        bus = mock.AsyncMock()
+        bus.call.side_effect = dbusproto.DBusError("no such method")
+        env = {"PATH": f"{tmp}:{os.environ['PATH']}", "XDG_CURRENT_DESKTOP": "ubuntu:GNOME"}
+        with mock.patch.dict(os.environ, env), mock.patch.object(dbusproto.Bus, "connect", mock.AsyncMock(return_value=bus)):
+            self.assertTrue((await pc._do_not_disturb(True)).ok)
+            self.assertEqual((tmp / "value").read_text(), "false\n")
+            await pc.cleanup()
+            self.assertEqual((tmp / "value").read_text(), "true\n")
+            pc.state["dnd"] = False
+            os.environ["XDG_CURRENT_DESKTOP"] = "sway"
+            self.assertIn("KDE Plasma and GNOME", (await pc._do_not_disturb(True)).message)
+
+    def test_sensors(self) -> None:
+        tmp = Path(tempfile.mkdtemp())
+
+        def put(path: str, value: Any) -> None:
+            (tmp / path).parent.mkdir(parents=True, exist_ok=True)
+            (tmp / path).write_text(f"{value}\n")
+
+        put("class/hwmon/hwmon0/name", "nvme")
+        put("class/hwmon/hwmon0/temp1_input", 40000)
+        put("class/hwmon/hwmon1/name", "k10temp")
+        put("class/hwmon/hwmon1/temp1_input", 71600)
+        put("class/hwmon/hwmon1/temp1_label", "Tctl")
+        for card, memory, load in ((0, 512, 1), (1, 16000, 93)):  # the one in the processor, and the real one
+            put(f"class/drm/card{card}/device/mem_info_vram_total", memory)
+            put(f"class/drm/card{card}/device/gpu_busy_percent", load)
+            put(f"class/drm/card{card}/device/hwmon/hwmon9/name", "amdgpu")
+            put(f"class/drm/card{card}/device/hwmon/hwmon9/temp1_input", 60000 + card * 1000)
+        put("class/drm/card1-DP-1/status", "connected")
+        put("meminfo", "MemTotal:  1000 kB\nMemFree: 1 kB\nMemAvailable: 250 kB")
+        put("stat", "cpu 100 0 100 800 0 0 0 0 0 0\ncpu0 1 1 1 1")
+        with mock.patch.multiple(sensors, SYS=tmp, PROC=tmp):
+            s = sensors.Sensors()
+            self.assertNotIn("cpu", s.read())  # needs two looks
+            put("stat", "cpu 130 0 100 870 0 0 0 0 0 0")
+            self.assertEqual(s.read(), {"cpu": 30, "cpu:temp": 72, "gpu": 93, "gpu:temp": 61, "ram": 75})
+
+
+class MIDITests(Base):
+    async def test_keys_and_knobs(self) -> None:
+        self.assertEqual(midi.Parser().feed(b"\x01\x90\x24\x7f\xf8\x24\x00\xf0\x01\x02\xf7\xb1\x07\x40\xc0\x05"),
+                         [(0x90, 0x24, 0x7F), (0x90, 0x24, 0), (0xB1, 7, 0x40), (0xC0, 5)])
+        tmp = Path(tempfile.mkdtemp())
+        os.mkfifo(tmp / "midiC2D0")
+        cable = os.open(tmp / "midiC2D0", os.O_RDWR)
+        (tmp / "card2").mkdir()
+        (tmp / "card2" / "id").write_text("nanoKONTROL2\n")
+        keys, knobs = [], []
+        self.mgr.on_combo, self.mgr.on_knob = lambda *a: keys.append(a), lambda *a: knobs.append(a)
+        with mock.patch.multiple(midi, SND=tmp, CARDS=tmp, LOOK_SECONDS=0.02):
+            inst = await self.enable("midi")
+            await wait_until(lambda: inst.status_message == "nanoKONTROL2")
+            os.write(cable, b"\x90\x24\x7f\x80\x24\x00\xb0\x07\x01\x07\x40\x07\x7f")
+            await wait_until(lambda: knobs)
+            self.assertEqual((keys, knobs), ([("1/36", "midi", "key")], [("1/7", 100)]))
+            self.assertEqual(inst.describe()["extra"]["last"], {"op": "knob", "combo": "1/7"})
+            (tmp / "midiC2D0").unlink()
+            os.close(cable)
+            await wait_until(lambda: "No MIDI" in inst.status_message)
 
 
 class LightTests(Base):

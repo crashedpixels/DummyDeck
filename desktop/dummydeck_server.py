@@ -178,6 +178,9 @@ MAX_LIVE_TEXT = 60
 LIVE_TOKEN_RE = re.compile(r"\{([a-z]+(?::[\w.]+)?)\}")
 
 
+PRESSED = {"combo", "key", "knob"}  # things that happen in a moment, with nothing to end them
+
+
 def clean_target(value: Any, may_go_back: bool = False) -> Optional[Dict[str, Any]]:
     """What a rule does: null, {"page": id}, {"page": id, "button": id} or {"back": true}."""
     if value is None:
@@ -194,7 +197,8 @@ def clean_triggers(raw: Any) -> List[Dict[str, Any]]:
     """Check the triggers Config Studio sends: {"when": {"type", "op"}, "start": target, "stop": target}.
 
     `when` is something an app reports, such as {"type": "discord", "op": "mute"}, or a button combination:
-    {"type": "dummypsc", "op": "combo", "combo": "ps+triangle"}.
+    {"type": "dummypsc", "op": "combo", "combo": "ps+triangle"}, or something on a MIDI controller:
+    {"type": "midi", "op": "key" or "knob", "combo": "1/36"} (channel/number). A knob sets a volume: {"volume": app, or "" for all sound}.
     """
     if not isinstance(raw, list) or len(raw) > MAX_RULES:
         raise ValueError(f"triggers must be a list of at most {MAX_RULES}")
@@ -204,8 +208,14 @@ def clean_triggers(raw: Any) -> List[Dict[str, Any]]:
         if not isinstance(when, dict) or not when.get("type") or not when.get("op"):
             raise ValueError("A trigger needs something to react to")
         clean = {k: str(when[k]).strip().lower() for k in ("type", "op", "combo") if when.get(k)}
-        if clean["op"] == "combo" and not clean.get("combo"):
-            raise ValueError("Choose the buttons for the combination")
+        if clean["op"] in PRESSED and not clean.get("combo"):
+            raise ValueError("Choose the buttons for the combination" if clean["op"] == "combo" else "Move the key or knob first")
+        if clean["op"] == "knob":
+            start = item.get("start")
+            if start is not None and not (isinstance(start, dict) and isinstance(start.get("volume"), str)):
+                raise ValueError("A knob can only set a volume")
+            triggers.append({"when": clean, "start": start and {"volume": start["volume"].strip()}, "stop": None})
+            continue
         triggers.append({"when": clean, "start": clean_target(item.get("start")), "stop": clean_target(item.get("stop"))})
     return triggers
 
@@ -293,9 +303,11 @@ class DummyDeckServer:
             deck_url=self.cast_deck_url,
             on_game=self.game_changed,
             on_combo=self.combo_pressed,
+            on_knob=self.knob_turned,
         )
         self._trigger_states: Dict[str, bool] = {}  # what each trigger's app last reported
         self._trigger_presses: Dict[str, List[float]] = {}
+        self._volumes: Dict[str, int] = {}  # what a knob asks for, by app, while it's being set
         self._live_images: Dict[str, bytes] = {}  # covers and the like: in memory only, newest last
         self._game_lock = asyncio.Lock()  # a game's end waits until its start is dealt with
         self._tasks: Set[asyncio.Task] = set()
@@ -556,7 +568,7 @@ class DummyDeckServer:
 
     def _check_triggers(self) -> None:
         """Run the triggers of apps that just reported a change."""
-        apps = {json.dumps(t["when"], sort_keys=True): t["when"] for t in self.config.get("triggers") or [] if t["when"]["op"] != "combo"}
+        apps = {json.dumps(t["when"], sort_keys=True): t["when"] for t in self.config.get("triggers") or [] if t["when"]["op"] not in PRESSED}
         for key, when in apps.items():
             state = self.integrations.button_state(when)
             if state is None:
@@ -565,8 +577,30 @@ class DummyDeckServer:
             if before is not None and before != state:  # the first report is just how things are
                 self._fire(when, "start" if state else "stop")
 
-    def combo_pressed(self, combo: str) -> None:
-        self._fire({"type": "dummypsc", "op": "combo", "combo": combo}, "start")
+    def combo_pressed(self, combo: str, app: str = "dummypsc", op: str = "combo") -> None:
+        self._fire({"type": app, "op": op, "combo": combo}, "start")
+
+    def knob_turned(self, control: str, percent: int) -> None:
+        for trigger in self.config.get("triggers") or []:
+            if trigger["when"] == {"type": "midi", "op": "knob", "combo": control} and trigger["start"]:
+                app = trigger["start"]["volume"]
+                waiting = app in self._volumes
+                self._volumes[app] = percent
+                if not waiting:
+                    self._start(self._set_volume(app))
+
+    async def _set_volume(self, app: str) -> None:
+        """A knob turns faster than the sound system reacts, so only set where it is by now."""
+        done = None
+        action = {"type": "music", "op": "app_set", "app": app} if app else {"type": "music", "op": "volume_set"}
+        try:
+            while (percent := self._volumes[app]) != done:
+                res = await self.integrations.execute({**action, "percent": percent})
+                if not res.ok:
+                    log.warning("Volume knob: %s", res.message)
+                done = percent
+        finally:
+            del self._volumes[app]
 
     def _fire(self, when: Dict[str, Any], which: str) -> None:
         for trigger in self.config.get("triggers") or []:
@@ -578,7 +612,7 @@ class DummyDeckServer:
         now = time.monotonic()
         presses = [t for t in self._trigger_presses.get(name, []) if now - t < TRIGGER_WINDOW_S]
         self._trigger_presses[name] = presses
-        if when["op"] != "combo" and len(presses) >= TRIGGER_LIMIT:
+        if when["op"] not in PRESSED and len(presses) >= TRIGGER_LIMIT:
             log.warning("Trigger %s runs too often: does its pad set it off again? Skipped", name)
             return
         presses.append(now)

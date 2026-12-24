@@ -39,7 +39,8 @@ Integrations are set up in Config Studio → Integrations. The setup guide is [`
 | Elgato Key Light | HTTP on the light | On/off, brightness, warmth | ✅ | Medium (simulated light) |
 | WLED | HTTP on the light | On/off, color, brightness, presets | ✅ | Medium (simulated light) |
 | Timer | Built in | Countdown, add time | ✅ | High |
-| This PC | logind, power profiles and screen saver over D-Bus (Linux) | Lock, sleep, keep the screen on, power profile | ✅ | Medium (real D-Bus, simulated services) |
+| This PC | logind, power profiles and screen saver over D-Bus (Linux) | Lock, sleep, keep the screen on, Do Not Disturb, temperatures, power profile | ✅ | Medium (real D-Bus, simulated services) |
+| MIDI controllers | ALSA raw MIDI (Linux) | Keys press pads, knobs set volumes | ✅ | Medium (simulated controller) |
 | Nest Hub (Cast displays) | Google Cast + DashCast (pychromecast) | Shows the deck on the display; Cast deck on/off | ✅ casting | Medium (touch pass-through unverified) |
 
 ---

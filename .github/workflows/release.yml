@@ -203,7 +203,10 @@ jobs:
             printf '\n' >> notes.md
             cat "packaging/release-notes/$tag.md" >> notes.md
           fi
-          if ! gh release view "$tag" > /dev/null 2>&1; then
+          if body=$(gh release view "$tag" --json body --jq .body 2>/dev/null); then
+            # Published from GitHub's page: fill in the description only if it was left empty
+            [ -n "$body" ] || gh release edit "$tag" --notes-file notes.md
+          else
             gh release create "$tag" --verify-tag --title "DummyDeck $VERSION" --notes-file notes.md
           fi
           gh release upload "$tag" out/* --clobber

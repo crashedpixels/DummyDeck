@@ -33,6 +33,9 @@ to move to a new key.
    git push origin main v1.7.1
    ```
 
+   Or publish a release with that new tag from GitHub's **Releases** page. Leave its description empty and
+   the workflow fills it in; a description you write yourself is kept.
+
 The workflow refuses a tag that doesn't match the version in the code.
 
 To try the build without releasing: **Actions → Release → Run workflow** with **release_tag** left empty. The files are kept as the run's artifacts.

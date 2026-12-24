@@ -35,6 +35,10 @@ class DummyTuberIntegration(Integration):
         "frame": Op("Camera", [Param("name", "Show", choices=["face", "upper", "full"], default="upper")]),
         "motion": Op("Motion", [Param("name", "Motion", options="motions")]),
         "controller": Op("Hold your controller (needs DummyPSC)", [MODE_PARAM], stateful=True),
+        "look": Op("Change the look of the held controller", [
+            Param("what", "What", choices=["controller", "hands", "skin", "size"], default="controller"),
+            Param("to", "To (e.g. xbox, human, alien green, huge, or random)", default="random"), SECONDS_PARAM], stateful=True),
+        "look_reset": Op("Look back to normal"),
         "background": Op("Background", [Param("mode", "Background", options="backgrounds")]),
         "rule": Op("Run rule", [Param("name", "Rule", options="rules")]),
         "lighting": Op("Lighting (3D models)", [Param("preset", "Preset", options="lighting")]),
@@ -71,6 +75,7 @@ class DummyTuberIntegration(Integration):
             if not data.get("ok", True):
                 raise IntegrationError(data.get("error", "DummyTuber returned an error"))
             new = {k: data.get(k, []) for k in ("active", *OPTION_KEYS)}
+            new["looks"] = data.get("looks") or {}
             new["controller"] = data.get("controller")  # None: from before it could hold one
             if first:
                 self.set_status("connected")
@@ -86,6 +91,9 @@ class DummyTuberIntegration(Integration):
             return str(action.get("name", "")).lower() in {str(n).lower() for n in self.state.get("active", [])}
         if action.get("op") == "controller":
             return self.state.get("controller")
+        if action.get("op") == "look" and self.state:
+            now, to = self.state.get("looks", {}).get(action.get("what")), str(action.get("to") or "random").strip().lower()
+            return bool(now) and to in ("random", now)
         return None
 
     async def execute_op(self, op: str, a: Dict[str, Any]) -> ActionResult:
@@ -94,6 +102,8 @@ class DummyTuberIntegration(Integration):
             body.update(name=a["name"], mode=a.get("mode", "toggle"))
         elif op == "controller":
             body["mode"] = a.get("mode", "toggle")
+        elif op == "look":
+            body.update(what=a.get("what", "controller"), to=str(a.get("to") or "random"))
         elif op in {"reaction", "motion", "rule"}:
             body["name"] = a["name"]
         elif op == "throw":
@@ -111,18 +121,18 @@ class DummyTuberIntegration(Integration):
         elif op == "discord_post":
             body["text"] = a.get("text", "")
             body["snapshot"] = str(a.get("snapshot", "no")).lower() in {"yes", "true", "1"}
-        if op in {"expression", "param"} and str(a.get("seconds") or "").strip():
+        if op in {"expression", "param", "look"} and str(a.get("seconds") or "").strip():
             body["seconds"] = float(a["seconds"])
         data = await self._call("POST", "/api/action", body)
         if not data.get("ok"):
             return ActionResult(False, f"DummyTuber: {data.get('error', 'failed')}")
         if op == "snapshot":
             return ActionResult(True, "Picture updated", image=base64.b64decode(data.get("png") or ""))
-        if op in {"expression", "clear_expressions", "rule", "controller"}:
+        if op in {"expression", "clear_expressions", "rule", "controller", "look", "look_reset"}:
             # These can change what pads show. Refresh right away so the button lights up without waiting for the poll.
             try:
                 state = await self._call("GET", "/api/state")
-                self.state.update(active=state.get("active", []), controller=state.get("controller"))
+                self.state.update(active=state.get("active", []), controller=state.get("controller"), looks=state.get("looks") or {})
                 self.changed()
             except Exception:
                 pass

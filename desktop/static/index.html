@@ -1002,7 +1002,7 @@ function setIntegrations(list) {
   integrations = list;
   byName = Object.fromEntries(list.map((i) => [i.name, i]));
   const current = $("f-type").value;
-  $("app-types").innerHTML = list.map((i) => `<option value="${esc(i.name)}">${esc(i.title)}${i.status === "connected" ? "" : i.enabled ? " (not connected)" : " (off)"}</option>`).join("");
+  $("app-types").innerHTML = list.filter((i) => Object.keys(i.ops).length).map((i) => `<option value="${esc(i.name)}">${esc(i.title)}${i.status === "connected" ? "" : i.enabled ? " (not connected)" : " (off)"}</option>`).join("");
   if (current) $("f-type").value = current;
   $("int-count").textContent = list.filter((i) => i.status === "connected").length;
   if (!$("int-view").hidden) renderIntegrations();

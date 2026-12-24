@@ -443,6 +443,11 @@ class DummyTuberTests(Base):
         self.assertTrue(self.mgr.button_state(hold))
         await self.mgr.execute({"type": "dummytuber", "op": "clear_expressions"})
         self.assertFalse(self.mgr.button_state(happy))  # refreshed immediately
+        held["looks"] = {"skin": "alien green"}
+        green = {"type": "dummytuber", "op": "look", "what": "skin", "to": "Alien green", "seconds": 60}
+        await self.mgr.execute(green)
+        self.assertEqual(calls[-1], {"type": "look", "what": "skin", "to": "Alien green", "seconds": 60.0})
+        self.assertEqual([self.mgr.button_state({**green, **more}) for more in ({}, {"to": "random"}, {"to": "blue"}, {"what": "size"})], [True, True, False, False])
 
 
 class DummyPSCTests(Base):

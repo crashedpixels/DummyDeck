@@ -16,10 +16,10 @@
   };
   const OPTIONS = {
     obs: { scenes: ["Main", "BRB", "Camera Only", "Starting Soon"], inputs: ["Mic/Aux", "Desktop Audio"], sources: ["Webcam", "Chat Box", "Alerts"], media: ["Alerts"], texts: ["Chat Box"], filtered: ["Webcam"], filters: ["Blur"] },
-    vts: { hotkeys: ["Wave", "Blush", "Spin"], expressions: ["Smile.exp3.json", "Angry.exp3.json"], models: ["CrashDummyVillain"], items: ["b_woozy.png"], effects: ["Raid"] }, music: { sounds: ["airhorn.wav"] },
+    vts: { hotkeys: ["Wave", "Blush", "Spin"], expressions: ["Smile.exp3.json", "Angry.exp3.json"], models: ["CrashDummyVillain"], items: ["b_woozy.png"], effects: ["Raid"] }, music: { sounds: ["airhorn.wav"], apps: ["Running game", "Discord", "Spotify"] },
     dummytuber: { expressions: ["Angry", "Shocked", "SmugWink"], reactions: ["bonk", "nod", "shake", "wave", "laugh", "spin_eyes"], motions: ["tour", "sway", "look", "talk", "stop"], backgrounds: ["color", "green", "magenta", "checker"],
       rules: ["Raid!", "Big cheer"], params: ["ParamAngleX", "ParamMouthForm"], lighting: ["Studio"] },
-    dummylauncher: { games: ["Portal"] },
+    dummylauncher: { games: ["Portal"] }, steam: { games: ["Hades"] }, nanoleaf: { lights: ["Shapes"], effects: ["Northern Lights"] }, govee: { lights: ["H6076 1A2B"] }, lifx: { lights: ["Lamp"] }, pc: { devices: ["Headset"] },
     homeassistant: { switchable: ["light.studio", "switch.fan"], lights: ["light.studio"], runnable: ["scene.streaming", "script.raid"] },
     keylight: { lights: ["Key Light Left", "Key Light Right"] }, wled: { lights: ["Desk strip"], presets: ["Raid", "Calm"] },
     goxlr: { profiles: ["Default", "Gaming", "Podcast"], mic_profiles: ["SM7B", "Broadcast"] },
@@ -91,7 +91,7 @@
       case "cycle": return run(((a.steps || [])[0] || {}).action || {});
       case "multi": { for (const s of a.steps || []) run(s); return { ok: true, message: `Ran ${(a.steps || []).length} steps` }; }
       case "none": return { ok: false, message: "Choose an action for this pad" };
-      case "music": case "homeassistant": case "timer": case "warudo": case "pulsoid": case "hyperate": case "hue": case "keylight": case "wled": case "pc": return { ok: true, message: "Done (demo)" };
+      case "music": case "homeassistant": case "timer": case "warudo": case "pulsoid": case "hyperate": case "hue": case "keylight": case "wled": case "nanoleaf": case "govee": case "lifx": case "steam": case "pc": return { ok: true, message: "Done (demo)" };
       case "url": return { ok: true, message: `Opened ${a.value} (demo)` };
       default: return { ok: true, message: `${a.type}: ${a.op || ""} (demo)` };
     }

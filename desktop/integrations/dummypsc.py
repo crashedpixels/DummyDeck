@@ -44,6 +44,7 @@ class DummyPSCIntegration(Integration):
         "battery": Op("Battery level (lights up when low)", stateful=True),
         "lightbar": Op("Lightbar color", [Param("color", "Color, e.g. #ff8800 (empty: the game picks)", optional=True)], stateful=True),
         "flash": Op("Flash lightbar", [Param("color", "Color, e.g. #ff8800"), Param("seconds", "Seconds", kind="number", default=3)]),
+        "buzz": Op("Rumble now", [Param("strength", "Strength 1-100", kind="number", default=60), Param("seconds", "Seconds (up to 10)", kind="number", default=0.6)]),
         "brightness": Op("Lightbar brightness", [Param("percent", "Percent (0-100)", kind="number", default=25)]),
         "output_mode": Op("Controller type", [Param("target", "Games see", choices=["sony", "xbox"], default="sony")], stateful=True),
         "rumble": Op("Rumble on/off", [MODE_PARAM], stateful=True),
@@ -174,6 +175,10 @@ class DummyPSCIntegration(Integration):
             seconds = max(0.2, min(FLASH_MAX_SECONDS, float(a.get("seconds") or 3)))
             await self._start_flash(color, seconds)
             return ActionResult(True, f"Lightbar {color} for {seconds:g} s")
+        if op == "buzz":
+            strength, seconds = max(1, min(100, int(float(a.get("strength") or 60)))), max(0.1, min(10.0, float(a.get("seconds") or 0.6)))
+            data = await self._call("POST", "/api/effect", {"rumble": strength, "seconds": seconds})
+            return ActionResult(bool(data.get("ok")), str(data.get("message") or "Rumble"))
         if op == "brightness":
             percent = max(0, min(100, int(float(a.get("percent", 25)))))
             await self._configure(lightbar_brightness_pct=percent)

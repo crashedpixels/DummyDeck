@@ -8,9 +8,11 @@ Client ID into DummyDeck and press "Sign in".
 from __future__ import annotations
 
 import asyncio
+import math
 import re
 import time
-from typing import Any, Dict, List, Optional, Set
+from datetime import datetime
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from actions import ActionResult
 
@@ -29,6 +31,8 @@ SCOPES = [
     "channel:manage:predictions",
     "moderator:manage:announcements",
     "moderator:manage:shield_mode",
+    "channel:read:ads",
+    "channel:manage:ads",
 ]
 NEEDS = {  # added later: earlier sign-ins lack these
     "poll": "channel:manage:polls",
@@ -37,8 +41,10 @@ NEEDS = {  # added later: earlier sign-ins lack these
     "prediction_end": "channel:manage:predictions",
     "announce": "moderator:manage:announcements",
     "shield": "moderator:manage:shield_mode",
+    "ad_snooze": "channel:manage:ads",
 }
 POLL_SECONDS = 30
+AD_SECONDS_FROM = 600  # the countdown shows seconds for the last ten minutes
 CHAT_MODES = {
     "emote_mode": "Emote-only",
     "follower_mode": "Followers-only",
@@ -46,6 +52,16 @@ CHAT_MODES = {
     "subscriber_mode": "Subscribers-only",
     "unique_chat_mode": "Unique chat",
 }
+
+
+def moment(value: Any) -> float:
+    """A time from Twitch's ad schedule, which has been both a number and text. 0 when empty."""
+    if isinstance(value, (int, float)):
+        return float(value)
+    try:
+        return datetime.fromisoformat(str(value).replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return float(value) if str(value).isdigit() else 0.0
 
 
 class TwitchIntegration(CodeSignIn):
@@ -64,6 +80,7 @@ class TwitchIntegration(CodeSignIn):
         "category": Op("Set category", [Param("category", "Category (game name)")]),
         "category_game": Op("Set category to the running game", [Param("fallback", "When no game runs", default="Just Chatting", optional=True)]),
         "ad": Op("Run ad", [Param("length", "Length (seconds)", choices=["30", "60", "90", "120", "150", "180"], default="30")]),
+        "ad_snooze": Op("Delay next ad 5 minutes (lights up during ads)", stateful=True),
         "raid": Op("Raid", [Param("channel", "Channel to raid")]),
         "shoutout": Op("Shoutout", [Param("channel", "Channel")]),
         "chat_mode": Op("Chat mode", [Param("chat_mode", "Mode", choices=list(CHAT_MODES), default="emote_mode"), MODE_PARAM], stateful=True),
@@ -82,8 +99,8 @@ class TwitchIntegration(CodeSignIn):
         "live": Op("On-air light (shows when live)", stateful=True),
     }
 
-    live = {"viewers": "Twitch viewers", "uptime": "Time live on Twitch"}
-    triggers = {"live": "Live on Twitch"}
+    live = {"viewers": "Twitch viewers", "uptime": "Time live on Twitch", "ad": "Time until the next Twitch ad"}
+    triggers = {"live": "Live on Twitch", "ad_snooze": "Ads running on Twitch"}
 
     SERVICE = "Twitch"
     AUTH_URL = "https://id.twitch.tv/oauth2"
@@ -98,6 +115,7 @@ class TwitchIntegration(CodeSignIn):
         self.user_id = ""
         self.expires_at = 0.0
         self.scopes: List[str] = []
+        self._ticker: Optional[asyncio.Task] = None
 
     async def _validate(self) -> None:
         for attempt in range(2):
@@ -129,12 +147,52 @@ class TwitchIntegration(CodeSignIn):
     async def session(self) -> None:
         await self._validate()
         self.set_status("connected", f"Signed in as {self.login_name}")
+        self._ticker = asyncio.get_running_loop().create_task(self._tick())
         while True:
             if self.expires_at - time.time() < 300:
                 await self._refresh()
                 await self._validate()
             await self._poll()
             await asyncio.sleep(POLL_SECONDS)
+
+    async def cleanup(self) -> None:
+        if self._ticker is not None:
+            self._ticker.cancel()
+            self._ticker = None
+        await super().cleanup()
+
+    async def _tick(self) -> None:
+        """Keep the ad countdown moving between polls."""
+        shown: Optional[Tuple[Optional[str], bool]] = None
+        while True:
+            now = (self.ad_text(), self._ad_left() > 0)
+            if now != shown:
+                shown = now
+                self.changed()
+            await asyncio.sleep(1)
+
+    def _ad_left(self) -> float:
+        """Seconds until the ads that run now are over."""
+        ads = self.state.get("ads") or {}
+        now = time.time()
+        for start in (ads.get("last", 0), ads.get("next", 0)):
+            if self.state.get("live") and start and start <= now < start + ads["duration"]:
+                return start + ads["duration"] - now
+        return 0
+
+    def ad_text(self) -> Optional[str]:
+        left = math.ceil(self._ad_left())
+        if left:
+            return f"Ad {left // 60}:{left % 60:02}"
+        start = (self.state.get("ads") or {}).get("next", 0)
+        left = math.ceil(start - time.time())
+        if not self.state.get("live") or left <= 0:
+            return None
+        return f"{left // 60}:{left % 60:02}" if left < AD_SECONDS_FROM else f"{left // 60} min"
+
+    async def _ad_schedule(self) -> Dict[str, Any]:
+        row = ((await self.api("GET", "/channels/ads", {"broadcaster_id": self.user_id}) or {}).get("data") or [{}])[0]
+        return {"next": moment(row.get("next_ad_at")), "last": moment(row.get("last_ad_at")), "duration": int(row.get("duration") or 0)}
 
     async def _poll(self) -> None:
         new: Dict[str, Any] = {}
@@ -155,6 +213,14 @@ class TwitchIntegration(CodeSignIn):
                 new["shield"] = row.get("is_active")
             except IntegrationError as exc:
                 self.log.debug("shield mode: %s", exc)
+        if new["live"] and "channel:read:ads" in self.scopes:
+            try:
+                new["ads"] = await self._ad_schedule()
+            except IntegrationError as exc:  # only Affiliates and Partners have ads
+                self.log.debug("ad schedule: %s", exc)
+            old = self.state.get("ads") or {}
+            if "ads" in new and old.get("last", 0) > new["ads"]["last"]:  # Twitch doesn't list the one just started yet
+                new["ads"].update(last=old["last"], duration=old["duration"])
         if new != self.state:
             self.state = new
             self.changed()
@@ -164,6 +230,8 @@ class TwitchIntegration(CodeSignIn):
             return None
         if action.get("op") == "live":
             return self.state.get("live")
+        if action.get("op") == "ad_snooze":
+            return self._ad_left() > 0
         if action.get("op") == "shield":
             return self.state.get("shield")
         if action.get("op") == "chat_mode":
@@ -171,7 +239,7 @@ class TwitchIntegration(CodeSignIn):
         return None
 
     def live_value(self, token: str) -> Optional[str]:
-        value = self.state.get(token)
+        value = self.ad_text() if token == "ad" else self.state.get(token)
         return None if value is None else str(value)
 
     async def _category_for(self, title: str) -> Dict[str, Any]:
@@ -283,14 +351,24 @@ class TwitchIntegration(CodeSignIn):
             await self.api("PATCH", "/channels", {"broadcaster_id": me}, {"game_id": rows[0]["id"]})
             return ActionResult(True, f"Category: {rows[0].get('name')}")
         if op == "category_game":
-            title = self.manager.instances["dummylauncher"].running_title() or str(a.get("fallback") or "").strip()
+            title = self.manager.running_game() or str(a.get("fallback") or "").strip()
             if not title:
                 return ActionResult(True, "No game is running: category unchanged")
             category = await self._category_for(title)
             await self.api("PATCH", "/channels", {"broadcaster_id": me}, {"game_id": category["id"]})
             return ActionResult(True, f"Category: {category['name']}")
+        if op == "ad_snooze":
+            data = await self.api("POST", "/channels/ads/schedule/snooze", {"broadcaster_id": me})
+            row = ((data or {}).get("data") or [{}])[0]
+            if self.state.get("ads") and row.get("next_ad_at"):
+                self.state["ads"]["next"] = moment(row["next_ad_at"])
+                self.changed()
+            return ActionResult(True, f"Next ad delayed, {row.get('snooze_count', 0)} delays left")
         if op == "ad":
-            await self.api("POST", "/channels/commercial", body={"broadcaster_id": me, "length": int(a.get("length", 30))})
+            length = int(a.get("length", 30))
+            await self.api("POST", "/channels/commercial", body={"broadcaster_id": me, "length": length})
+            self.state["ads"] = {"next": 0, **(self.state.get("ads") or {}), "last": time.time(), "duration": length}
+            self.changed()
             return ActionResult(True, "Ad started")
         if op == "raid":
             target = await self._user_id(a["channel"])

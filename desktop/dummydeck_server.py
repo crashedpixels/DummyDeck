@@ -592,9 +592,8 @@ class DummyDeckServer:
 
     def _game_rule(self, key: str) -> Optional[Dict[str, Any]]:
         """The rule for this game, or else the one for any game."""
-        launcher = self.integrations.instances["dummylauncher"]
         rules = self.config.get("game_rules") or []
-        return next((r for r in rules if r["game"] != "*" and launcher.find(r["game"]) == key), None) or next(
+        return next((r for r in rules if r["game"] != "*" and any(i.find(r["game"]) == key for i in self.integrations.launchers)), None) or next(
             (r for r in rules if r["game"] == "*"), None)
 
     async def _apply_game_rule(self, key: str, started: bool) -> None:
@@ -604,7 +603,7 @@ class DummyDeckServer:
             if not target:
                 return
             if target.get("back"):
-                if not self.integrations.instances["dummylauncher"].state.get("running"):  # not while another game runs
+                if not self.integrations.running_game():  # not while another game runs
                     await self._leave_game_page()
                 return
             phones = [c for c in self.clients if c.authenticated and c.kind == "phone"]

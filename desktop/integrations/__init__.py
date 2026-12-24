@@ -18,15 +18,18 @@ from .discord import DiscordIntegration
 from .dummylauncher import DummyLauncherIntegration
 from .dummypsc import DummyPSCIntegration
 from .dummytuber import DummyTuberIntegration
+from .games import GameLauncher
 from .goxlr import GoXLRAppIntegration, GoXLRUtilityIntegration
 from .heartrate import HypeRateIntegration, PulsoidIntegration
 from .homeassistant import HomeAssistantIntegration
 from .hue import HueIntegration
+from .lan_lights import GoveeIntegration, LIFXIntegration, NanoleafIntegration
 from .lights import KeyLightIntegration, WLEDIntegration
 from .music import MusicIntegration
 from .nesthub import NestHubIntegration
 from .obs import OBSIntegration
 from .pc import PCIntegration
+from .steam import SteamIntegration
 from .streamerbot import StreamerBotIntegration
 from .timer import TimerIntegration
 from .twitch import TwitchIntegration
@@ -44,12 +47,16 @@ REGISTRY: Dict[str, Type[Integration]] = {
         DummyTuberIntegration,
         DummyPSCIntegration,
         DummyLauncherIntegration,
+        SteamIntegration,
         TwitchIntegration,
         DiscordIntegration,
         HomeAssistantIntegration,
         HueIntegration,
         KeyLightIntegration,
         WLEDIntegration,
+        NanoleafIntegration,
+        GoveeIntegration,
+        LIFXIntegration,
         MusicIntegration,
         PCIntegration,
         TimerIntegration,
@@ -82,7 +89,7 @@ class IntegrationManager:
         # Builds the browser-deck link a cast display opens: deck_url(device_name, host_override).
         self.deck_url = deck_url or (lambda name, host="": f"http://{host or '127.0.0.1'}:8790/deck")
         self.on_change = on_change
-        self.on_game = on_game or (lambda key, started: None)  # DummyLauncher saw a game start or end
+        self.on_game = on_game or (lambda key, started: None)  # DummyLauncher or Steam saw a game start or end
         self.on_combo = on_combo or (lambda combo: None)  # DummyPSC saw a button combination
         self.registry = registry or REGISTRY
         self.instances: Dict[str, Integration] = {
@@ -142,6 +149,16 @@ class IntegrationManager:
         if inst is None:
             raise KeyError(name)
         return inst
+
+    # ------------------------------------------------------------------ games
+
+    @property
+    def launchers(self) -> List[GameLauncher]:
+        return [i for i in self.instances.values() if isinstance(i, GameLauncher)]
+
+    def running_game(self) -> Optional[str]:
+        """Its title."""
+        return next(filter(None, (i.running_title() for i in self.launchers)), None)
 
     # ------------------------------------------------------------------ actions
 

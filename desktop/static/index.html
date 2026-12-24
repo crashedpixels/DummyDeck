@@ -367,9 +367,9 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const SWATCHES = ["#ef4444", "#f97316", "#f2c21b", "#22c55e", "#14b8a6", "#3b82f6", "#6366f1", "#a855f7", "#ec4899", "#475569"];
 const APP_LOOK = {
-  obs: ["#302e31", "OBS"], vts: ["#e0527f", "VTS"], dummytuber: ["#f2c21b", "DT"], dummypsc: ["#0070d1", "PS"], dummylauncher: ["#1a9fff", "DL"], twitch: ["#9146ff", "TW"],
+  obs: ["#302e31", "OBS"], vts: ["#e0527f", "VTS"], dummytuber: ["#f2c21b", "DT"], dummypsc: ["#0070d1", "PS"], dummylauncher: ["#1a9fff", "DL"], steam: ["#1b2838", "ST"], twitch: ["#9146ff", "TW"],
   discord: ["#5865f2", "DC"], goxlr: ["#e2483d", "GX"], goxlr_app: ["#3b3f45", "GX"], streamerbot: ["#2f80ed", "SB"], nesthub: ["#4285f4", "NH"], homeassistant: ["#18bcf2", "HA"], music: ["#1db954", "♪"],
-  warudo: ["#7c3aed", "WA"], timer: ["#0d9488", "⏱"], pulsoid: ["#e11d48", "♥"], hyperate: ["#e11d48", "♥"], hue: ["#f59e0b", "HU"], keylight: ["#1f4bd8", "KL"], wled: ["#ff5a1f", "WL"], pc: ["#64748b", "PC"],
+  warudo: ["#7c3aed", "WA"], timer: ["#0d9488", "⏱"], pulsoid: ["#e11d48", "♥"], hyperate: ["#e11d48", "♥"], hue: ["#f59e0b", "HU"], keylight: ["#1f4bd8", "KL"], wled: ["#ff5a1f", "WL"], nanoleaf: ["#59a22f", "NL"], govee: ["#0095d9", "GV"], lifx: ["#7b3fe4", "LX"], pc: ["#64748b", "PC"],
 };
 const TYPE_INFO = {
   none: { label: "", ph: "", hint: "" },
@@ -831,7 +831,7 @@ function goLivePad() {
   const steps = [];
   if ((byName.twitch || {}).enabled) steps.push({ type: "twitch", op: "category_game", fallback: "Just Chatting", optional: true });
   if ((byName.dummytuber || {}).enabled) steps.push({ type: "dummytuber", op: "clear_expressions", optional: true }, { type: "dummytuber", op: "center", optional: true });
-  for (const l of ["hue", "keylight", "wled"]) if ((byName[l] || {}).enabled) steps.push({ type: l, op: "switch", mode: "on", optional: true });
+  for (const l of ["hue", "keylight", "wled", "nanoleaf", "govee", "lifx"]) if ((byName[l] || {}).enabled) steps.push({ type: l, op: "switch", mode: "on", optional: true });
   steps.push({ type: "obs", op: "stream", mode: "on" });
   const btn = selected(true);
   setAction(btn, { type: "multi", steps });
@@ -1122,7 +1122,8 @@ function card(i) {
   updateCardTo(c, i);
   c.querySelector('[data-act="save"]').onclick = () => saveInt(c, i);
   c.querySelector("[data-enabled]").onchange = () => saveInt(c, i);
-  if (i.name === "dummylauncher" && i.enabled) c.appendChild(gameRules());
+  // one editor for both launchers
+  if (i.enabled && i.name === ((byName.dummylauncher || {}).enabled ? "dummylauncher" : "steam")) c.appendChild(gameRules());
   c.querySelectorAll('[data-act="login"],[data-act="logout"]').forEach((b) => (b.onclick = () => login(c, i, b.dataset.act)));
   return c;
 }
@@ -1208,7 +1209,7 @@ function gameRules() {
     rules.push({ game: free || "*", start: null, stop: { back: true } }); store(); draw();
   };
   (async () => {
-    try { rules = (await api("GET", "/api/game-rules")).rules; games = (await appOptions("dummylauncher")).games || []; draw(); }
+    try { rules = (await api("GET", "/api/game-rules")).rules; games = [...new Set((await Promise.all(["dummylauncher", "steam"].map(appOptions))).flatMap((o) => o.games || []))]; draw(); }
     catch (err) { list.textContent = err.message; }
   })();
   return box;

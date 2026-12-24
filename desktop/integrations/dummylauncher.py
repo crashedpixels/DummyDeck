@@ -12,13 +12,13 @@ import json
 import os
 import subprocess
 import tempfile
-from collections import Counter
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from actions import ActionResult
 
-from .base import Integration, IntegrationError, Op, Param
+from .base import IntegrationError
+from .games import GameLauncher, unique_names
 
 POLL_SECONDS = 2.0
 START_CHECK_SECONDS = 2.0  # a launch that fails does so quickly, e.g. when Proton is missing
@@ -59,31 +59,16 @@ def running_games() -> List[str]:
 
 
 def game_names(library: Dict[str, Any]) -> Dict[str, str]:
-    """Library key -> the name pads use. Games with the same title get their store added."""
-    games = {k: str(v.get("title") or k) for k, v in library.items() if isinstance(v, dict)}
-    seen = Counter(t.lower() for t in games.values())
-    return {k: t if seen[t.lower()] == 1 else f"{t} ({k})" for k, t in games.items()}
+    return unique_names({k: str(v.get("title") or k) for k, v in library.items() if isinstance(v, dict)})
 
 
-class DummyLauncherIntegration(Integration):
+class DummyLauncherIntegration(GameLauncher):
     name = "dummylauncher"
     title = "DummyLauncher"
     description = "Start games from your DummyLauncher library. Open DummyLauncher once first, on this PC."
-    ops = {"launch": Op("Start game", [Param("game", "Game", options="games")], stateful=True)}
-    live = {"game": "Running game"}
-
-    def running_title(self) -> Optional[str]:
-        running = self.state.get("running") or []
-        return self.state["games"].get(running[-1], running[-1]) if running else None
-
-    def live_value(self, token: str) -> Optional[str]:
-        return self.running_title()
-
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self._running: Dict[str, subprocess.Popen] = {}  # games started from here
-        self._announced: Optional[set] = None  # games on_game was told about; None until the first look
-        self._last_seen: set = set()
 
     @staticmethod
     def _command() -> List[str]:
@@ -108,40 +93,12 @@ class DummyLauncherIntegration(Integration):
             self.state = new
             self.changed()
 
-    def _announce(self) -> None:
-        """Report games that started or ended. One that fails right away is not worth switching pages for."""
-        now = set(self.state["running"])
-        if self._announced is None:
-            self._announced = set(now)  # running before we looked
-        for key in sorted((now & self._last_seen) - self._announced):
-            self._announced.add(key)
-            self.manager.on_game(key, True)
-        for key in sorted(self._announced - now):
-            self._announced.discard(key)
-            self.manager.on_game(key, False)
-        self._last_seen = now
-
-    async def stop(self) -> None:
-        await super().stop()
-        self._announced, self._last_seen = None, set()
-
     async def session(self) -> None:
         while True:
             self._refresh()
             self._announce()
             self.set_status("connected")
             await asyncio.sleep(POLL_SECONDS)
-
-    def find(self, wanted: Any) -> Optional[str]:
-        wanted = str(wanted or "").strip()
-        games = self.state.get("games", {})
-        if wanted in games:
-            return wanted
-        return next((k for k, name in games.items() if name.lower() == wanted.lower()), None)
-
-    def is_active(self, action: Dict[str, Any]) -> Optional[bool]:
-        key = self.find(action.get("game"))
-        return None if key is None else key in self.state["running"]
 
     async def execute_op(self, op: str, a: Dict[str, Any]) -> ActionResult:
         self._refresh()
@@ -166,6 +123,3 @@ class DummyLauncherIntegration(Integration):
                 self._refresh()
                 return ActionResult(False, f"{name} did not start: {lines[-1][:160] if lines else f'exit code {proc.returncode}'}")
         return ActionResult(True, f"Starting {name}")
-
-    async def options(self) -> Dict[str, List[str]]:
-        return {"games": sorted(self.state.get("games", {}).values(), key=str.lower)}

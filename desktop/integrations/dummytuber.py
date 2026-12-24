@@ -19,7 +19,7 @@ OPTION_KEYS = ("expressions", "reactions", "motions", "backgrounds", "rules", "p
 class DummyTuberIntegration(Integration):
     name = "dummytuber"
     title = "DummyTuber"
-    description = "Expressions, reactions, throwing things, motions, backgrounds, lighting and rules. In DummyTuber: Stream integrations > Control API."
+    description = "Expressions, reactions, throwing things, motions, the controller in its hands, backgrounds, lighting and rules. In DummyTuber: Stream integrations > Control API."
     fields = [
         Field("host", "Host", "127.0.0.1"),
         Field("port", "Port", 18765, "number"),
@@ -34,6 +34,7 @@ class DummyTuberIntegration(Integration):
             Param("how", "How", choices=["throw", "drop"], default="throw")]),
         "frame": Op("Camera", [Param("name", "Show", choices=["face", "upper", "full"], default="upper")]),
         "motion": Op("Motion", [Param("name", "Motion", options="motions")]),
+        "controller": Op("Hold your controller (needs DummyPSC)", [MODE_PARAM], stateful=True),
         "background": Op("Background", [Param("mode", "Background", options="backgrounds")]),
         "rule": Op("Run rule", [Param("name", "Rule", options="rules")]),
         "lighting": Op("Lighting (3D models)", [Param("preset", "Preset", options="lighting")]),
@@ -70,6 +71,7 @@ class DummyTuberIntegration(Integration):
             if not data.get("ok", True):
                 raise IntegrationError(data.get("error", "DummyTuber returned an error"))
             new = {k: data.get(k, []) for k in ("active", *OPTION_KEYS)}
+            new["controller"] = data.get("controller")  # None: from before it could hold one
             if first:
                 self.set_status("connected")
                 first = False
@@ -82,12 +84,16 @@ class DummyTuberIntegration(Integration):
         if action.get("op") == "expression" and self.state:
             # DummyTuber ignores case in names, so a pad set to "angry" must light up for "Angry".
             return str(action.get("name", "")).lower() in {str(n).lower() for n in self.state.get("active", [])}
+        if action.get("op") == "controller":
+            return self.state.get("controller")
         return None
 
     async def execute_op(self, op: str, a: Dict[str, Any]) -> ActionResult:
         body: Dict[str, Any] = {"type": op}
         if op == "expression":
             body.update(name=a["name"], mode=a.get("mode", "toggle"))
+        elif op == "controller":
+            body["mode"] = a.get("mode", "toggle")
         elif op in {"reaction", "motion", "rule"}:
             body["name"] = a["name"]
         elif op == "throw":
@@ -112,11 +118,11 @@ class DummyTuberIntegration(Integration):
             return ActionResult(False, f"DummyTuber: {data.get('error', 'failed')}")
         if op == "snapshot":
             return ActionResult(True, "Picture updated", image=base64.b64decode(data.get("png") or ""))
-        if op in {"expression", "clear_expressions", "rule"}:
-            # These can change expressions. Refresh right away so the button lights up without waiting for the poll.
+        if op in {"expression", "clear_expressions", "rule", "controller"}:
+            # These can change what pads show. Refresh right away so the button lights up without waiting for the poll.
             try:
                 state = await self._call("GET", "/api/state")
-                self.state["active"] = state.get("active", [])
+                self.state.update(active=state.get("active", []), controller=state.get("controller"))
                 self.changed()
             except Exception:
                 pass

@@ -11,10 +11,11 @@ DummyDeck reconnects by itself whenever an app is closed and opened again.
 | OBS Studio | Switch scene, mute/unmute audio, set volume, show/hide source, filter on/off, play or stop media, change text, save a screenshot, record, chapter marks, pause, stream, replay buffer, save replay, virtual cam, studio-mode transition | Scene is live, source muted or visible, filter on, recording, streaming… |
 | VTube Studio | Trigger hotkey, expression on/off, load model, show/hide an item, visual effects preset, color the model, move, resize or rotate it | Expression active, model loaded, item shown, effects on |
 | Warudo | Run a blueprint | — |
-| DummyTuber | Expression (optionally for some seconds), clear, reaction, throw or drop emoji and chat emotes on the avatar, camera (face, upper body, full), motion, background, lighting, hold or release a parameter, run rule, avatar picture on the pad, re-center, show/hide UI, post to Discord | Expression active |
-| DummyPSC | Battery level, lightbar color, flash the lightbar, brightness, controller type (Sony/Xbox), rumble, motion sensors, turn off when idle, hide the real controller, turn the controller off | Battery low, that color or type is set, switch is on |
+| DummyTuber | Expression (optionally for some seconds), clear, reaction, throw or drop emoji and chat emotes on the avatar, camera (face, upper body, full), motion, background, lighting, hold or release a parameter, run rule, avatar picture on the pad, hold your controller, re-center, show/hide UI, post to Discord | Expression active, holding the controller |
+| DummyPSC | Battery level, lightbar color, flash the lightbar, rumble now, brightness, controller type (Sony/Xbox), rumble, motion sensors, turn off when idle, hide the real controller, turn the controller off | Battery low, that color or type is set, switch is on |
 | DummyLauncher | Start a game from your library | The game is running, however it was started |
-| Twitch | Clip, marker, chat message, title, category (also the running game's), ad, raid, shoutout, chat modes, polls, predictions, announcements, Shield Mode, on-air light | Live, chat mode or Shield Mode on |
+| Steam | Start an installed game | The game is running, however it was started |
+| Twitch | Clip, marker, chat message, title, category (also the running game's), ad, delay the next ad, raid, shoutout, chat modes, polls, predictions, announcements, Shield Mode, on-air light | Live, ads running, chat mode or Shield Mode on |
 | Discord | Mute, deafen, push-to-talk mode, mic and output volume, join or leave a voice channel, in-call light | Muted, deafened, PTT, in that channel, in a call on any of your devices |
 | GoXLR Utility | Fader mute, mic (cough) mute, effects (FX, megaphone, robot, hard tune), profile, mic profile, volume | Muted, effect on, profile loaded |
 | GoXLR App (official) | Load profile, routing table | (it doesn't report its state) |
@@ -24,9 +25,11 @@ DummyDeck reconnects by itself whenever an app is closed and opened again.
 | Philips Hue | On/off, color, brightness, warmth, brighter/dimmer, scene, flash | Lights on, scene active |
 | Elgato Key Light | On/off, brightness, warmth, brighter/dimmer | On |
 | WLED | On/off, color, brightness, load a preset | On, that preset is loaded |
+| Nanoleaf | On/off, color, brightness, show an effect | On, that effect shows |
+| Govee, LIFX | On/off, color, brightness | On |
 | Timer | Countdown, add time | Countdown running |
 | Heart rate (Pulsoid, HypeRate) | Heart rate on the pad and in OBS | Your heart rate is high |
-| This PC | Lock, sleep, keep the screen on, power profile | Screen kept on, that profile is active |
+| This PC | Lock, sleep, keep the screen on, power profile, battery of a headset, mouse or keyboard | Screen kept on, that profile is active, battery low |
 
 Every on/off action has a **Mode**: `toggle`, `on` or `off`. Use `on`/`off` in multi-step sequences so a step always ends in the same state.
 
@@ -36,8 +39,10 @@ Put a name in braces in a pad's label and it shows the current value, e.g. `Pad 
 | Write | Shows | From |
 |---|---|---|
 | `{battery}` | Controller battery, ⚡ while charging | DummyPSC |
-| `{game}` | Running game | DummyLauncher |
+| `{game}` | Running game | DummyLauncher or Steam |
 | `{viewers}`, `{uptime}` | Viewers, time live (hours:minutes) | Twitch |
+| `{ad}` | Time until the next ad, then how long ads still run | Twitch |
+| `{battery:G_Pro_X}` | Battery of a connected device; the editor lists yours | This PC |
 | `{heart}` | Heart rate | Pulsoid or HypeRate |
 | `{timer}`, `{clock}` | Countdown, time of day | Timer |
 | `{voice}` | Voice channel you're in | Discord |
@@ -49,7 +54,7 @@ Put a name in braces in a pad's label and it shows the current value, e.g. `Pad 
 At the top of **Integrations** you can have a pad pressed, or a page shown, by itself:
 - **Discord:** muted, deafened, in a call. For example, press an avatar expression's pad (Mode **on**) when you mute, and the same expression with Mode **off** when you unmute.
 - **Microphone or sound muted on this PC** (in every app), through Music and volume.
-- **Streaming, recording or virtual camera** in OBS, or **live** on Twitch.
+- **Streaming, recording or virtual camera** in OBS, or **live** on Twitch, or **ads running** there.
 - **Heart rate** goes above a number you choose. For example, press an avatar expression's pad.
 - **Countdown:** press a pad when it ends, e.g. to switch from "Starting soon" to your main scene.
 - **Controller buttons**, through DummyPSC: hold PS, Create/Share, Options or the touchpad and press another button, or just press the mute button. The game gets those buttons too, and Steam has its own uses for the PS button, so Create or the touchpad may suit you better.
@@ -57,7 +62,7 @@ At the top of **Integrations** you can have a pad pressed, or a page shown, by i
 The pads can be on any page. A rule that keeps setting itself off is paused after 8 presses in 20 seconds.
 
 ## Go live
-In the pad editor, choose **Go live (ready-made sequence)** as the action. It makes a sequence from the apps you've switched on: set the Twitch category to the running game (or Just Chatting), clear the avatar's expressions and re-center it, switch on your Hue lights, Key Lights and WLED, then start streaming in OBS. Only the stream has to work; the other steps may fail. OBS itself must already be open.
+In the pad editor, choose **Go live (ready-made sequence)** as the action. It makes a sequence from the apps you've switched on: set the Twitch category to the running game (or Just Chatting), clear the avatar's expressions and re-center it, switch on your lights (Hue, Key Lights, WLED, Nanoleaf, Govee, LIFX), then start streaming in OBS. Only the stream has to work; the other steps may fail. OBS itself must already be open.
 
 ---
 
@@ -99,6 +104,8 @@ To set it up by hand: in DummyTuber, turn on **Stream integrations → Control A
 
 **Avatar pictures:** in the pad editor, **Avatar picture** takes a picture of your avatar as it looks now, e.g. with the expression the pad switches on. The action **Avatar picture on this pad** takes a new one on each press. As the last step of a sequence, put a delay of about 500 ms before it so the expression has time to show.
 
+**Hold your controller** puts a controller that moves with yours in the avatar's hands. DummyPSC must be running too.
+
 ## DummyPSC
 Open the psctrl app on this PC and leave it open or in the tray (from 0.4 on, it only runs while the app does; **Start at Login** is in its tray menu). Then enable the integration. The default port is 8741.
 
@@ -112,6 +119,11 @@ Open DummyLauncher once on this PC so DummyDeck can find it, then enable the int
 
 **When a game starts or ends** (on the DummyLauncher card under Integrations): pick a game, or "Any other game", and what happens when it starts and ends. DummyDeck can show a page on every phone, or press a pad, e.g. one that changes your avatar's expression. **Go back to the page from before** leaves phones alone if someone has moved to another page in the meantime. This works however you start the game: from a pad, DummyLauncher's window, Steam or the app menu. DummyDeck notices within about 4 seconds, and ignores games that were already running when it started.
 
+## Steam
+Switch it on; there's nothing to set up. It lists the games installed in Steam (the normal version and the Flatpak) and notices when one runs, however you started it. The rules under **When a game starts or ends**, `{game}` and Twitch's **Set category to the running game** work for both Steam and DummyLauncher. With both switched on, the rules are on the DummyLauncher card.
+
+Non-Steam games you added to Steam yourself aren't included.
+
 ## Twitch
 Twitch requires each tool to have an "application". It's free and takes about two minutes:
 1. Go to https://dev.twitch.tv/console/apps and click **Register Your Application**.
@@ -120,9 +132,10 @@ Twitch requires each tool to have an "application". It's free and takes about tw
 4. In DummyDeck: paste the Client ID, enable, **Save & Connect**, then press **Sign in**.
 5. The card shows a code. Open the link (twitch.tv/activate), enter the code and approve.
 
-DummyDeck asks for these permissions: clips, stream markers, title/category, ads, raids, chat messages, shoutouts, chat settings, polls, predictions, announcements and Shield Mode. It refreshes its sign-in by itself. Use **Sign out** to revoke it.
+DummyDeck asks for these permissions: clips, stream markers, title/category, ads, raids, chat messages, shoutouts, chat settings, polls, predictions, announcements, Shield Mode and the ad schedule. It refreshes its sign-in by itself. Use **Sign out** to revoke it.
 
-- **Signed in before polls and predictions were added?** Press **Sign out**, then **Sign in** once, so Twitch can allow the new actions. The others keep working without it.
+- **Ads:** put `{ad}` in a pad's label for a countdown to the next automatic ad. **Delay next ad** moves it back 5 minutes, as often as Twitch allows. This needs an Affiliate or Partner channel.
+- **Signed in before polls, predictions or the ad countdown were added?** Press **Sign out**, then **Sign in** once, so Twitch can allow the new actions. The others keep working without it.
 - **Polls and predictions** need an Affiliate or Partner channel. Separate the answers with `/`, e.g. `Win / Lose`.
 
 ## YouTube
@@ -175,6 +188,8 @@ Works with Spotify, browsers and most other players on **Linux**. It's on from t
 
 **Mute microphone** mutes your default microphone for every app at once, and lights up however it was muted. To mute only one app, use its own mute (Discord, OBS).
 
+**One app's volume:** **App louder/quieter**, **Set app volume** and **Mute app** change just that app, e.g. Discord or your browser. An app is only listed while it plays sound. **Running game** is whichever game runs now, if Steam or DummyLauncher started it.
+
 **Soundboard:** put `.wav`, `.ogg`, `.flac` or `.mp3` files in the **Sounds folder** (`Music/Soundboard` in your home folder unless you change it), then choose **Play sound** on a pad. They play on this PC's default output; for viewers to hear them, OBS must capture that (Desktop Audio).
 
 ## Timer
@@ -208,9 +223,16 @@ Switch the integration on. DummyDeck looks for lights on your network by itself.
 
 Leave **Light** empty on a pad to control all of them. The lights answer anyone on your home network and have no password of their own.
 
+## Nanoleaf, Govee and LIFX
+All three are controlled over your home network, without an account. DummyDeck looks for them by itself; otherwise enter the address from the light's app or your router.
+- **Nanoleaf:** press **Sign in**, then hold the power button on the lights for 5-7 seconds until they flash. **Effects** are the ones saved on the lights. Works with the panels (Shapes, Canvas, Lines, Elements, Light Panels), not with Essentials bulbs and strips.
+- **Govee:** in the Govee Home app, open the light's settings and switch on **LAN Control**. Lights without that switch can't be controlled this way. They're listed by model and the end of their hardware address, because Govee doesn't pass on the name you gave them. Only one program on this PC can control Govee lights this way at a time.
+- **LIFX:** nothing to set up.
+
 ## This PC
 **Linux** only. It's on from the start and needs no setup or permission.
 - **Keep the screen on** lasts until you switch it off or DummyDeck stops. With **When something happens**, it can follow streaming in OBS.
+- **Battery** shows devices that report it to your desktop: if GNOME or KDE shows its battery, DummyDeck can too. The pad lights up at 20% or less.
 - **Power profile** needs the desktop's own power mode switch (GNOME and KDE usually have one).
 
 ## Nest Hub (Google Cast displays)
@@ -241,6 +263,8 @@ Every integration is tested automatically against a simulated version of the app
 - **Lower:** HypeRate. Its message format comes from search excerpts of its documentation, and it was tested against a simulated one.
 - **Lower:** Warudo. The message format comes from its community's guides, and it was not tried with Warudo itself.
 - **Medium:** Elgato Key Light and WLED. Built from their published interfaces and tested against simulated lights, not real ones.
+- **Medium:** Nanoleaf, Govee and LIFX. Built from their published interfaces and tested against simulated lights, not real ones.
+- **Medium:** Steam. Its library files and running games were simulated; it was not tried with Steam itself.
 - **Medium:** Nest Hub. DummyDeck's side is tested against a simulated display, and the cast page was checked in a browser at the Nest Hub's 1024×600 size with touch input. A real display, and whether its touch input reaches the page, still need checking.
 - **Lower:** the official GoXLR App. The protocol is reverse-engineered by the community and not documented.
 

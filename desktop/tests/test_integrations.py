@@ -16,8 +16,10 @@ import struct
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import urllib.parse
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, List
 
@@ -385,12 +387,13 @@ class DummyTuberTests(Base):
     async def test_state_actions_and_token(self) -> None:
         active: List[str] = []
         calls = []
+        held: Dict[str, Any] = {}
 
         def state(h, body, q):
             if h.headers.get("X-DummyTuber-Token") != "sekrit":
                 return 401, {"ok": False, "error": "Token required"}
             return 200, {"ok": True, "expressions": ["happy", "sad"], "active": active, "reactions": ["bonk"],
-                         "motions": ["sway", "stop"], "params": ["ParamAngleX"], "backgrounds": ["green"], "rules": ["Raid!"]}
+                         "motions": ["sway", "stop"], "params": ["ParamAngleX"], "backgrounds": ["green"], "rules": ["Raid!"], **held}
 
         def action(h, body, q):
             if h.headers.get("X-DummyTuber-Token") != "sekrit":
@@ -403,6 +406,8 @@ class DummyTuberTests(Base):
                     active.append(body["name"])
             elif body["type"] == "clear_expressions":
                 active.clear()
+            elif body["type"] == "controller":
+                held["controller"] = True
             return 200, {"ok": True, "message": f"did {body['type']}"}
 
         srv, url = http_fake({("GET", "/api/state"): state, ("POST", "/api/action"): action})
@@ -430,6 +435,11 @@ class DummyTuberTests(Base):
         self.assertEqual(calls[3], {"type": "param", "id": "ParamAngleX", "value": 10.0, "seconds": 2.0})
         options = await dt.options()
         self.assertEqual((options["reactions"], options["rules"], options["lighting"]), (["bonk"], ["Raid!"], []))
+        hold = {"type": "dummytuber", "op": "controller"}
+        self.assertIsNone(self.mgr.button_state(hold))  # a DummyTuber that can't do it yet
+        await self.mgr.execute(hold)
+        self.assertEqual(calls[4], {"type": "controller", "mode": "toggle"})
+        self.assertTrue(self.mgr.button_state(hold))
         await self.mgr.execute({"type": "dummytuber", "op": "clear_expressions"})
         self.assertFalse(self.mgr.button_state(happy))  # refreshed immediately
 
@@ -439,6 +449,7 @@ class DummyPSCTests(Base):
         config = {"output_mode": "sony", "lightbar_color": "#112233", "suppress_rumble": False, "low_battery_threshold_pct": 20}
         telemetry = {"battery_pct": 15, "charging": False}
         extra: Dict[str, Any] = {"hide_error": None}
+        effects: List[Any] = []
 
         def status(h, body, q):
             return 200, {"controller": {"name": "DualSense"}, "telemetry": telemetry, "config": dict(config), **extra}
@@ -456,7 +467,8 @@ class DummyPSCTests(Base):
                 threading.Event().wait(1)
             return 200, {"seq": int(q.get("after", 7)), "combos": []}
 
-        srv, _ = http_fake({("GET", "/api/status"): status, ("POST", "/api/config"): update, ("GET", "/api/combos"): combos})
+        srv, _ = http_fake({("GET", "/api/status"): status, ("POST", "/api/config"): update, ("GET", "/api/combos"): combos,
+                            ("POST", "/api/effect"): lambda h, b, q: (effects.append(b), (200, {"ok": True, "message": "Rumbling"}))[1]})
         self.servers.append(srv)
         pressed: List[str] = []
         self.mgr.on_combo = pressed.append
@@ -483,6 +495,9 @@ class DummyPSCTests(Base):
         self.assertFalse((await self.mgr.execute(pad("lightbar", color="red"))).ok)
         res = await self.mgr.execute(pad("output_mode", target="bad"))
         self.assertIn("must be", res.message)
+
+        self.assertEqual((await self.mgr.execute(pad("buzz", strength=500, seconds=1))).message, "Rumbling")
+        self.assertEqual(effects, [{"rumble": 100, "seconds": 1.0}])
 
         # Two overlapping flashes still end on the color from before the first.
         await self.mgr.execute(pad("flash", color="#ff0000", seconds=5))
@@ -696,7 +711,7 @@ class MusicTests(Base):
         player.chmod(0o755)
         horn = {"type": "music", "op": "sound", "file": "horn.wav", "volume": 50}
         with mock.patch.dict(os.environ, {"PATH": f"{tmp}:{os.environ['PATH']}"}):
-            self.assertEqual(await music.options(), {"sounds": ["horn.wav"]})
+            self.assertEqual(await music.options(), {"sounds": ["horn.wav"], "apps": ["Running game"]})
             self.assertEqual((await self.mgr.execute(horn)).message, "Playing horn")
             self.assertFalse((await self.mgr.execute({**horn, "file": "../secret.wav"})).ok)
         self.assertEqual((tmp / "played").read_text(), f"--volume=0.50 {(tmp / 'sounds' / 'horn.wav').resolve()}\n")
@@ -728,6 +743,8 @@ class PCTests(Base):
         tmp = Path(tempfile.mkdtemp())
         calls: List[Any] = []
         conns: List[Any] = []
+        level = [54.6]
+        mouse, charger = "/org/freedesktop/UPower/devices/mouse_1", "/org/freedesktop/UPower/devices/line"
 
         async def on_client(reader, writer):
             try:
@@ -745,9 +762,14 @@ class PCTests(Base):
                         continue
                     elif member == "Get":
                         answer = ("v", (("s", "balanced"),))
+                    elif member == "EnumerateDevices":
+                        answer = ("ao", ([mouse, charger],))
+                    elif member == "GetAll":
+                        answer = ("a{sv}", ({"Type": ("u", 5), "Model": ("s", "G Pro (X)"), "Percentage": ("d", level[0]), "State": ("u", 2)}
+                                            if msg.fields["path"] == mouse else {"Type": ("u", 1)},))
                     elif member == "Inhibit":
                         answer = ("u", (7,))
-                    if member not in {"Hello", "AddMatch", "Get"}:
+                    if member not in {"Hello", "AddMatch", "Get", "EnumerateDevices", "GetAll"}:
                         calls.append((msg.fields["path"], member, msg.body))
                     writer.write(dbusproto.encode(dbusproto.REPLY, 1, answer[0], answer[1], reply_to=msg.serial))
             except (EOFError, ConnectionError):
@@ -768,6 +790,15 @@ class PCTests(Base):
             conns[0].write(dbusproto.encode(dbusproto.SIGNAL, 2, "sa{sv}as", ("net.hadess.PowerProfiles", {"ActiveProfile": ("s", "balanced")}, []),
                                             path="/net/hadess/PowerProfiles", interface="i", member="PropertiesChanged"))
             await wait_until(lambda: self.mgr.button_state(fast) is False)  # changed in the desktop's own menu
+            pad = {"type": "pc", "op": "battery", "device": "G Pro (X)"}
+            self.assertEqual(await pc.options(), {"devices": ["G Pro (X)"]})
+            self.assertEqual((self.mgr.live_text("battery:G_Pro_X"), self.mgr.button_state(pad)), ("55%", False))
+            self.assertEqual((await self.mgr.execute(pad)).message, "G Pro (X): 55%")
+            level[0] = 15.0
+            conns[0].write(dbusproto.encode(dbusproto.SIGNAL, 3, "sa{sv}as", ("org.freedesktop.UPower.Device", {}, []),
+                                            path=mouse, interface="i", member="PropertiesChanged"))
+            await wait_until(lambda: self.mgr.button_state(pad) is True)
+            self.assertIsNone(self.mgr.button_state({**pad, "device": "Headset"}))
             await self.mgr.execute({"type": "pc", "op": "lock"})
             await self.mgr.execute({"type": "pc", "op": "sleep"})
             self.assertEqual([c[1:] for c in calls], [("Lock", []), ("Suspend", [False])])
@@ -848,6 +879,204 @@ class LightTests(Base):
         target = transport.get_extra_info("sockname")
         self.assertEqual(await find_devices("_wled._tcp", 0.2, target), ["127.0.0.1"])
         self.assertEqual(await find_devices("_elg._tcp", 0.2, target), [])
+
+
+    async def test_nanoleaf(self) -> None:
+        state = {"on": {"value": False}}
+        effects = {"select": "Calm", "effectsList": ["Calm", "Raid"]}
+        presses, puts = [403, 200], []
+
+        def put(h, body, q):
+            puts.append(body)
+            (effects if "select" in body else state).update(body)
+            return 204, None
+
+        srv, url = http_fake({
+            ("POST", "/api/v1/new"): lambda h, b, q: (code := presses.pop(0), {"auth_token": "k1"} if code == 200 else None),
+            ("GET", "/api/v1/k1/"): lambda h, b, q: (200, {"name": "Wall", "state": state, "effects": effects}),
+            ("PUT", "/api/v1/k1/state"): put, ("PUT", "/api/v1/k1/effects"): put,
+        })
+        self.servers.append(srv)
+        nl = await self.enable("nanoleaf", addresses=url[7:])
+        await wait_until(lambda: "Sign in" in nl.status_message)
+        await nl.login()
+        self.assertEqual(nl.status, "waiting")
+        await wait_until(lambda: nl.connected)
+        self.assertEqual(self.saved["nanoleaf"]["tokens"], {url[7:]: "k1"})
+        self.assertNotIn("k1", json.dumps(nl.describe()))
+        self.assertEqual(await nl.options(), {"lights": ["Wall"], "effects": ["Calm", "Raid"]})
+        self.assertTrue((await self.mgr.execute({"type": "nanoleaf", "op": "set", "color": "#0000ff", "brightness": 40})).ok)
+        self.assertEqual(puts.pop(), {"hue": {"value": 240}, "sat": {"value": 100}, "brightness": {"value": 40}, "on": {"value": True}})
+        raid = {"type": "nanoleaf", "op": "effect", "effect": "Raid"}
+        self.assertFalse(self.mgr.button_state(raid))
+        self.assertTrue((await self.mgr.execute(raid)).ok)
+        self.assertTrue(self.mgr.button_state(raid))
+        self.assertFalse((await self.mgr.execute({**raid, "effect": "Gone"})).ok)
+
+    async def udp_light(self, answer):
+        class Light(asyncio.DatagramProtocol):
+            def connection_made(self, transport):
+                self.transport = transport
+
+            def datagram_received(self, data, addr):
+                for reply in answer(data):
+                    self.transport.sendto(reply, (addr[0], addr[1]))
+
+        transport, _ = await asyncio.get_running_loop().create_datagram_endpoint(Light, ("127.0.0.1", 0))
+        self.addCleanup(transport.close)
+        return transport.get_extra_info("sockname")
+
+    async def test_govee(self) -> None:
+        light = {"onOff": 0, "brightness": 50, "color": {"r": 1, "g": 2, "b": 3}, "colorTemInKelvin": 0}
+
+        def answer(data):
+            msg = json.loads(data)["msg"]
+            cmd, body = msg["cmd"], msg["data"]
+            if cmd == "scan":
+                return [b"junk", json.dumps({"msg": {"cmd": "scan", "data": {"ip": "127.0.0.1", "device": "AA:BB:1F:80", "sku": "H6076"}}}).encode()]
+            if cmd == "devStatus":
+                return [json.dumps({"msg": {"cmd": cmd, "data": light}}).encode()]
+            light.update({"turn": {"onOff": body.get("value")}, "brightness": {"brightness": body.get("value")}, "colorwc": {"color": body.get("color")}}[cmd])
+            return []
+
+        where = await self.udp_light(answer)
+        govee = self.mgr.instances["govee"]
+        govee.listen_port, govee.scan_target, govee.control_port = 0, where, where[1]
+        await self.enable("govee")
+        await wait_until(lambda: govee.connected)
+        self.assertEqual(await govee.options(), {"lights": ["H6076 1F80"]})
+        pad = {"type": "govee", "op": "switch"}
+        self.assertFalse(self.mgr.button_state(pad))
+        self.assertTrue((await self.mgr.execute(pad)).ok)
+        self.assertTrue(self.mgr.button_state(pad))
+        self.assertTrue((await self.mgr.execute({"type": "govee", "op": "set", "color": "ff8000", "brightness": 100})).ok)
+        self.assertEqual((light["color"], light["brightness"]), ({"r": 255, "g": 128, "b": 0}, 100))
+        self.assertFalse((await self.mgr.execute({"type": "govee", "op": "set", "color": "red"})).ok)
+
+    async def test_lifx(self) -> None:
+        light = {"color": (100, 200, 30000, 3500), "power": 0}
+
+        def answer(data):
+            size, flags, source = struct.unpack_from("<HHI", data)
+            self.assertEqual((size, flags & 0xFFF, len(data[36:]) + 36), (len(data), 1024, size))
+            kind, body = struct.unpack_from("<H", data, 32)[0], data[36:]
+
+            def reply(kind, body):
+                return struct.pack("<HHI24xH2x", 36 + len(body), 0x1400, source, kind) + body
+
+            if kind == 2:
+                return [reply(3, struct.pack("<BI", 1, 56700))]
+            if kind == 101:
+                return [reply(107, struct.pack("<HHHHhH32sQ", *light["color"], 0, light["power"], b"Lamp", 0))]
+            if kind == 102:
+                light["color"] = struct.unpack("<xHHHHI", body)[:4]
+            elif kind == 117:
+                light["power"] = struct.unpack("<HI", body)[0]
+            return []
+
+        where = await self.udp_light(answer)
+        lifx = self.mgr.instances["lifx"]
+        lifx.port, lifx.scan_address = where[1], "127.0.0.1"
+        await self.enable("lifx")
+        await wait_until(lambda: lifx.connected)
+        self.assertEqual(await lifx.options(), {"lights": ["Lamp"]})
+        self.assertTrue((await self.mgr.execute({"type": "lifx", "op": "switch", "light": "lamp"})).ok)
+        self.assertTrue(self.mgr.button_state({"type": "lifx", "op": "switch"}))
+        await self.mgr.execute({"type": "lifx", "op": "set", "brightness": 100})
+        self.assertEqual(light["color"], (100, 200, 65535, 3500))  # keeps its color
+        await self.mgr.execute({"type": "lifx", "op": "set", "color": "#00ff00"})
+        self.assertEqual(light["color"], (21845, 65535, 65535, 3500))
+
+
+class SteamTests(Base):
+    async def test_library_and_running_games(self) -> None:
+        from integrations import steam as steam_mod
+
+        with tempfile.TemporaryDirectory() as tmp:
+            home, proc, extra = Path(tmp) / "home", Path(tmp) / "proc", Path(tmp) / "Games 2"
+            apps = home / ".local/share/Steam/steamapps"
+            for folder in (apps, extra / "steamapps", proc / "1", Path(tmp) / "bin"):
+                folder.mkdir(parents=True)
+            (apps / "libraryfolders.vdf").write_text(f'"libraryfolders" {{ "0" {{ "path" "{apps.parent}" }} "1" {{ "path" "{extra}" }} }}')
+            manifest = '"AppState"\n{{\n\t"appid"\t\t"{}"\n\t"name"\t\t"{}"\n}}'
+            (apps / "appmanifest_620.acf").write_text(manifest.format(620, "Portal 2"))
+            (apps / "appmanifest_1.acf").write_text(manifest.format(1, "Proton 9.0"))
+            (extra / "steamapps/appmanifest_7.acf").write_text(manifest.format(7, 'The \\"Best\\" Game'))
+            (proc / "1/cmdline").write_bytes(b"/sbin/init\0")
+            started = Path(tmp) / "started"
+            (Path(tmp) / "bin/steam").write_text(f'#!/bin/sh\necho "$1" > "{started}"\n')
+            (Path(tmp) / "bin/steam").chmod(0o755)
+            seen: List[Any] = []
+            self.mgr.on_game = lambda key, on: seen.append((key, on))
+
+            def run(pid, app):
+                (proc / pid).mkdir()
+                (proc / pid / "cmdline").write_bytes(f"/x/ubuntu12_32/reaper\0SteamLaunch\0AppId={app}\0--\0/x/game\0".encode())
+
+            with mock.patch.dict(os.environ, {"HOME": str(home), "PATH": f"{tmp}/bin:{os.environ['PATH']}"}), \
+                    mock.patch.object(steam_mod, "PROC", proc), mock.patch.object(steam_mod, "POLL_SECONDS", 0.05):
+                steam = await self.enable("steam")
+                await wait_until(lambda: steam.connected)
+                self.assertEqual(await steam.options(), {"games": ["Portal 2", 'The "Best" Game']})
+                pad = {"type": "steam", "op": "launch", "game": "portal 2"}
+                self.assertFalse(self.mgr.button_state(pad))
+                self.assertTrue((await self.mgr.execute(pad)).ok)
+                await wait_until(lambda: started.exists() and started.read_text() == "steam://rungameid/620\n")
+                run("50", 620)
+                run("60", 3000000000)  # DummyLauncher's, added to Steam as a shortcut
+                await wait_until(lambda: seen == [("steam:620", True)])
+                self.assertTrue(self.mgr.button_state(pad))
+                self.assertEqual((self.mgr.running_game(), self.mgr.live_text("game")), ("Portal 2", "Portal 2"))
+                self.assertFalse((await self.mgr.execute(pad)).ok)
+                (proc / "50/cmdline").unlink()
+                await wait_until(lambda: seen[-1] == ("steam:620", False))
+                self.assertIsNone(self.mgr.running_game())
+                self.assertFalse((await self.mgr.execute({**pad, "game": "Nope"})).ok)
+
+
+class AppVolumeTests(Base):
+    async def test_apps_with_either_tool(self) -> None:
+        from integrations import music as music_mod
+
+        streams = [
+            {"index": 5, "mute": False, "volume": {"front-left": {"value_percent": "50%"}, "front-right": {"value_percent": "40%"}},
+             "properties": {"application.name": "WEBRTC VoiceEngine", "application.process.binary": "Discord"}},
+            {"index": 9, "mute": True, "volume": {"mono": {"value_percent": "95%"}}, "properties": {"application.name": "game.exe", "application.process.id": "77"}},
+        ]
+        nodes = [{"id": 31, "info": {"props": {"media.class": "Stream/Output/Audio", "application.name": "Firefox"},
+                                     "params": {"Props": [{"mute": False, "channelVolumes": [0.125, 0.125]}]}}},
+                 {"id": 32, "info": {"props": {"media.class": "Audio/Sink"}}}, {"id": 33}]
+        ran = []
+        tools = {"pactl", "wpctl", "pw-dump"}
+
+        async def tool(name, args):
+            if name == "pactl" and args[0] == "-f":
+                return json.dumps(streams)
+            if name == "pw-dump":
+                return json.dumps(nodes)
+            ran.append((name, *args))
+            return ""
+
+        music = self.mgr.instances["music"]
+        music.enabled, music.status = True, "connected"
+        with mock.patch.object(music_mod, "sound_tool", tool), mock.patch.object(music_mod.shutil, "which", lambda t: t if t in tools else None), \
+                mock.patch.object(music_mod, "is_game", lambda pid: pid == "77"):
+            up = {"type": "music", "op": "app_volume", "app": "discord", "percent": 10}
+            self.assertEqual((await self.mgr.execute(up)).message, "Discord: 60%")
+            self.assertEqual(ran.pop(), ("pactl", "set-sink-input-volume", "5", "60%"))
+            game = {"type": "music", "op": "app_volume", "app": "Running game", "percent": 20}
+            await self.mgr.execute(game)
+            self.assertEqual(ran.pop(), ("pactl", "set-sink-input-volume", "9", "100%"))
+            mute = {"type": "music", "op": "app_mute", "app": "Running game"}
+            self.assertTrue(self.mgr.button_state(mute))
+            await self.mgr.execute(mute)
+            self.assertEqual(ran.pop(), ("pactl", "set-sink-input-mute", "9", "0"))
+            self.assertEqual((await music.options())["apps"], ["Running game", "Discord", "game.exe"])
+            self.assertFalse((await self.mgr.execute({**up, "app": "Spotify"})).ok)
+            tools.discard("pactl")
+            self.assertTrue((await self.mgr.execute({"type": "music", "op": "app_set", "app": "Firefox", "percent": 0})).ok)
+            self.assertEqual(ran.pop(), ("wpctl", "set-volume", "31", "0.00"))
+            self.assertEqual(music.apps[0]["percent"], 50)
 
 
 class DummyLauncherTests(Base):
@@ -1060,6 +1289,41 @@ class TwitchTests(Base):
         self.assertTrue((await self.mgr.execute(emote)).ok)
         self.assertTrue(chat["emote_mode"])
         self.assertTrue(self.mgr.button_state(emote))
+
+
+class TwitchAdTests(Base):
+    async def test_countdown_and_delay(self) -> None:
+        tw = self.mgr.instances["twitch"]
+        tw.enabled, tw.status, tw.user_id = True, "connected", "42"
+        now = time.time()
+        schedule = {"next_ad_at": int(now + 90), "last_ad_at": "", "duration": 60}
+        calls = []
+
+        async def api(method, path, query=None, body=None):
+            calls.append((method, path))
+            if path == "/streams":
+                return {"data": [{"viewer_count": 3, "started_at": "2026-01-01T00:00:00Z"}]}
+            if path == "/channels/ads":
+                return {"data": [schedule]}
+            if path == "/channels/ads/schedule/snooze":
+                return {"data": [{"snooze_count": 2, "next_ad_at": datetime.fromtimestamp(now + 1500, timezone.utc).isoformat().replace("+00:00", "Z")}]}
+            return {"data": []}
+
+        snooze = {"type": "twitch", "op": "ad_snooze"}
+        with mock.patch.object(tw, "api", api):
+            await tw._poll()
+            self.assertNotIn(("GET", "/channels/ads"), calls)  # an earlier sign-in
+            self.assertIn("Sign out", (await self.mgr.execute(snooze)).message)
+            tw.scopes = ["channel:read:ads", "channel:manage:ads"]
+            await tw._poll()
+            self.assertRegex(self.mgr.live_text("ad"), r"^1:(30|29|28)$")
+            self.assertFalse(self.mgr.button_state(snooze))
+            self.assertIn("2 delays left", (await self.mgr.execute(snooze)).message)
+            self.assertRegex(self.mgr.live_text("ad"), r"^2[45] min$")
+            await self.mgr.execute({"type": "twitch", "op": "ad", "length": "30"})
+            await tw._poll()  # Twitch still answers without the new one
+            self.assertRegex(self.mgr.live_text("ad"), r"^Ad 0:(30|29)$")
+            self.assertTrue(self.mgr.button_state(snooze))
 
 
 class HeartRateTests(Base):

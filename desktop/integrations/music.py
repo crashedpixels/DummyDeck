@@ -6,6 +6,7 @@ Linux players share a standard (MPRIS) on the desktop's session bus, and report 
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import re
 import shutil
@@ -50,8 +51,13 @@ MUTE_QUESTIONS = {
 }
 MUTED = re.compile(r"\[MUTED\]|Mute: yes")
 SOUND_CHANGED = re.compile(r" on (sink|source|server)\b(?!-)")  # not the apps playing or recording
+APP_CHANGED = " on sink-input "
+RUNNING_GAME = "Running game"
+UNHELPFUL_NAMES = {"", "chromium", "webrtc voiceengine", "electron", "audio stream", "sdl application", "playback"}  # shared by many apps
+GAME_MARKS = (b"SteamAppId=", b"SteamGameId=", b"UMU_ID=", b"GAMEID=")  # Steam and DummyLauncher start games with these set
 SOUND_FILES = {".wav", ".ogg", ".oga", ".opus", ".flac", ".mp3"}
 PLAYERS = ("pw-play", "paplay")  # these come with the sound system too
+APP = Param("app", "App (open it and play something to see it here)", options="apps")
 MAX_SOUNDS = 8  # at once
 SOUND_POLL_SECONDS = 5  # where the sound system can't report changes
 
@@ -105,6 +111,46 @@ async def ask_sound(commands: Dict[str, Dict[str, List[str]]], op: str, *extra: 
     raise error
 
 
+def is_game(pid: Any) -> bool:
+    try:
+        environ = Path(f"/proc/{int(pid)}/environ").read_bytes().split(b"\0")
+    except (OSError, TypeError, ValueError):
+        return False
+    return any(v.startswith(GAME_MARKS) and v.partition(b"=")[2] not in (b"", b"0") for v in environ)
+
+
+def app_stream(tool: str, number: Any, props: Dict[str, Any], muted: Any, percent: float) -> Dict[str, Any]:
+    name, binary = str(props.get("application.name") or "").strip(), str(props.get("application.process.binary") or "")
+    if name.casefold() in UNHELPFUL_NAMES or name.startswith("ALSA plug-in"):
+        name = binary[:1].upper() + binary[1:] or name or "Unknown app"
+    return {"tool": tool, "id": str(number), "name": name, "muted": bool(muted), "percent": round(percent),
+            "game": is_game(props.get("application.process.id"))}
+
+
+async def list_apps() -> List[Dict[str, Any]]:
+    """Everything that plays sound now. An app can be in it more than once."""
+    if shutil.which("pactl"):
+        try:
+            apps = []
+            for s in json.loads(await sound_tool("pactl", ["-f", "json", "list", "sink-inputs"]) or "[]"):
+                levels = [int(str(c["value_percent"]).strip(" %")) for c in (s.get("volume") or {}).values()]
+                apps.append(app_stream("pactl", s["index"], s.get("properties") or {}, s.get("mute"), max(levels, default=100)))
+            return apps
+        except (IntegrationError, ValueError, KeyError, TypeError):
+            pass  # an older one, or not in use here
+    if not (shutil.which("pw-dump") and shutil.which("wpctl")):
+        raise IntegrationError("this PC's sound system can't tell which apps play")
+    apps = []
+    for item in json.loads(await sound_tool("pw-dump", []) or "[]"):
+        info = item.get("info") or {}
+        props = info.get("props") or {}
+        if props.get("media.class") == "Stream/Output/Audio":
+            now = ((info.get("params") or {}).get("Props") or [{}])[0]
+            level = max(now.get("channelVolumes") or [1.0]) ** (1 / 3)  # what volume sliders show
+            apps.append(app_stream("wpctl", item["id"], props, now.get("mute"), level * 100))
+    return apps
+
+
 def fetch_cover(url: str) -> Optional[bytes]:
     """Players give a file they saved, or a web address (Spotify)."""
     parts = urllib.parse.urlsplit(url)
@@ -123,7 +169,7 @@ def fetch_cover(url: str) -> Optional[bytes]:
 class MusicIntegration(Integration):
     name = "music"
     title = "Music and volume"
-    description = "Song title, cover and play/pause for Spotify, browsers and most other players on this PC, its volume and microphone, and a soundboard. Linux only."
+    description = "Song title, cover and play/pause for Spotify, browsers and most other players on this PC, the volume of the PC and of each app, its microphone, and a soundboard. Linux only."
     fields = [Field("sounds", "Sounds folder", "~/Music/Soundboard", "text", "Put your own .wav, .ogg, .flac or .mp3 files here for the soundboard")]
     on_by_default = sys.platform.startswith("linux")  # nothing to set up
     ops = {
@@ -133,6 +179,9 @@ class MusicIntegration(Integration):
         "volume_up": Op("Volume up"),
         "volume_down": Op("Volume down"),
         "volume_mute": Op("Mute sound", [MODE_PARAM], stateful=True),
+        "app_volume": Op("App louder/quieter", [APP, Param("percent", "Change in percent, e.g. 10 or -10", kind="number", default=10)]),
+        "app_set": Op("Set app volume", [APP, Param("percent", "Volume 0-100", kind="number", default=50)]),
+        "app_mute": Op("Mute app", [APP, MODE_PARAM], stateful=True),
         "sound": Op("Play sound (soundboard)", [Param("file", "Sound", options="sounds"), Param("volume", "Volume 1-100", kind="number", default=80)], stateful=True),
         "sound_stop": Op("Stop all sounds"),
         "mic_mute": Op("Mute microphone (in every app)", [MODE_PARAM], stateful=True),
@@ -148,6 +197,7 @@ class MusicIntegration(Integration):
         self._cover_url = ""
         self.cover: Optional[bytes] = None
         self.muted: Dict[str, bool] = {}  # by op
+        self.apps: List[Dict[str, Any]] = []
         self._sound_task: Optional[asyncio.Task] = None
         self._playing: Dict[str, List[asyncio.subprocess.Process]] = {}  # soundboard, by file
 
@@ -159,7 +209,7 @@ class MusicIntegration(Integration):
         if self._sound_task is not None:
             self._sound_task.cancel()
             self._sound_task = None
-        self._cover_url, self.cover, self.muted = "", None, {}
+        self._cover_url, self.cover, self.muted, self.apps = "", None, {}, []
         self._players = {}
         bus, self._bus = self._bus, None
         if bus is not None:
@@ -248,18 +298,58 @@ class MusicIntegration(Integration):
             self.muted = muted
             self.changed()
 
+    async def _read_apps(self) -> None:
+        try:
+            apps = await list_apps()
+        except (IntegrationError, OSError, ValueError) as exc:
+            self.log.debug("apps: %s", exc)
+            apps = []
+        if apps != self.apps:
+            self.apps = apps
+            self.changed()
+
+    def _streams(self, wanted: Any) -> List[Dict[str, Any]]:
+        name = str(wanted or "").strip().casefold()
+        return [s for s in self.apps if (s["game"] if name == RUNNING_GAME.casefold() else s["name"].casefold() == name)]
+
+    async def _change_app(self, op: str, a: Dict[str, Any]) -> ActionResult:
+        await self._read_apps()
+        streams, app = self._streams(a["app"]), str(a["app"]).strip()
+        if not streams:
+            return ActionResult(False, "No game is playing sound" if app == RUNNING_GAME else f"{app} isn't playing sound")
+        app = app if streams[0]["name"].casefold() != app.casefold() else streams[0]["name"]
+        if op == "app_mute":
+            on = mode_target(str(a.get("mode", "toggle")), all(s["muted"] for s in streams))
+            message = f"{app} {'muted' if on else 'on'}"
+        else:
+            percent = float(a.get("percent") if str(a.get("percent", "")).strip() else (50 if op == "app_set" else 10))
+            new = max(0, min(100, round(percent if op == "app_set" else max(s["percent"] for s in streams) + percent)))
+            message = f"{app}: {new}%"
+        for s in streams:
+            if op == "app_mute":
+                command = ["set-sink-input-mute" if s["tool"] == "pactl" else "set-mute", s["id"], str(int(on))]
+            else:
+                command = ["set-sink-input-volume", s["id"], f"{new}%"] if s["tool"] == "pactl" else ["set-volume", s["id"], f"{new / 100:.2f}"]
+            await sound_tool(s["tool"], command)
+        await self._read_apps()
+        return ActionResult(True, message)
+
     async def _watch_sound(self) -> None:
         """Follow mutes made elsewhere. The sound system reports changes to pactl; without it, look now and then."""
         while any(shutil.which(t) for t in MUTE_QUESTIONS):
             await self._read_mutes()
+            await self._read_apps()
             if shutil.which("pactl"):
                 proc = await asyncio.create_subprocess_exec("pactl", "subscribe", env=english(), stdin=asyncio.subprocess.DEVNULL,
                                                             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
                 assert proc.stdout is not None
                 try:
                     while line := await proc.stdout.readline():
-                        if SOUND_CHANGED.search(line.decode(errors="replace")):
+                        text = line.decode(errors="replace")
+                        if SOUND_CHANGED.search(text):
                             await self._read_mutes()
+                        elif APP_CHANGED in text:
+                            await self._read_apps()
                 finally:
                     if proc.returncode is None:
                         proc.kill()
@@ -273,7 +363,8 @@ class MusicIntegration(Integration):
             return {}
 
     async def options(self) -> Dict[str, List[str]]:
-        return {"sounds": list(await asyncio.to_thread(self._sounds))}
+        apps = sorted({s["name"] for s in self.apps}, key=str.casefold)
+        return {"sounds": list(await asyncio.to_thread(self._sounds)), "apps": [RUNNING_GAME, *apps]}
 
     def _stop_sounds(self) -> None:
         for processes in self._playing.values():
@@ -324,6 +415,9 @@ class MusicIntegration(Integration):
     def is_active(self, action: Dict[str, Any]) -> Optional[bool]:
         if action.get("op") == "sound":
             return action.get("file") in self._playing
+        if action.get("op") == "app_mute":
+            streams = self._streams(action.get("app"))
+            return all(s["muted"] for s in streams) if streams else None
         if action.get("op") in ("mic_mute", "volume_mute"):
             return self.muted.get(action["op"])
         return self.state.get("status") == "Playing"
@@ -340,6 +434,8 @@ class MusicIntegration(Integration):
         if op == "sound_stop":
             self._stop_sounds()
             return ActionResult(True, "Sounds stopped")
+        if op.startswith("app_"):
+            return await self._change_app(op, a)
         if op not in VERBS:
             return await self._change_sound(op, a)
         if self._bus is None or not self.state:

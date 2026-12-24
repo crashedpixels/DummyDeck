@@ -488,6 +488,13 @@ class GameRuleTests(ServerTestCase):
         with self.assertRaises(asyncio.TimeoutError):
             await phone.recv(timeout=0.3)
 
+    async def test_steam_games_count_too(self) -> None:
+        self.app.integrations.instances["steam"].state = {"games": {"steam:620": "Portal"}, "running": []}
+        await self.put(self.RULES)
+        phone = await self.authed()
+        self.app.game_changed("steam:620", True)
+        self.assertEqual((await phone.recv())["profile_id"], "second")
+
     async def test_bad_rules_are_refused(self) -> None:
         for bad in ("x", [1], [{"game": ""}], [{"game": "a", "start": {"back": True}}], [{"game": "a", "stop": {}}]):
             self.assertEqual((await self.put(bad))[0], 400, bad)

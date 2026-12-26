@@ -19,19 +19,19 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-// Same palette as Config Studio: graphite with crash-test yellow.
-val DeckBackground = Color(0xFF0D0E10)
-val DeckSurface = Color(0xFF16181B)
-val DeckSurfaceVariant = Color(0xFF1D2024)
-val DeckSurfaceHigh = Color(0xFF25292E)
-val DeckLine = Color(0xFF2B3036)
-val DeckInk = Color(0xFFF3F2EE)
-val DeckMuted = Color(0xFF9A9FA7)
+// Same palette as Config Studio: SteamOS's Vapor theme, with the crash logo's gold where Vapor is blue.
+val DeckBackground = Color(0xFF151C23)
+val DeckSurface = Color(0xFF24272C)
+val DeckSurfaceVariant = Color(0xFF31363B)
+val DeckSurfaceHigh = Color(0xFF3B4045)
+val DeckLine = Color(0xFF3B4045)
+val DeckInk = Color(0xFFEFF0F1)
+val DeckMuted = Color(0xFFBDC3C7)
 val DeckYellow = Color(0xFFF2C21B)
-val DeckYellowInk = Color(0xFF1B1600)
-val DeckSuccess = Color(0xFF5AD08B)
-val DeckWarn = Color(0xFFF2A21B)
-val DeckError = Color(0xFFFF6157)
+val DeckYellowInk = Color(0xFF1F1F26)
+val DeckSuccess = Color(0xFF8FBB57)
+val DeckWarn = Color(0xFFD9954F)
+val DeckError = Color(0xFFEC5F6C)
 
 private val DummyDeckColorScheme = darkColorScheme(
     primary = DeckYellow,

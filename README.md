@@ -102,7 +102,7 @@ These are all set up in Config Studio's pad editor:
 
 ## App Integrations
 
-DummyDeck connects directly to **OBS Studio, VTube Studio, Warudo, DummyTuber, DummyPSC, DummyLauncher, Steam, Twitch, Discord, GoXLR (GoXLR Utility and the official GoXLR App), Streamer.bot, Home Assistant, Philips Hue, Elgato Key Lights, WLED, Nanoleaf, Govee, LIFX, Pulsoid, HypeRate, music players and your Linux PC itself**, and can show the deck on a **Google Nest Hub** (or other Cast display) instead of a phone. It talks to the same APIs Elgato's Stream Deck plugins use. Buttons such as the live scene, a muted mic or an active expression **light up on your phone**.
+DummyDeck connects directly to **OBS Studio, VTube Studio, Warudo, DummyTuber, DummyController, DummyLauncher, Steam, Twitch, Discord, GoXLR (GoXLR Utility and the official GoXLR App), Streamer.bot, Home Assistant, Philips Hue, Elgato Key Lights, WLED, Nanoleaf, Govee, LIFX, Pulsoid, HypeRate, music players and your Linux PC itself**, and can show the deck on a **Google Nest Hub** (or other Cast display) instead of a phone. It talks to the same APIs Elgato's Stream Deck plugins use. Buttons such as the live scene, a muted mic or an active expression **light up on your phone**.
 
 Set them up in **Config Studio → Integrations**. They can also do more than react to a tap:
 - **Live text:** write `{battery}`, `{game}`, `{viewers}`, `{voice}`, `{scene}`, `{song}` or a Home Assistant entity in a pad's label, and it shows the current value.
@@ -158,7 +158,7 @@ DummyDeck is licensed under the **GNU GPL v3** (see `LICENSE`). It started from 
 - `desktop/actions.py`: runs pad actions.
 - `desktop/profiles.py`: profile validation and storage.
 - `desktop/discovery.py`: UDP LAN discovery responder.
-- `desktop/integrations/`: app integrations (OBS, VTube Studio, Warudo, DummyTuber, DummyPSC, DummyLauncher, Steam, Twitch, Discord, GoXLR, Streamer.bot, Home Assistant, Philips Hue, Elgato Key Light, WLED, Nanoleaf, Govee, LIFX, heart rate, music players, timer, this PC, Nest Hub).
+- `desktop/integrations/`: app integrations (OBS, VTube Studio, Warudo, DummyTuber, DummyController, DummyLauncher, Steam, Twitch, Discord, GoXLR, Streamer.bot, Home Assistant, Philips Hue, Elgato Key Light, WLED, Nanoleaf, Govee, LIFX, heart rate, music players, timer, this PC, Nest Hub).
 - `desktop/dbusproto.py`: standard-library D-Bus client (music players, this PC).
 - `desktop/wsproto.py`: standard-library WebSocket client and server code.
 - `docs/INTEGRATIONS.md`: setup guide for each app.

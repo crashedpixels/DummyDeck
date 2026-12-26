@@ -105,21 +105,21 @@ def phone_section(shots_dir: Path, out_dir: Path) -> str:
 </section>
 <script>
 {{
-  const nav = document.querySelector(".seg");
+  const nav = document.querySelector(".side-nav");
   const btn = document.createElement("button");
-  btn.id = "nav-phone"; btn.textContent = "Phone app"; btn.setAttribute("role", "tab");
+  btn.id = "nav-phone"; btn.className = "nav"; btn.textContent = "Phone app"; btn.setAttribute("role", "tab");
   nav.appendChild(btn);
-  const views = ["deck-view", "int-view", "savebar"];
+  const views = ["deck-view", "int-view"];
   const showPhone = (on) => {{
     document.getElementById("phone-view").hidden = !on;
     btn.classList.toggle("on", on);
     if (on) {{
       views.forEach((id) => (document.getElementById(id).hidden = true));
-      document.querySelectorAll(".seg button:not(#nav-phone)").forEach((b) => b.classList.remove("on"));
+      document.querySelectorAll(".side-nav button:not(#nav-phone)").forEach((b) => b.classList.remove("on"));
     }}
   }};
   btn.onclick = () => {{ history.replaceState(null, "", "#phone"); showPhone(true); }};
-  document.getElementById("nav-deck").addEventListener("click", () => showPhone(false));
+  document.getElementById("tabs").addEventListener("click", () => showPhone(false));
   document.getElementById("nav-int").addEventListener("click", () => showPhone(false));
   const fromHash = () => {{ if (location.hash === "#phone" && !document.getElementById("top").hidden) showPhone(true); }};
   addEventListener("hashchange", fromHash); setTimeout(fromHash, 400);
@@ -128,8 +128,14 @@ def phone_section(shots_dir: Path, out_dir: Path) -> str:
 """
 
 
+def with_icons(page: str) -> str:
+    """The demo is a single file, so the pad icons go into the page."""
+    icons = (ROOT / "desktop/static/icons.js").read_text(encoding="utf-8")
+    return page.replace('<script src="icons.js"></script>', f"<script>\n{icons}</script>", 1)
+
+
 def build(out_path: Path, shots_dir: "Path | None" = None) -> None:
-    page = (ROOT / "desktop/static/index.html").read_text(encoding="utf-8")
+    page = with_icons((ROOT / "desktop/static/index.html").read_text(encoding="utf-8"))
     profiles = json.loads((ROOT / "desktop/profiles.json").read_text(encoding="utf-8"))
     backend = (Path(__file__).parent / "demo_backend.js").read_text(encoding="utf-8")
     backend = backend.replace("__INTEGRATIONS__", json.dumps(integrations_json(), ensure_ascii=False))
@@ -142,8 +148,8 @@ def build(out_path: Path, shots_dir: "Path | None" = None) -> None:
     backend = backend.replace("__IMAGES__", json.dumps({demo_image: DEMO_IMAGE}))
     backend = backend.replace("__PROFILES__", json.dumps(profiles, ensure_ascii=False))
     banner = (
-        '<div style="position:fixed;left:16px;bottom:18px;z-index:40;font-size:13px;color:#9a9fa7;'
-        'background:#16181b;border:1px solid #2b3036;border-radius:999px;padding:8px 14px">'
+        '<div style="position:fixed;left:16px;bottom:18px;z-index:40;font-size:13px;color:#bdc3c7;'
+        'background:#24272c;border:1px solid #3b4045;border-radius:4px;padding:8px 14px">'
         "Demo with sample data: buttons and apps are simulated</div>"
     )
     marker = "<script>\n{\nconst PIN_KEY"
@@ -156,7 +162,7 @@ def build(out_path: Path, shots_dir: "Path | None" = None) -> None:
     out_path.write_text(page, encoding="utf-8")
     print(f"wrote {out_path} ({len(page) // 1024} KB)")
     # The browser deck, wired to the same stand-in backend.
-    deck = (ROOT / "desktop/static/deck.html").read_text(encoding="utf-8")
+    deck = with_icons((ROOT / "desktop/static/deck.html").read_text(encoding="utf-8"))
     marker = "<script>\n{\nconst DEMO"
     assert marker in deck, "deck script marker not found"
     deck = deck.replace(marker, f"<script>\n{backend}\n</script>\n{marker}", 1)

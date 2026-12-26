@@ -101,7 +101,7 @@ fun LayoutPanel(
 
 @Composable
 private fun ModeRow(mode: LayoutMode, selected: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(6.dp)
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -129,7 +129,7 @@ private fun ModeRow(mode: LayoutMode, selected: Boolean, onClick: () -> Unit) {
 
 @Composable
 private fun Choice(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(6.dp)
     Text(
         label,
         textAlign = TextAlign.Center,
@@ -146,7 +146,7 @@ private fun Choice(label: String, selected: Boolean, modifier: Modifier = Modifi
 
 @Composable
 private fun Stepper(label: String, value: Int, min: Int, max: Int, modifier: Modifier = Modifier, onValue: (Int) -> Unit) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(6.dp)
     Column(modifier) {
         Text(label, style = MaterialTheme.typography.bodySmall, color = DeckMuted)
         Row(

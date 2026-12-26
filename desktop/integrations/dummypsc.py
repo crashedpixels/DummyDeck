@@ -34,7 +34,7 @@ def parse_color(value: Any) -> str:
 
 class DummyPSCIntegration(Integration):
     name = "dummypsc"
-    title = "DummyPSC"
+    title = "DummyController"
     description = "PlayStation controller: battery, lightbar, rumble, Sony/Xbox mode, power off. Keep DummyController open (its window can be closed to the tray)."
     fields = [
         Field("host", "Host", "127.0.0.1"),

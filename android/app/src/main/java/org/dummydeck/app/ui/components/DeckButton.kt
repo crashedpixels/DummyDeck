@@ -1,6 +1,7 @@
 package org.dummydeck.app.ui.components
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,13 +29,15 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -49,8 +52,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.dummydeck.app.model.DeckButtonItem
 import org.dummydeck.app.ui.theme.DeckLine
-import org.dummydeck.app.ui.theme.DeckYellow
-import org.dummydeck.app.ui.theme.DeckYellowInk
+import org.dummydeck.app.ui.theme.DeckMuted
+import org.dummydeck.app.ui.theme.DeckSurface
+import org.dummydeck.app.ui.theme.DeckSurfaceVariant
 
 /** Pad images loaded from the PC, by id (provided by the deck screen; tests provide their own). */
 val LocalPadImages = compositionLocalOf<Map<String, ImageBitmap>> { emptyMap() }
@@ -77,7 +81,7 @@ fun DeckPad(
     val interaction = remember { MutableInteractionSource() }
     val isPressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(if (isPressed) 0.94f else 1f, label = "padScale")
-    val corner = (size.value * 0.2f).coerceIn(8f, 24f).dp
+    val corner = (size.value * 0.06f).coerceIn(4f, 8f).dp
     val shape = RoundedCornerShape(corner)
 
     if (item == null) {
@@ -104,8 +108,10 @@ fun DeckPad(
     val base = remember(look.colorHex) {
         runCatching { Color(android.graphics.Color.parseColor(look.colorHex)) }.getOrDefault(Color(0xFF475569))
     }
-    val top = remember(base) { lerp(base, Color.White, 0.08f) }
-    val bottom = remember(base) { lerp(base, Color.Black, 0.45f) }
+    val tint = remember(base) { lerp(base, Color.White, 0.22f) }
+    val icon = remember(look.icon) { look.icon?.let(::padIcon) }
+    val edge = if (isOn) base else DeckLine
+    val surface = if (isOn) lerp(DeckSurface, base, 0.3f) else if (isPressed) DeckSurfaceVariant else DeckSurface
     val iconSize = (size.value * 0.34f).coerceIn(14f, 48f).sp
     val iconImage = (size.value * 0.38f).coerceIn(16f, 56f).dp
     val labelSize = (size.value * 0.12f).coerceIn(9f, 15f).sp
@@ -119,16 +125,8 @@ fun DeckPad(
             .size(size)
             .scale(scale)
             .alpha(if (enabled) 1f else 0.45f)
-            .shadow(
-                elevation = if (isOn) 14.dp else 6.dp,
-                shape = shape,
-                ambientColor = if (isOn) DeckYellow else Color.Black,
-                spotColor = if (isOn) DeckYellow else Color.Black
-            )
             .clip(shape)
-            .background(Brush.linearGradient(listOf(top, bottom)))
-            // Top sheen, like a lit key cap.
-            .background(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.12f), 0.35f to Color.Transparent))
+            .background(surface)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -150,7 +148,7 @@ fun DeckPad(
                     text = label,
                     color = Color.White,
                     fontSize = labelSize,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center,
@@ -171,8 +169,15 @@ fun DeckPad(
                 ) {
                     if (bitmap != null) {
                         Image(bitmap, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.size(iconImage))
+                    } else if (icon != null) {
+                        Canvas(Modifier.size(iconImage * 0.85f)) {
+                            scale(this.size.width / 24f, pivot = Offset.Zero) {
+                                drawPath(icon.stroke, tint, style = Stroke(1.8f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                                icon.filled?.let { drawPath(it, tint) }
+                            }
+                        }
                     } else if (!look.icon.isNullOrBlank()) {
-                        Text(text = look.icon, fontSize = iconSize, lineHeight = iconSize, textAlign = TextAlign.Center, maxLines = 1)
+                        Text(text = look.icon, color = tint, fontSize = iconSize, lineHeight = iconSize, textAlign = TextAlign.Center, maxLines = 1)
                     }
                     if (label.isNotBlank() && size >= 52.dp) {
                         Text(
@@ -180,7 +185,7 @@ fun DeckPad(
                             color = Color.White,
                             fontSize = labelSize,
                             lineHeight = labelSize * 1.15f,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             textAlign = TextAlign.Center,
@@ -190,32 +195,27 @@ fun DeckPad(
                 }
             }
             if (isOn) {
-                Badge("ON", DeckYellow, DeckYellowInk, chipSize, Modifier.align(Alignment.TopStart).semantics { contentDescription = "on" })
+                Badge("ON", Color.Black.copy(alpha = if (fill) 0.55f else 0f), Color.White, chipSize, Modifier.align(Alignment.TopStart).semantics { contentDescription = "on" })
             }
             if (tag != null && size >= 60.dp) {
-                Badge(tag, Color.Black.copy(alpha = if (fill) 0.45f else 0f), Color.White.copy(alpha = 0.8f), chipSize, Modifier.align(Alignment.TopEnd))
+                Badge(tag, Color.Black.copy(alpha = if (fill) 0.45f else 0f), if (fill) Color.White else DeckMuted.copy(alpha = 0.75f), chipSize, Modifier.align(Alignment.TopEnd))
             }
             if (item.steps.size > 1 && size >= 60.dp) {
                 val n = item.steps.size
-                Badge("${(step ?: 0).mod(n) + 1}/$n", Color.Black.copy(alpha = 0.45f), Color.White, chipSize,
+                Badge("${(step ?: 0).mod(n) + 1}/$n", DeckLine, Color.White, chipSize,
                     Modifier.align(Alignment.BottomEnd).semantics { contentDescription = "step ${(step ?: 0).mod(n) + 1} of $n" })
             }
             if (item.actionType == "folder" && size >= 60.dp) {
-                Badge("▸", Color.Black.copy(alpha = 0.45f), Color.White, chipSize,
+                Badge("▸", DeckLine, Color.White, chipSize,
                     Modifier.align(if (fill) Alignment.TopStart else Alignment.BottomStart).semantics { contentDescription = "folder" })
             }
         }
-        // Border on top of everything, including full-bleed images.
+        // Outline and the pad's colour along the bottom, on top of full-bleed images too.
         Box(
-            Modifier.fillMaxSize().border(
-                width = if (isOn) 3.dp else if (isPressed) 2.dp else 1.dp,
-                color = when {
-                    isOn -> DeckYellow
-                    isPressed -> Color.White
-                    else -> Color.White.copy(alpha = 0.10f)
-                },
-                shape = shape
-            )
+            Modifier.fillMaxSize().border(1.dp, edge, shape).drawBehind {
+                val bar = (this.size.height * 0.03f).coerceIn(2.dp.toPx(), 4.dp.toPx())
+                drawRect(base, topLeft = Offset(0f, this.size.height - bar), size = Size(this.size.width, bar))
+            }
         )
     }
 }
@@ -226,7 +226,7 @@ private fun Badge(text: String, bg: Color, fg: Color, size: androidx.compose.ui.
         text = text,
         color = fg,
         fontSize = size,
-        fontWeight = FontWeight.ExtraBold,
-        modifier = modifier.background(bg, RoundedCornerShape(5.dp)).padding(horizontal = 4.dp)
+        fontWeight = FontWeight.SemiBold,
+        modifier = modifier.background(bg, RoundedCornerShape(3.dp)).padding(horizontal = 4.dp)
     )
 }

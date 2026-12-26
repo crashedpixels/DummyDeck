@@ -32,7 +32,7 @@ SERVER = HERE / "dummydeck_server.py"
 ICON = HERE / "static" / "icons" / "icon-192.png"
 
 BG, PANEL, LINE, INK, MUTED, YELLOW, GREEN, RED = (
-    "#0f1012", "#17191c", "#2a2d33", "#f4f4f5", "#9a9ea6", "#f2c21b", "#34d399", "#f87171",
+    "#151c23", "#24272c", "#3b4045", "#eff0f1", "#bdc3c7", "#f2c21b", "#8fbb57", "#ec5f6c",  # SteamOS Vapor, in gold
 )
 
 
@@ -122,8 +122,8 @@ class Launcher:
     def _button(self, parent, text, cmd, primary=False):
         b = self.tk.Button(
             parent, text=text, command=cmd, relief="flat", bd=0, padx=14, pady=8, cursor="hand2",
-            bg=YELLOW if primary else PANEL, fg="#1b1600" if primary else INK,
-            activebackground="#ffd84d" if primary else LINE, activeforeground="#1b1600" if primary else INK,
+            bg=YELLOW if primary else PANEL, fg="#1f1f26" if primary else INK,
+            activebackground="#ffd84d" if primary else LINE, activeforeground="#1f1f26" if primary else INK,
             highlightthickness=0, font=("Sans", 10, "bold"),
         )
         return b

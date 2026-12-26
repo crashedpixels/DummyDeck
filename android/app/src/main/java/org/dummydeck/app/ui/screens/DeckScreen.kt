@@ -63,6 +63,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
@@ -308,7 +311,7 @@ private fun BackPill(onClick: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
-            .clip(RoundedCornerShape(999.dp))
+            .clip(RoundedCornerShape(4.dp))
             .background(DeckYellow)
             .clickable(role = Role.Button, onClickLabel = "Back", onClick = onClick)
             .padding(start = 10.dp, end = 16.dp, top = 6.dp, bottom = 6.dp)
@@ -325,19 +328,20 @@ private fun PagePill(name: String, selected: Boolean, onClick: () -> Unit) {
         text = name,
         maxLines = 1,
         style = MaterialTheme.typography.labelLarge,
-        color = if (selected) Color(0xFF111111) else DeckMuted,
+        color = if (selected) DeckInk else DeckMuted,
         modifier = Modifier
-            .clip(RoundedCornerShape(999.dp))
-            .background(if (selected) DeckInk else DeckSurface)
-            .border(1.dp, if (selected) DeckInk else DeckLine, RoundedCornerShape(999.dp))
             .clickable(role = Role.Tab, onClick = onClick)
+            .drawBehind {
+                val bar = 3.dp.toPx()
+                if (selected) drawRect(DeckYellow, topLeft = Offset(0f, size.height - bar), size = Size(size.width, bar))
+            }
             .padding(horizontal = 16.dp, vertical = 8.dp)
     )
 }
 
 @Composable
 private fun ReconnectBanner(state: ConnectionState.Reconnecting, onRetryNow: () -> Unit) {
-    Surface(color = Color(0xFF2A2111), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+    Surface(color = Color(0xFF433527), shape = RoundedCornerShape(6.dp), modifier = Modifier.fillMaxWidth()) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -345,10 +349,10 @@ private fun ReconnectBanner(state: ConnectionState.Reconnecting, onRetryNow: () 
         ) {
             CircularProgressIndicator(strokeWidth = 2.dp, color = DeckWarn, modifier = Modifier.size(16.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text("Connection lost — reconnecting (attempt ${state.attempt})", color = Color(0xFFF6CF7A), style = MaterialTheme.typography.labelMedium)
+                Text("Connection lost — reconnecting (attempt ${state.attempt})", color = Color(0xFFF0C08D), style = MaterialTheme.typography.labelMedium)
                 Text(
                     state.lastError,
-                    color = Color(0xFFF6CF7A).copy(alpha = 0.7f),
+                    color = Color(0xFFF0C08D).copy(alpha = 0.7f),
                     style = MaterialTheme.typography.bodySmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis

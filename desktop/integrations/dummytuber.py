@@ -1,4 +1,4 @@
-"""DummyTuber's local control API (Stream integrations > Control API, default port 18765)."""
+"""DummyTuber's local control API (Connections > Control API, default port 18765)."""
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ OPTION_KEYS = ("expressions", "reactions", "motions", "backgrounds", "rules", "p
 class DummyTuberIntegration(Integration):
     name = "dummytuber"
     title = "DummyTuber"
-    description = "Expressions, reactions, throwing things, motions, the controller in its hands, backgrounds, lighting and rules. In DummyTuber: Stream integrations > Control API."
+    description = "Expressions, reactions, throwing things, motions, the controller in its hands, backgrounds, lighting and rules. In DummyTuber: Connections > Control API."
     fields = [
         Field("host", "Host", "127.0.0.1"),
         Field("port", "Port", 18765, "number"),
@@ -34,7 +34,7 @@ class DummyTuberIntegration(Integration):
             Param("how", "How", choices=["throw", "drop"], default="throw")]),
         "frame": Op("Camera", [Param("name", "Show", choices=["face", "upper", "full"], default="upper")]),
         "motion": Op("Motion", [Param("name", "Motion", options="motions")]),
-        "controller": Op("Hold your controller (needs DummyPSC)", [MODE_PARAM], stateful=True),
+        "controller": Op("Hold your controller (needs DummyController)", [MODE_PARAM], stateful=True),
         "look": Op("Change the look of the held controller", [
             Param("what", "What", choices=["controller", "hands", "skin", "size"], default="controller"),
             Param("to", "To (e.g. xbox, human, alien green, huge, or random)", default="random"), SECONDS_PARAM], stateful=True),

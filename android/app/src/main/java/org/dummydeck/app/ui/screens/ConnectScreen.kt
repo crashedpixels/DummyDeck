@@ -131,9 +131,9 @@ fun ConnectScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(6.dp))
                         .background(DeckSurface)
-                        .border(if (selected) 2.dp else 1.dp, if (selected) DeckYellow else DeckLine, RoundedCornerShape(14.dp))
+                        .border(if (selected) 2.dp else 1.dp, if (selected) DeckYellow else DeckLine, RoundedCornerShape(6.dp))
                         .clickable(enabled = !connecting) {
                             host = server.host
                             port = server.wsPort.toString()
@@ -208,7 +208,7 @@ fun ConnectScreen(
                 onClick = ::submit,
                 enabled = canConnect,
                 modifier = Modifier.fillMaxWidth().height(52.dp),
-                shape = RoundedCornerShape(14.dp)
+                shape = RoundedCornerShape(6.dp)
             ) {
                 if (connecting) {
                     CircularProgressIndicator(strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(22.dp))

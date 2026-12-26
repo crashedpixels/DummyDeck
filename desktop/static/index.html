@@ -6,155 +6,175 @@
 <title>DummyDeck Config Studio</title>
 <meta name="claude:search" content="DummyDeck Config Studio: the desktop editor for a phone-based stream deck. Lay out pages of square buttons, give each an icon, colour and action (OBS scenes, VTube Studio, Twitch, Discord, GoXLR), and connect streaming apps. Dark graphite interface with crash-test yellow accents; like Elgato Stream Deck software.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14.5' fill='%23111214' stroke='%23f2c21b' stroke-width='2'/%3E%3Cpath d='M16 2.5A13.5 13.5 0 0 1 29.5 16H16zM16 29.5A13.5 13.5 0 0 1 2.5 16H16z' fill='%23f2c21b'/%3E%3C/svg%3E">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&display=swap">
 <style>
-:root{color-scheme:dark;--bg:#0d0e10;--panel:#16181b;--panel2:#1d2024;--panel3:#25292e;--line:#2b3036;--ink:#f3f2ee;--muted:#9a9fa7;--faint:#6b7179;--y:#f2c21b;--y-ink:#1b1600;--ok:#5ad08b;--warn:#f2a21b;--bad:#ff6157;--r:14px;font-family:Archivo,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+:root{color-scheme:dark;--bg:#151c23;--panel:#24272c;--panel2:#31363b;--panel3:#3b4045;--line:#3b4045;--ink:#eff0f1;--muted:#bdc3c7;--faint:#8b949c;--y:#f2c21b;--y-ink:#1f1f26;--sel:rgba(242,194,27,.15);--ok:#8fbb57;--warn:#d9954f;--bad:#ec5f6c;--r:6px;font-family:"Noto Sans",Inter,system-ui,sans-serif}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font-size:15px;line-height:1.45;overflow-x:clip}
 button,input,select,textarea{font:inherit;color:inherit}
 svg{flex:none}
+.line,.nav svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 [hidden]{display:none!important}
 a{color:var(--y)}
 code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.85em;background:var(--panel3);padding:1px 5px;border-radius:5px}
 
 /* buttons & fields */
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);cursor:pointer;font-weight:600;font-size:14px;white-space:nowrap;transition:background .15s,border-color .15s,transform .06s}
-.btn:hover{background:var(--panel3);border-color:#3a4048}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:0 14px;border-radius:4px;border:1px solid var(--line);background:var(--panel2);cursor:pointer;font-weight:600;font-size:14px;white-space:nowrap;transition:background .15s,border-color .15s,transform .06s}
+.btn:hover{background:var(--panel3);border-color:var(--faint)}
 .btn:active{transform:translateY(1px)}
-.btn:focus-visible,.seg button:focus-visible,.pad:focus-visible,.tab:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.sw:focus-visible{outline:2px solid var(--y);outline-offset:2px}
+.btn:focus-visible,.seg button:focus-visible,.pad:focus-visible,.nav:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.sw:focus-visible{outline:2px solid var(--y);outline-offset:2px}
 .btn.y{background:var(--y);border-color:var(--y);color:var(--y-ink)}
-.btn.y:hover{background:#ffd23a}
+.btn.y:hover{background:#ffd23a;border-color:#ffd23a}
 .btn.ghost{background:transparent;border-color:transparent;color:var(--muted)}
 .btn.ghost:hover{background:var(--panel2);color:var(--ink)}
-.btn.danger{color:#ffb3ad;border-color:#4a2522;background:#211514}
-.btn.danger:hover{background:#2c1917}
+.btn.danger{color:#f39aa3;border-color:rgba(218,68,83,.45);background:rgba(218,68,83,.12)}
+.btn.danger:hover{background:rgba(218,68,83,.24)}
 .btn.icon{width:40px;padding:0}
 .btn:disabled{opacity:.5;cursor:default}
 label.f{display:block;font-size:13px;color:var(--muted);margin:14px 0 6px;font-weight:500}
-input,select,textarea{width:100%;min-height:42px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-size:15px}
-input:hover,select:hover,textarea:hover{border-color:#3a4048}
+input,select,textarea{width:100%;min-height:42px;background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:9px 12px;font-size:15px}
+input:hover,select:hover,textarea:hover{border-color:var(--faint)}
 textarea{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;resize:vertical;min-height:90px}
-select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%239a9fa7' stroke-width='1.8'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;padding-right:34px}
+select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%238b949c' stroke-width='1.8'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;padding-right:34px}
 input[type=checkbox]{width:20px;height:20px;min-height:0;accent-color:var(--y)}
 .hint{font-size:13px;color:var(--faint);margin-top:6px}
+#live-tokens{line-height:2.9}
+#triggers h3{margin:0;font-size:15px;font-weight:600}
+#triggers .idesc{margin-top:4px}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
 
-/* top bar */
-.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:16px;padding:10px max(16px,3vw);background:rgba(13,14,16,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);flex-wrap:wrap}
-.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:18px;letter-spacing:-.01em;margin-right:auto}
-.brand small{display:block;font-weight:500;font-size:12px;color:var(--muted);letter-spacing:0}
-.seg{display:inline-flex;padding:4px;gap:4px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
-.seg button{min-height:34px;padding:0 14px;border:0;border-radius:8px;background:transparent;color:var(--muted);font-weight:600;cursor:pointer}
+/* side bar */
+#shell{display:flex}
+#top{position:sticky;top:0;height:100vh;width:232px;flex:none;display:flex;flex-direction:column;padding:18px 10px;background:var(--panel);border-right:1px solid var(--line);overflow-y:auto}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px;padding:0 10px 12px}
+.cap{font-size:12px;font-weight:600;color:var(--faint);padding:12px 10px 5px}
+.nav{position:relative;display:flex;align-items:center;gap:11px;width:100%;min-height:38px;padding:7px 10px;border:0;border-radius:4px;background:none;color:var(--muted);text-align:left;font-size:14px;cursor:pointer}
+.nav:hover{background:var(--panel2);color:var(--ink)}
+.nav.on{background:var(--sel);color:var(--ink);font-weight:600}
+.nav.on::before{content:"";position:absolute;left:0;top:7px;bottom:7px;width:3px;border-radius:2px;background:var(--y)}
+.nav.on svg{color:var(--y)}
+.nav svg{width:18px;height:18px}
+.nav span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nav em{font-style:normal;font-size:12px;color:var(--faint)}
+.foot{margin-top:auto;padding:12px 10px 0;border-top:1px solid var(--line);display:grid;gap:8px;font-size:13px;color:var(--muted)}
+.foot>div,.foot>button{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.foot b{color:var(--ink);font-weight:600;overflow-wrap:anywhere;text-align:right}
+.pin{border:0;padding:0;background:none;cursor:pointer;font-size:13px;color:inherit}
+.pin b{color:var(--y);letter-spacing:.12em}
+.pin:focus-visible{outline:2px solid var(--y);outline-offset:3px}
+.chip{display:inline-flex;align-items:center;gap:8px;min-height:34px;padding:0 12px;border-radius:4px;background:var(--panel2);font-size:13px;color:var(--muted);white-space:nowrap}
+.chip b{color:var(--ink)}
+.seg{display:inline-flex;padding:3px;gap:3px;background:var(--bg);border:1px solid var(--line);border-radius:4px}
+.seg button{min-height:34px;padding:0 14px;border:0;border-radius:3px;background:transparent;color:var(--muted);font-weight:600;cursor:pointer}
 .seg button.on{background:var(--panel3);color:var(--ink)}
-.chip{display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:0 12px;border-radius:999px;background:var(--panel);border:1px solid var(--line);font-size:13px;color:var(--muted);white-space:nowrap}
-.chip b{color:var(--ink);font-weight:600}
-.chip.pin{cursor:pointer}
-.chip.pin b{font-family:ui-monospace,Menlo,monospace;letter-spacing:.18em;color:var(--y)}
-.dot{width:8px;height:8px;border-radius:50%;background:var(--faint)}
-.dot.ok{background:var(--ok);box-shadow:0 0 0 3px rgba(90,208,139,.18)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--faint);flex:none}
+.dot.ok{background:var(--ok)}
 .dot.warn{background:var(--warn)}.dot.bad{background:var(--bad)}
 
 /* deck view */
-.deck{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:20px;max-width:1400px;margin:0 auto;padding:20px max(16px,3vw) 110px}
-@media(max-width:1000px){.deck{grid-template-columns:minmax(0,1fr)}}
-.tabs{display:flex;gap:8px;align-items:center;overflow-x:auto;padding-bottom:4px;scrollbar-width:thin}
-.tab{flex:none;min-height:38px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--muted);font-weight:600;cursor:pointer}
-.tab.on{background:var(--ink);color:#111;border-color:var(--ink)}
-.pagebar{display:flex;gap:10px;align-items:end;flex-wrap:wrap;margin:14px 0 16px}
+#shell>main,#shell>section{flex:1;min-width:0}
+.deck{display:grid;grid-template-columns:minmax(0,1fr) 370px}
+.edit{padding:22px 28px 40px}
+.head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:18px}
+.head h1,.ints-head h1{margin:0;font-size:22px;font-weight:700;line-height:1.3;overflow-wrap:anywhere}
+.head p{margin:0;color:var(--muted);font-size:13px}
+.pagebar{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin-bottom:18px}
 .pagebar .grow{flex:1 1 200px}
 .pagebar .num{width:84px}
 .pagebar label.f{margin-top:0}
 
-.device{position:relative;background:linear-gradient(180deg,#121417,#0b0c0e);border:1px solid #23272c;border-radius:30px;padding:16px;box-shadow:0 30px 60px -30px rgba(0,0,0,.8),inset 0 1px 0 rgba(255,255,255,.04)}
-.device-head{display:flex;justify-content:space-between;align-items:center;padding:2px 6px 14px;font-size:13px;color:var(--muted)}
-.device-head b{color:var(--ink);font-weight:700}
-.grid{display:grid;gap:12px;max-width:calc(var(--cols,4) * 168px);margin:0 auto}
-.pad{position:relative;aspect-ratio:1;border-radius:18px;border:0;padding:10px 8px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;cursor:pointer;color:#fff;text-align:center;
-  background:linear-gradient(160deg,color-mix(in srgb,var(--c) 92%,#fff 8%),color-mix(in srgb,var(--c) 55%,#000 45%));
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.22),inset 0 -2px 0 rgba(0,0,0,.25),0 8px 18px -8px rgba(0,0,0,.7);transition:transform .12s,box-shadow .15s}
-.pad:hover{transform:translateY(-2px)}
-.pad.sel{box-shadow:0 0 0 3px #fff,0 8px 18px -8px rgba(0,0,0,.7)}
-.pad.on{box-shadow:0 0 0 3px var(--y),0 0 26px rgba(242,194,27,.55),inset 0 1px 0 rgba(255,255,255,.22)}
-.pad.on.sel{box-shadow:0 0 0 3px var(--y),0 0 0 6px #fff,0 0 26px rgba(242,194,27,.55)}
-.pad.empty{background:transparent;border:2px dashed #2b3036;box-shadow:none;color:var(--faint)}
-.pad.empty:hover{border-color:#48505a;color:var(--muted)}
-.pad.empty.sel{border-color:#fff;color:#fff}
-.pad .ic{font-size:clamp(20px,3.2vw,34px);line-height:1}
-.pad .lb{font-weight:700;font-size:clamp(11px,1.05vw,13px);line-height:1.2;text-shadow:0 1px 2px rgba(0,0,0,.45);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
-.pad .tag{position:absolute;top:7px;right:9px;font-size:10px;font-weight:700;opacity:.75}
-.pad .fill{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:inherit}
+.grid{display:grid;gap:12px;max-width:calc(var(--cols,4) * 180px);margin:0 auto}
+.pad{position:relative;aspect-ratio:1;border-radius:6px;border:1px solid var(--line);border-bottom:4px solid var(--c);padding:10px 8px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;cursor:pointer;color:var(--ink);text-align:center;background:var(--panel);transition:background .12s}
+.pad:hover{background:var(--panel2)}
+.pad.sel{outline:2px solid var(--y);outline-offset:3px}
+.pad.on{background:color-mix(in srgb,var(--c) 30%,var(--panel));border-color:var(--c)}
+.pad.empty{background:transparent;border:1px dashed var(--line);color:var(--faint)}
+.pad.empty:hover{border-color:var(--faint);color:var(--muted)}
+.pad .ic{font-size:clamp(20px,3vw,32px);line-height:1;color:color-mix(in srgb,var(--c) 78%,#fff)}
+.pad .line{width:clamp(24px,3vw,36px);height:clamp(24px,3vw,36px);color:color-mix(in srgb,var(--c) 78%,#fff)}
+.pad .lb{font-weight:600;font-size:clamp(11px,1.05vw,13px);line-height:1.2;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.pad .tag{position:absolute;top:7px;right:9px;font-size:10px;font-weight:600;color:var(--faint)}
+.pad .fill{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .pad.has-fill{padding:0;overflow:hidden;justify-content:flex-end}
-.pad.has-fill .lb{position:relative;width:100%;padding:16px 6px 7px;background:linear-gradient(transparent,rgba(0,0,0,.72))}
+.pad.has-fill .tag{color:#fff;background:rgba(0,0,0,.55);padding:1px 5px;border-radius:3px}
+.pad.has-fill .lb{position:relative;width:100%;padding:16px 6px 7px;background:linear-gradient(transparent,rgba(0,0,0,.8))}
 .pad .ic-img{width:clamp(26px,3.6vw,44px);height:clamp(26px,3.6vw,44px);object-fit:contain}
-.pad .stepb{position:absolute;bottom:6px;right:8px;font-size:10px;font-weight:800;background:rgba(0,0,0,.45);border-radius:5px;padding:1px 5px;z-index:1}
+.pad .stepb{position:absolute;bottom:6px;right:8px;font-size:10px;font-weight:800;background:var(--panel3);border-radius:3px;padding:1px 5px;z-index:1}
 .pad .tag,.pad .onb{z-index:1}
 .pad .fold{position:absolute;bottom:6px;left:8px;font-size:10px;font-weight:800;opacity:.8;z-index:1}
-.tab.folder{border-style:dashed}
-.tab-sep{flex:none;width:1px;height:26px;background:var(--line);margin:0 4px}
-.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:14px}
-.chip-btn{min-height:34px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:var(--panel2);color:var(--muted);font-weight:600;font-size:13px;cursor:pointer}
-.chip-btn.on{background:var(--y);border-color:var(--y);color:var(--y-ink)}
+.chips{display:flex;border-bottom:1px solid var(--line);margin:14px 0 4px}
+.chips button{padding:9px 14px;margin-bottom:-1px;border:0;border-bottom:3px solid transparent;background:none;color:var(--muted);font-size:14px;cursor:pointer}
+.chips button:hover{color:var(--ink)}
+.chips button.on{color:var(--ink);font-weight:600;border-color:var(--y)}
+.chips button:focus-visible{outline:2px solid var(--y);outline-offset:-2px}
+.chip-btn{min-height:32px;padding:0 10px;border-radius:4px;border:1px solid var(--line);background:var(--panel2);color:var(--muted);font-weight:600;font-size:13px;cursor:pointer}
 .chip-btn:focus-visible{outline:2px solid var(--y);outline-offset:2px}
 .imgrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px}
-.imgrow .thumb{width:48px;height:48px;border-radius:10px;object-fit:cover;background:var(--bg);border:1px solid var(--line)}
+.imgrow .thumb{width:48px;height:48px;border-radius:4px;object-fit:cover;background:var(--bg);border:1px solid var(--line)}
 .seg.small button{min-height:30px;font-size:13px;padding:0 10px}
-.sw.inherit{background:repeating-linear-gradient(45deg,#2b3036 0 6px,#16181b 6px 12px)}
+.sw.inherit{background:repeating-linear-gradient(45deg,var(--panel3) 0 6px,var(--bg) 6px 12px)}
 .steps{display:flex;flex-direction:column;gap:8px;margin-top:12px}
-.step{display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:12px;background:var(--panel2);border:1px solid var(--line);cursor:pointer;text-align:left;width:100%;color:var(--ink)}
-.step:hover{border-color:#3a4048}
+.step{display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:4px;background:var(--panel2);border:1px solid var(--line);cursor:pointer;text-align:left;width:100%;color:var(--ink)}
+.step:hover{border-color:var(--faint)}
 .step b{font-size:13px}
 .step span{color:var(--muted);font-size:13px}
-.pad .onb{position:absolute;top:7px;left:8px;font-size:10px;font-weight:800;background:var(--y);color:var(--y-ink);border-radius:5px;padding:1px 5px}
+.pad .onb{position:absolute;top:7px;left:8px;font-size:10px;font-weight:700;color:#fff}
 
 /* inspector */
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:18px}
-.insp{position:sticky;top:76px;align-self:start}
-.insp h2{margin:0;font-size:17px;font-weight:800}
+.insp{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;background:var(--panel);border-left:1px solid var(--line)}
+.insp-body{flex:1;overflow-y:auto;padding:22px 20px}
+.icons{display:grid;grid-template-columns:repeat(auto-fill,minmax(40px,1fr));gap:6px;max-height:182px;overflow-y:auto;margin-top:8px;padding:2px}
+.icons button{aspect-ratio:1;display:grid;place-items:center;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--muted);cursor:pointer}
+.icons button:hover{color:var(--ink);border-color:var(--faint)}
+.icons button.on{background:var(--sel);border-color:var(--y);color:var(--y)}
+.icons svg{width:20px;height:20px}
+.icons button:focus-visible{outline:2px solid var(--y);outline-offset:1px}
+.back{display:inline-flex;align-items:center;gap:6px;border:0;background:none;padding:0 0 8px;color:var(--y);cursor:pointer;font-size:13px}
+.insp h2{margin:0;font-size:18px;font-weight:700;overflow-wrap:anywhere}
 .insp .sub{color:var(--muted);font-size:13px;margin-top:2px}
-.sec{margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
+.sec{margin-top:14px}
 .sec h3{margin:0;font-size:13px;font-weight:700;color:var(--muted)}
 .swatches{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center}
-.sw{width:30px;height:30px;border-radius:9px;border:2px solid transparent;cursor:pointer;padding:0}
+.sw{width:28px;height:28px;border-radius:4px;border:2px solid transparent;cursor:pointer;padding:0}
 .sw.on{border-color:#fff}
-.sw-custom{width:44px;height:32px;min-height:0;padding:2px;border-radius:9px;cursor:pointer}
+.sw-custom{width:44px;height:32px;min-height:0;padding:2px;border-radius:4px;cursor:pointer}
 .preview{display:flex;gap:14px;align-items:center;margin-top:14px}
 .preview .pad{width:84px;flex:none;cursor:default}
-.preview .pad:hover{transform:none}
+.preview .pad:hover{background:var(--panel)}
+.preview .pad.on:hover{background:color-mix(in srgb,var(--c) 30%,var(--panel))}
 .empty-state{display:grid;place-items:center;text-align:center;padding:30px 10px;color:var(--muted)}
 .empty-state svg{color:var(--faint);margin-bottom:10px}
 .result{margin-top:12px;font-size:13px;min-height:1.3em}
 .result.ok{color:var(--ok)}.result.err{color:var(--bad)}.result.warn{color:var(--warn)}
 
-/* save bar */
-.savebar{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:30;display:flex;align-items:center;gap:12px;padding:10px 10px 10px 18px;background:#202328;border:1px solid #363c44;border-radius:16px;box-shadow:0 16px 40px rgba(0,0,0,.55);max-width:calc(100vw - 32px)}
-.savebar span{font-weight:600;font-size:14px}
+/* save bar: at the foot of the pad editor */
+.savebar{display:flex;align-items:center;gap:8px;padding:12px 20px;background:var(--panel);border-top:1px solid var(--line)}
+.savebar span{margin-right:auto;color:var(--muted);font-size:13px}
 
 /* integrations */
-.ints{max-width:1400px;margin:0 auto;padding:22px max(16px,3vw) 60px}
+.ints{padding:22px 28px 60px}
 .ints-head{display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap;margin-bottom:18px}
-.ints-head h1{margin:0;font-size:clamp(26px,3vw,36px);line-height:1.05;font-weight:800;letter-spacing:-.02em}
 .ints-head p{margin:6px 0 0;color:var(--muted);max-width:68ch}
 .igrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:16px}
 .icard{display:flex;flex-direction:column}
 .ihead{display:flex;gap:12px;align-items:center}
-.logo{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;font-weight:800;font-size:14px;color:#fff;flex:none}
+.logo{width:40px;height:40px;border-radius:6px;display:grid;place-items:center;font-weight:800;font-size:14px;color:#fff;flex:none}
 .ihead .t{flex:1}
-.ihead h3{margin:0;font-size:16px;font-weight:800}
+.ihead h3{margin:0;font-size:15px;font-weight:600}
 .status{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--muted);margin-top:2px}
 .idesc{color:var(--muted);font-size:13.5px;margin:12px 0 0}
-.toggle{position:relative;width:46px;height:28px;flex:none}
+.toggle{position:relative;width:40px;height:22px;flex:none}
 .toggle input{position:absolute;z-index:1;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
-.toggle i{position:absolute;inset:0;pointer-events:none;border-radius:999px;background:var(--panel3);border:1px solid var(--line);transition:background .15s}
-.toggle i::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#cfd3d8;transition:transform .15s}
+.toggle i{position:absolute;inset:0;pointer-events:none;border-radius:999px;background:var(--bg);border:1px solid var(--faint);transition:background .15s}
+.toggle i::after{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:var(--muted);transition:transform .15s}
 .toggle input:checked+i{background:var(--y);border-color:var(--y)}
-.toggle input:checked+i::after{transform:translateX(18px);background:#1b1600}
+.toggle input:checked+i::after{transform:translateX(18px);background:var(--y-ink)}
 .toggle input:focus-visible+i{outline:2px solid var(--y);outline-offset:2px}
-.imsg{margin-top:12px;font-size:13px;padding:10px 12px;border-radius:10px;background:var(--panel2);color:var(--muted);overflow-wrap:anywhere}
-.imsg.warn{background:#2a2111;color:#f6cf7a}
-.imsg.bad{background:#2a1514;color:#ffb3ad}
+.imsg{margin-top:12px;font-size:13px;padding:10px 12px;border-radius:4px;background:var(--panel2);color:var(--muted);overflow-wrap:anywhere}
+.imsg.warn{background:rgba(199,130,61,.18);color:#f0c08d}
+.imsg.bad{background:rgba(218,68,83,.16);color:#f39aa3}
 .code{font-family:ui-monospace,Menlo,monospace;font-size:20px;letter-spacing:.2em;color:var(--y);font-weight:700}
 .iforms{margin-top:auto}
 details.more{margin-top:12px}
@@ -166,21 +186,22 @@ details.more[open] summary::before{transform:rotate(45deg)}
 /* login */
 .login{min-height:100%;display:grid;place-items:center;padding:24px}
 .login .card{width:min(420px,100%);text-align:center}
-.login h1{margin:14px 0 4px;font-size:30px;font-weight:800;letter-spacing:-.02em}
+.login h1{margin:14px 0 4px;font-size:26px;font-weight:700}
 .login p{color:var(--muted);margin:0 0 18px}
 .login input{text-align:center;font-size:26px;letter-spacing:.4em;font-family:ui-monospace,Menlo,monospace;min-height:58px}
 
 /* toasts & dialog */
 .toasts{position:fixed;right:18px;bottom:18px;z-index:50;display:flex;flex-direction:column;gap:8px;align-items:flex-end;pointer-events:none}
-.toast{pointer-events:auto;display:flex;gap:10px;align-items:center;padding:11px 14px;border-radius:12px;background:#24282e;border:1px solid #39404a;box-shadow:0 12px 30px rgba(0,0,0,.5);font-size:14px;max-width:min(420px,calc(100vw - 36px))}
+.toast{pointer-events:auto;display:flex;gap:10px;align-items:center;padding:11px 14px;border-radius:4px;background:var(--panel2);border:1px solid var(--panel3);box-shadow:0 8px 24px rgba(0,0,0,.5);font-size:14px;max-width:min(420px,calc(100vw - 36px))}
 .toast.ok .dot{background:var(--ok)}.toast.err .dot{background:var(--bad)}.toast.info .dot{background:var(--y)}
 .scrim{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.6);display:grid;place-items:center;padding:16px}
-.dialog{width:min(440px,100%);background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:22px;box-shadow:0 30px 80px rgba(0,0,0,.6)}
-.dialog h2{margin:0 0 6px;font-size:19px;font-weight:800}
+.dialog{width:min(440px,100%);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:22px;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.dialog h2{margin:0 0 6px;font-size:18px;font-weight:700}
 .dialog p{margin:0;color:var(--muted);white-space:pre-line}
 .dialog .row{justify-content:flex-end;margin-top:20px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
-@media(max-width:640px){.top .addr{display:none}.pagebar .num{width:70px}}
+@media(max-width:1080px){.deck{grid-template-columns:minmax(0,1fr)}.insp{position:static;height:auto;border-left:0;border-top:1px solid var(--line)}.savebar{position:sticky;bottom:0}}
+@media(max-width:760px){#shell{display:block}#top{position:static;width:auto;height:auto;border-right:0;border-bottom:1px solid var(--line)}#tabs{display:flex;flex-wrap:wrap}#tabs .nav{width:auto}#tabs .nav em{display:none}.foot{margin-top:12px}.edit,.ints{padding:18px 16px 40px}}
 </style>
 </head>
 <body>
@@ -208,59 +229,63 @@ details.more[open] summary::before{transform:rotate(45deg)}
   </form>
 </section>
 
-<header class="top" id="top" hidden>
-  <div class="brand"><svg width="30" height="30"><use href="#logo"/></svg><div>DummyDeck<small>Config Studio</small></div></div>
-  <div class="seg" role="tablist">
-    <button id="nav-deck" class="on" role="tab">Deck</button>
-    <button id="nav-int" role="tab">Integrations</button>
+<div id="shell">
+<aside id="top" hidden>
+  <div class="brand"><svg width="28" height="28"><use href="#logo"/></svg>DummyDeck</div>
+  <nav class="side-nav">
+    <div class="cap">Pages</div>
+    <div id="tabs"></div>
+    <div class="cap">Setup</div>
+    <button class="nav" id="nav-int"><svg viewBox="0 0 24 24"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/></svg><span>Integrations</span><em id="nav-count"></em></button>
+  </nav>
+  <div class="foot">
+    <div id="phones-chip" style="justify-content:flex-start"><span class="dot" id="phones-dot"></span><span><span id="phones-count">0</span> <span id="phones-word">devices</span> connected</span></div>
+    <div title="Address for the phone app"><span>Address</span><b id="ws-url">…</b></div>
+    <button class="pin" id="pin-chip" hidden title="Pairing PIN (click to copy)">PIN <b id="pair-pin">------</b></button>
+    <a class="btn" id="open-deck" href="/deck" target="_blank" rel="noopener" title="Use the deck in this browser: no phone needed" style="color:inherit;text-decoration:none"><svg width="16" height="16"><use href="#i-phone"/></svg>Open deck here</a>
+    <button class="btn ghost" id="lock-btn" hidden title="Forget the PIN in this browser" style="justify-content:center"><svg width="16" height="16"><use href="#i-lock"/></svg>Lock</button>
   </div>
-  <a class="btn" id="open-deck" href="/deck" target="_blank" rel="noopener" title="Use the deck in this browser: no phone needed"><svg width="16" height="16"><use href="#i-play"/></svg>Open deck</a>
-  <span class="chip" id="phones-chip" title="Decks connected right now"><span class="dot" id="phones-dot"></span><b id="phones-count">0</b> <span id="phones-word">devices</span></span>
-  <span class="chip addr" title="Address for the phone app"><svg width="16" height="16"><use href="#i-phone"/></svg><span id="ws-url">…</span></span>
-  <button class="chip pin" id="pin-chip" hidden title="Pairing PIN (click to copy)">PIN <b id="pair-pin">------</b></button>
-  <button class="btn icon ghost" id="lock-btn" hidden title="Lock (forget PIN in this browser)" aria-label="Lock"><svg width="18" height="18"><use href="#i-lock"/></svg></button>
-</header>
+</aside>
 
 <!-- deck editor -->
 <main class="deck" id="deck-view" hidden>
-  <section>
-    <div class="tabs" id="tabs"></div>
-    <div class="pagebar">
+  <section class="edit">
+    <div class="head"><div><h1 id="dev-page">General</h1><p id="dev-count"></p></div>
+      <button class="btn" id="page-set" aria-expanded="false" aria-controls="pagebar"><svg class="line" width="16" height="16" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Page settings</button></div>
+    <div class="pagebar panel" id="pagebar" hidden>
       <div class="grow"><label class="f" for="p-name">Page name</label><input id="p-name" maxlength="40"></div>
       <div class="num"><label class="f" for="p-rows">Rows</label><input id="p-rows" type="number" min="1" max="8"></div>
       <div class="num"><label class="f" for="p-cols">Columns</label><input id="p-cols" type="number" min="1" max="10"></div>
-      <label class="row" style="gap:8px;min-height:42px;font-size:14px;color:var(--muted)" title="Folders open from a pad instead of showing as a tab"><input type="checkbox" id="p-folder"> Folder</label>
+      <label class="row" style="gap:8px;min-height:42px;font-size:14px;color:var(--muted)" title="Folders open from a pad instead of showing as a page on the phone"><input type="checkbox" id="p-folder"> Folder</label>
       <div class="row">
-        <button class="btn icon" id="move-left" title="Move page left" aria-label="Move page left"><svg width="18" height="18"><use href="#i-left"/></svg></button>
-        <button class="btn icon" id="move-right" title="Move page right" aria-label="Move page right"><svg width="18" height="18"><use href="#i-right"/></svg></button>
+        <button class="btn icon" id="move-left" title="Move page up" aria-label="Move page up"><svg width="18" height="18" style="transform:rotate(90deg)"><use href="#i-left"/></svg></button>
+        <button class="btn icon" id="move-right" title="Move page down" aria-label="Move page down"><svg width="18" height="18" style="transform:rotate(90deg)"><use href="#i-right"/></svg></button>
         <button class="btn icon danger" id="del-page" title="Delete page" aria-label="Delete page"><svg width="18" height="18"><use href="#i-trash"/></svg></button>
       </div>
     </div>
-    <div class="device">
-      <div class="device-head"><span><b id="dev-page">General</b> · <span id="dev-count">0 pads</span></span><span id="dev-live">Live lights show what's on right now</span></div>
-      <div class="grid" id="grid"></div>
-    </div>
+    <div class="grid" id="grid"></div>
   </section>
 
-  <aside class="panel insp" id="insp">
+  <aside class="insp" id="insp"><div class="insp-body">
     <div class="empty-state" id="insp-empty">
       <svg width="44" height="44"><use href="#i-tap"/></svg>
       <div><b style="color:var(--ink)">Pick a pad</b><br>Click any pad to set its icon, colour and action. Empty pads become new buttons.</div>
     </div>
     <div id="insp-form" hidden>
+      <button class="back" id="step-back" hidden><svg width="14" height="14"><use href="#i-left"/></svg>Back to the pad</button>
       <h2 id="insp-title">Pad</h2>
       <div class="sub" id="insp-sub"></div>
       <div class="chips" id="edit-chips" role="tablist" aria-label="What to edit"></div>
       <div class="hint" id="edit-hint"></div>
 
-      <div class="sec">
-        <h3>Look</h3>
+      <div class="sec" id="look-sec">
         <div class="preview"><div class="pad" id="pv"><span class="ic"></span><span class="lb"></span></div>
           <div style="flex:1">
             <label class="f" for="f-label" style="margin-top:0">Label</label><input id="f-label" maxlength="40" placeholder="Mute Mic">
-            <label class="f" for="f-icon">Icon (emoji or short text)</label><input id="f-icon" maxlength="16" placeholder="🎙️">
+            <label class="f" for="f-icon">Icon, emoji or short text</label><input id="f-icon" maxlength="16" placeholder="🎙️">
           </div>
         </div>
+        <div class="icons" id="icons"></div>
         <div class="hint" id="live-tokens"></div>
         <label class="f">Colour</label>
         <div class="swatches" id="swatches"></div>
@@ -279,8 +304,7 @@ details.more[open] summary::before{transform:rotate(45deg)}
       </div>
 
       <div class="sec" id="action-sec">
-        <h3>Action</h3>
-        <label class="f" for="f-type">Type</label>
+        <label class="f" for="f-type">What it does</label>
         <select id="f-type">
           <optgroup label="Computer">
             <option value="none">Choose an action…</option>
@@ -322,11 +346,17 @@ details.more[open] summary::before{transform:rotate(45deg)}
       </div>
 
       <div class="row" style="margin-top:18px">
-        <button class="btn y" id="test-btn"><svg width="16" height="16"><use href="#i-play"/></svg>Test on PC</button>
+        <button class="btn" id="test-btn"><svg width="16" height="16"><use href="#i-play"/></svg>Test on PC</button>
         <button class="btn danger" id="clear-btn"><svg width="16" height="16"><use href="#i-trash"/></svg>Clear pad</button>
         <button class="btn danger" id="del-step" hidden><svg width="16" height="16"><use href="#i-trash"/></svg>Remove step</button>
       </div>
       <div class="result" id="insp-result"></div>
+    </div>
+    </div>
+    <div class="savebar" id="savebar" hidden>
+      <span>Unsaved changes</span>
+      <button class="btn" id="revert-btn">Revert</button>
+      <button class="btn y" id="save-btn">Save</button>
     </div>
   </aside>
 </main>
@@ -344,11 +374,8 @@ details.more[open] summary::before{transform:rotate(45deg)}
   <div class="igrid" id="igrid"></div>
 </section>
 
-<div class="savebar" id="savebar" hidden>
-  <span>Unsaved changes</span>
-  <button class="btn ghost" id="revert-btn">Revert</button>
-  <button class="btn y" id="save-btn">Save &amp; sync</button>
 </div>
+
 <div class="toasts" id="toasts" aria-live="polite"></div>
 <div class="scrim" id="scrim" hidden>
   <form class="dialog" id="dialog">
@@ -359,13 +386,14 @@ details.more[open] summary::before{transform:rotate(45deg)}
   </form>
 </div>
 
+<script src="icons.js"></script>
 <script>
 {
 const PIN_KEY = "dummydeck_pin";
 const DEMO = window.DD_DEMO || null;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const SWATCHES = ["#ef4444", "#f97316", "#f2c21b", "#22c55e", "#14b8a6", "#3b82f6", "#6366f1", "#a855f7", "#ec4899", "#475569"];
+const SWATCHES = ["#ef4444", "#f97316", "#f2c21b", "#22c55e", "#14b8a6", "#3b82f6", "#6366f1", "#a855f7", "#ec4899", "#64748b"];
 const APP_LOOK = {
   obs: ["#302e31", "OBS"], vts: ["#e0527f", "VTS"], dummytuber: ["#f2c21b", "DT"], dummypsc: ["#0070d1", "PS"], dummylauncher: ["#1a9fff", "DL"], steam: ["#1b2838", "ST"], twitch: ["#9146ff", "TW"],
   discord: ["#5865f2", "DC"], goxlr: ["#e2483d", "GX"], goxlr_app: ["#3b3f45", "GX"], streamerbot: ["#2f80ed", "SB"], nesthub: ["#4285f4", "NH"], homeassistant: ["#18bcf2", "HA"], music: ["#1db954", "♪"],
@@ -511,12 +539,10 @@ async function enter() {
 function show(view) {
   $("deck-view").hidden = view !== "deck";
   $("int-view").hidden = view !== "int";
-  $("nav-deck").classList.toggle("on", view === "deck");
   $("nav-int").classList.toggle("on", view === "int");
-  $("savebar").hidden = !dirty || view !== "deck";
+  renderTabs();
   if (view === "int") { renderIntegrations(); renderTriggers(); }
 }
-$("nav-deck").onclick = () => { history.replaceState(null, "", "#deck"); show("deck"); };
 $("nav-int").onclick = () => { history.replaceState(null, "", "#integrations"); show("int"); };
 function renderPhones() {
   $("phones-count").textContent = phones.length;
@@ -531,15 +557,18 @@ const imgUrl = (id) => (DEMO && DEMO.imageUrl ? DEMO.imageUrl(id) : `/images/${e
 const LOOK_KEYS = ["label", "icon", "color", "image"];
 function render() { renderTabs(); renderPageBar(); renderGrid(); renderInspector(); }
 function renderTabs() {
-  const tabs = $("tabs");
-  const tab = (p, i) => `<button class="tab${p.folder ? " folder" : ""}${i === active ? " on" : ""}" data-i="${i}" title="${p.folder ? "Folder: opens from a pad" : "Page"}">${p.folder ? "▸ " : ""}${esc(p.name || p.id)}</button>`;
-  const pages = profiles.map((p, i) => [p, i]).filter(([p]) => !p.folder).map(([p, i]) => tab(p, i)).join("");
-  const folders = profiles.map((p, i) => [p, i]).filter(([p]) => p.folder).map(([p, i]) => tab(p, i)).join("");
-  tabs.innerHTML = pages + (folders ? '<span class="tab-sep" aria-hidden="true"></span>' + folders : "")
-    + '<button class="btn icon ghost" id="add-page" title="Add page" aria-label="Add page"><svg width="18" height="18"><use href="#i-plus"/></svg></button>';
-  tabs.querySelectorAll(".tab").forEach((b) => (b.onclick = () => { active = +b.dataset.i; sel = null; render(); }));
-  $("add-page").onclick = addPage;
+  const tabs = $("tabs"), here = !$("deck-view").hidden;
+  const icon = { page: '<rect x="4" y="4" width="6.500" height="6.500" rx="1"/><rect x="13.500" y="4" width="6.500" height="6.500" rx="1"/><rect x="4" y="13.500" width="6.500" height="6.500" rx="1"/><rect x="13.500" y="13.500" width="6.500" height="6.500" rx="1"/>', folder: '<path d="M3 6h6l2 2h10v11H3z"/>' };
+  const tab = (p, i) => `<button class="nav tab${here && i === active ? " on" : ""}" data-i="${i}" title="${p.folder ? "Folder: opens from a pad" : "Page"}"><svg viewBox="0 0 24 24">${icon[p.folder ? "folder" : "page"]}</svg><span>${esc(p.name || p.id)}</span><em>${p.buttons.length}</em></button>`;
+  tabs.innerHTML = [false, true].map((f) => profiles.map((p, i) => (!!p.folder === f ? tab(p, i) : "")).join("")).join("")
+    + '<button class="nav" id="add-page"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>New page</span></button>';
+  tabs.querySelectorAll(".tab").forEach((b) => (b.onclick = () => {
+    if (+b.dataset.i !== active) { active = +b.dataset.i; sel = null; }
+    history.replaceState(null, "", "#deck"); show("deck"); render();
+  }));
+  $("add-page").onclick = async () => { const n = profiles.length; await addPage(); if (profiles.length > n) show("deck"); };
 }
+$("page-set").onclick = () => { const open = $("pagebar").hidden; $("pagebar").hidden = !open; $("page-set").setAttribute("aria-expanded", open); };
 function renderPageBar() {
   const p = cur(); if (!p) return;
   $("p-name").value = p.name; $("p-rows").value = p.rows; $("p-cols").value = p.cols;
@@ -562,7 +591,7 @@ function padInner(look) {
   if (look.image && look.image_mode !== "icon") {
     return `<img class="fill" src="${esc(imgUrl(look.image))}" alt="">` + (look.label ? `<span class="lb">${esc(look.label)}</span>` : "");
   }
-  const icon = look.image ? `<img class="ic-img" src="${esc(imgUrl(look.image))}" alt="">` : `<span class="ic">${esc(look.icon || "⬡")}</span>`;
+  const icon = look.image ? `<img class="ic-img" src="${esc(imgUrl(look.image))}" alt="">` : PadIcons.html(look.icon) || `<span class="ic">${esc(look.icon || "⬡")}</span>`;
   return icon + `<span class="lb">${esc(look.label)}</span>`;
 }
 function padHTML(btn, key, selected) {
@@ -590,12 +619,11 @@ function renderGrid() {
   grid.innerHTML = html;
   grid.querySelectorAll(".pad").forEach((el) => (el.onclick = () => {
     const [row, col] = el.dataset.k.split(",").map(Number);
-    if (!sel || sel.row !== row || sel.col !== col) editing = "pad";
+    if (!sel || sel.row !== row || sel.col !== col) { editing = "pad"; part = "look"; }
     sel = { row, col }; renderGrid(); renderInspector();
   }));
   $("dev-page").textContent = (p.folder ? "Folder: " : "") + (p.name || p.id);
-  $("dev-count").textContent = `${p.buttons.length} of ${p.rows * p.cols} pads`;
-  $("dev-live").hidden = !Object.keys(states).length;
+  $("dev-count").textContent = `${p.buttons.length} of ${p.rows * p.cols} pads used`;
 }
 function selected(create = false) {
   if (!sel) return null;
@@ -612,7 +640,7 @@ function selected(create = false) {
 
 // ---------------------------------------------------------------- inspector
 // What the inspector edits: "pad" (look + action), "on" (look while on), or a cycle step number.
-let editing = "pad";
+let editing = "pad", part = "look";      // part: which tab is open, "look" or "action"
 const isStep = () => typeof editing === "number";
 function lookTarget(btn, create = false) {
   if (editing === "pad") return btn;
@@ -632,15 +660,27 @@ function summary(a) {
   return `${a.type}${a.value ? ": " + a.value : a.url ? ": " + a.url : ""}`;
 }
 function renderChips(btn) {
-  const chips = [["pad", "Pad"], ["on", "When on"]];
-  if (btn && btn.action.type === "cycle") btn.action.steps.forEach((_, i) => chips.push([i, `Step ${i + 1}`]));
-  $("edit-chips").innerHTML = chips.map(([k, l]) => `<button class="chip-btn${k === editing ? " on" : ""}" data-k="${k}" role="tab">${l}</button>`).join("");
-  $("edit-chips").querySelectorAll(".chip-btn").forEach((b) => (b.onclick = () => {
-    if (!selected(false) && b.dataset.k !== "pad") return toast("Give the pad an action first.", "info");
-    editing = /^\d+$/.test(b.dataset.k) ? +b.dataset.k : b.dataset.k; renderInspector();
+  const tabs = [["look", "Look"], ["action", "Action"]];
+  if (!isStep()) tabs.push(["on", "When on"]);
+  const open = editing === "on" ? "on" : part;
+  $("edit-chips").innerHTML = tabs.map(([k, l]) => `<button class="${k === open ? "on" : ""}" data-k="${k}" role="tab" aria-selected="${k === open}">${l}</button>`).join("");
+  $("edit-chips").querySelectorAll("button").forEach((b) => (b.onclick = () => {
+    if (b.dataset.k === "on") { if (!selected(false)) return toast("Give the pad an action first.", "info"); editing = "on"; }
+    else { if (editing === "on") editing = "pad"; part = b.dataset.k; }
+    renderInspector();
   }));
+  $("step-back").hidden = !isStep();
   $("edit-hint").textContent = editing === "on" ? "Used while the pad's app reports it on (live scene, muted mic, active expression…). Leave a field empty to keep the pad's own."
     : isStep() ? `What step ${editing + 1} looks like and does. Empty look fields keep the pad's own.` : "";
+}
+$("step-back").onclick = () => { editing = "pad"; part = "action"; renderInspector(); };
+function renderIcons() {
+  const now = $("f-icon").value;
+  if (!$("icons").children.length) {
+    $("icons").innerHTML = PadIcons.list.map((i) => `<button type="button" data-e="${esc(i.emoji)}" title="${esc(i.name)}" aria-label="${esc(i.name)}">${PadIcons.html(i.emoji)}</button>`).join("");
+    $("icons").querySelectorAll("button").forEach((b) => (b.onclick = () => { $("f-icon").value = b.dataset.e; update(); renderIcons(); }));
+  }
+  $("icons").querySelectorAll("button").forEach((b) => b.classList.toggle("on", !!now && PadIcons.html(b.dataset.e) === PadIcons.html(now)));
 }
 function renderSwatches(color, inheritable) {
   $("swatches").innerHTML = (inheritable ? `<button class="sw inherit${color ? "" : " on"}" data-c="" title="Same as the pad" aria-label="Same colour as the pad"></button>` : "")
@@ -692,7 +732,7 @@ function renderInspector() {
   if (!btn) editing = "pad";
   const target = btn ? lookTarget(btn) : null;
   const a = btn ? actionOf(btn) : { type: "none" };
-  $("insp-title").textContent = btn ? btn.label || "Untitled pad" : "New pad";
+  $("insp-title").textContent = isStep() ? `Step ${editing + 1} of ${btn.action.steps.length}` : btn ? btn.label || "Untitled pad" : "New pad";
   $("insp-sub").textContent = `Row ${sel.row + 1}, column ${sel.col + 1}` + (btn ? "" : " · empty: edit anything to create it");
   renderChips(btn);
   const over = editing !== "pad";
@@ -703,9 +743,10 @@ function renderInspector() {
   pickedColor = target ? target.color || (over ? "" : "#f2c21b") : "#f2c21b";
   renderSwatches(pickedColor, over);
   renderImageRow(btn, target);
-  renderLiveTokens();
+  renderLiveTokens(); renderIcons();
 
-  $("action-sec").hidden = editing === "on";
+  const doing = editing !== "on" && part === "action";
+  $("look-sec").hidden = doing; $("action-sec").hidden = !doing;
   $("f-type").querySelector('option[value="cycle"]').disabled = isStep();
   $("f-type").value = a.type;
   $("f-value").value = a.value ?? "";
@@ -804,17 +845,18 @@ function update() {
     try { setAction(btn, buildAction(actionOf(btn))); setResult(""); }
     catch (err) { setResult("Steps not applied yet: " + err.message, "warn"); }
   }
-  $("insp-title").textContent = btn.label || "Untitled pad";
+  if (!isStep()) $("insp-title").textContent = btn.label || "Untitled pad";
   setDirty(true);
   renderGrid(); renderPreview();
   if (btn.action.type === "cycle" && !isStep()) renderCycleSteps(btn);
 }
-for (const id of ["f-icon", "f-label", "f-value", "f-steps"]) $(id).oninput = update;
+for (const id of ["f-label", "f-value", "f-steps"]) $(id).oninput = update;
+$("f-icon").oninput = () => { update(); renderIcons(); };
 $("f-page").onchange = update;
 $("f-folder").onchange = async () => {
   if ($("f-folder").value === "@new") {
     const btn = selected(true);
-    const name = await ask({ title: "New folder", body: "A folder is a page of pads that opens from this pad. It doesn't get its own tab on the phone.", input: (btn && btn.label) || "Folder", ok: "Create folder" });
+    const name = await ask({ title: "New folder", body: "A folder is a page of pads that opens from this pad. The phone doesn't list it with the other pages.", input: (btn && btn.label) || "Folder", ok: "Create folder" });
     if (!name) { fillFolders(""); return; }
     const base = "folder_" + (name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") || "x");
     let id = base, n = 2;
@@ -822,7 +864,7 @@ $("f-folder").onchange = async () => {
     profiles.push({ id, name, folder: true, rows: cur().rows, cols: cur().cols, buttons: [] });
     fillFolders(id);
     renderTabs();
-    toast(`Folder "${name}" created. Open its tab to add pads.`, "ok");
+    toast(`Folder "${name}" created. Open it on the left to add pads.`, "ok");
   }
   update();
 };
@@ -835,6 +877,7 @@ function goLivePad() {
   steps.push({ type: "obs", op: "stream", mode: "on" });
   const btn = selected(true);
   setAction(btn, { type: "multi", steps });
+  part = "action";
   const look = lookTarget(btn, true);
   if (isStep() || btn.label === "New pad" || !btn.label) Object.assign(look, { label: "Go live", icon: "🔴", color: "#ef4444" });
   setDirty(true); renderInspector(); renderGrid();
@@ -850,7 +893,7 @@ $("f-type").onchange = async () => {
   showFields(type);
   update();
   const btn = selected(false);
-  if (type === "cycle" && btn) { renderChips(btn); renderCycleSteps(btn); }
+  if (type === "cycle" && btn) renderCycleSteps(btn);
   if (type === "folder" && $("f-folder").value === "@new") $("f-folder").onchange();
 };
 $("add-step").onclick = () => {
@@ -943,7 +986,7 @@ $("p-folder").onchange = () => {
   const p = cur();
   if ($("p-folder").checked && profiles.filter((x) => !x.folder && x !== p).length === 0) {
     $("p-folder").checked = false;
-    return toast("Keep at least one normal page: folders open from pads, not tabs.", "err");
+    return toast("Keep at least one normal page: folders only open from pads.", "err");
   }
   if ($("p-folder").checked) p.folder = true; else delete p.folder;
   setDirty(true); render();
@@ -971,7 +1014,7 @@ $("del-page").onclick = async () => {
   active = Math.max(0, active - 1); sel = null; setDirty(true); render();
 };
 async function addPage() {
-  const name = await ask({ title: "New page", body: "Pages show as tabs on the phone.", input: "Apps", ok: "Add page" });
+  const name = await ask({ title: "New page", body: "The phone shows your pages as tabs.", input: "Apps", ok: "Add page" });
   if (!name) return;
   const base = name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") || "page";
   let id = base, n = 2;
@@ -1004,7 +1047,7 @@ function setIntegrations(list) {
   const current = $("f-type").value;
   $("app-types").innerHTML = list.filter((i) => Object.keys(i.ops).length).map((i) => `<option value="${esc(i.name)}">${esc(i.title)}${i.status === "connected" ? "" : i.enabled ? " (not connected)" : " (off)"}</option>`).join("");
   if (current) $("f-type").value = current;
-  $("int-count").textContent = list.filter((i) => i.status === "connected").length;
+  $("int-count").textContent = $("nav-count").textContent = list.filter((i) => i.status === "connected").length;
   if (!$("int-view").hidden) renderIntegrations();
   else renderGrid();
 }
@@ -1116,7 +1159,7 @@ function card(i) {
     <div class="imsg" hidden></div>
     <details class="more"${i.enabled && i.status !== "connected" ? " open" : ""}><summary>Settings</summary>${fields}</details>
     <div class="row iforms" style="margin-top:14px">
-      <button class="btn y" data-act="save">Save &amp; connect</button>
+      <button class="btn" data-act="save">Save &amp; connect</button>
       ${i.has_login ? (i.extra && i.extra.signed_in_as ? '<button class="btn ghost" data-act="logout">Sign out</button>' : '<button class="btn" data-act="login">Sign in</button>') : ""}
     </div>`;
   updateCardTo(c, i);
@@ -1153,7 +1196,7 @@ async function renderTriggers() {
   };
   const draw = () => {
     const whens = integrations.flatMap((i) => Object.entries(i.triggers || {}).map(([op, label]) => [JSON.stringify({ type: i.name, op }), label + (i.enabled ? "" : ` (${i.title} is off)`)]));
-    whens.push(["combo", "Controller buttons" + ((byName.dummypsc || {}).enabled ? "" : " (DummyPSC is off)")]);
+    whens.push(["combo", "Controller buttons" + ((byName.dummypsc || {}).enabled ? "" : " (DummyController is off)")]);
     const midiOff = (byName.midi || {}).enabled ? "" : " (MIDI controllers is off)";
     whens.push(["key", "MIDI key or button" + midiOff], ["knob", "MIDI knob or slider" + midiOff]);
     box.innerHTML = '<h3>When something happens</h3><p class="idesc">Press a pad or show a page by itself, for example to change your avatar\'s expression while you\'re muted.</p><div class="rules">'

@@ -24,7 +24,7 @@ Integrations are set up in Config Studio → Integrations. The setup guide is [`
 | VTube Studio | Public API, port 8001 | Hotkey, expression, model, item, effects, color, movement | ✅ except color and movement | High |
 | Warudo | WebSocket, port 19190 | Run a blueprint | — | Lower (community-documented, simulated only) |
 | DummyTuber | Control API, port 18765 | Expression, clear, reaction, throw, camera, motion, background, lighting, parameters, rule, center, UI, Discord post | ✅ expressions | High (end to end with the real app) |
-| DummyPSC | psctrl HTTP API, port 8741 | Battery, lightbar color, flash and brightness, controller type, rumble, motion sensors, idle power-off, hide, power off | ✅ | High (end to end with its simulated controller) |
+| DummyPSC | DummyController HTTP API, port 8741 | Battery, lightbar color, flash and brightness, controller type, rumble, motion sensors, idle power-off, hide, power off | ✅ | High (end to end with its simulated controller) |
 | DummyLauncher | `library.json` and its command line | Start a game; rules for when a game starts or ends | ✅ | Medium (no real game started yet) |
 | Twitch | Helix + device sign-in | Clip, marker, chat, title, category, ad, raid, shoutout, chat modes, on-air light | ✅ live and chat modes | High |
 | Discord | Local RPC (IPC) | Mute, deafen, PTT mode, mic and output volume, join or leave voice, in-call light | ✅ also for calls on other devices | Medium (tester gating) |

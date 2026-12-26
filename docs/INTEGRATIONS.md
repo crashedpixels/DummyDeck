@@ -112,9 +112,9 @@ To set it up by hand: in DummyTuber, turn on **Stream integrations → Control A
 **Hold your controller** puts a controller that moves with yours in the avatar's hands. DummyPSC must be running too.
 
 ## DummyPSC
-Open the psctrl app on this PC and leave it open or in the tray (from 0.4 on, it only runs while the app does; **Start at Login** is in its tray menu). Then enable the integration. The default port is 8741.
+Open DummyController (DummyPSC, called psctrl up to 0.7) on this PC and leave it open or in the tray (from 0.4 on, it only runs while the app does; **Start at Login** is in its tray menu). Then enable the integration. The default port is 8741.
 
-- **Hide real controller** lights up only if hiding works. If it's switched on but the light stays off, psctrl's window says why.
+- **Hide real controller** lights up only if hiding works. If it's switched on but the light stays off, its window says why.
 
 - **Flash lightbar** puts the previous color back afterwards. Lightbar brightness and "off when idle" in DummyPSC still apply.
 - DummyPSC remembers the lightbar color and whether the real controller is hidden. The other settings last until its daemon restarts.

@@ -1,4 +1,4 @@
-"""DummyPSC (psctrl): the PlayStation controller daemon's local HTTP API, default port 8741."""
+"""DummyPSC (DummyController): the PlayStation controller daemon's local HTTP API, default port 8741."""
 
 from __future__ import annotations
 
@@ -12,10 +12,10 @@ from actions import ActionResult
 from .base import MODE_PARAM, Field, Integration, IntegrationError, Op, Param, http_json, mode_target
 
 POLL_SECONDS = 2.0
-COMBO_WAIT_SECONDS = 25  # how long psctrl holds the answer until a combination is pressed
+COMBO_WAIT_SECONDS = 25  # how long it holds the answer until a combination is pressed
 FLASH_MAX_SECONDS = 60.0
 
-# op -> (psctrl setting, whether "on" means the setting is true, name in messages)
+# op -> (its setting, whether "on" means the setting is true, name in messages)
 SWITCHES = {
     "rumble": ("suppress_rumble", False, "Rumble"),
     "motion": ("suppress_imu", False, "Motion sensors"),
@@ -35,7 +35,7 @@ def parse_color(value: Any) -> str:
 class DummyPSCIntegration(Integration):
     name = "dummypsc"
     title = "DummyPSC"
-    description = "PlayStation controller: battery, lightbar, rumble, Sony/Xbox mode, power off. Keep the psctrl app open (its window can be closed to the tray)."
+    description = "PlayStation controller: battery, lightbar, rumble, Sony/Xbox mode, power off. Keep DummyController open (its window can be closed to the tray)."
     fields = [
         Field("host", "Host", "127.0.0.1"),
         Field("port", "Port", 8741, "number"),
@@ -64,7 +64,7 @@ class DummyPSCIntegration(Integration):
         url = f"http://{self.settings['host']}:{int(self.settings['port'])}{path}"
         status, data = await asyncio.to_thread(http_json, method, url, body, None, None, 5)
         if not isinstance(data, dict):
-            raise IntegrationError(f"Unexpected reply from psctrl (HTTP {status})")
+            raise IntegrationError(f"Unexpected reply from DummyController (HTTP {status})")
         if status >= 400:
             raise IntegrationError(str(data.get("error", f"HTTP {status}")))
         return data
@@ -95,7 +95,7 @@ class DummyPSCIntegration(Integration):
             combos.cancel()
 
     async def _watch_combos(self) -> None:
-        """psctrl answers the moment a combination such as PS + Triangle is pressed."""
+        """It answers the moment a combination such as PS + Triangle is pressed."""
         after: Optional[int] = None
         while True:
             try:
@@ -217,7 +217,7 @@ class DummyPSCIntegration(Integration):
             self._flash.cancel()
             self._flash = None
         back, self._flash_restore = self._flash_restore, None
-        if back is not None:  # stopped mid-flash: psctrl saves the color, so don't leave ours behind
+        if back is not None:  # stopped mid-flash: it saves the color, so don't leave ours behind
             try:
                 await self._call("POST", "/api/config", {"lightbar_color": back})
             except Exception as exc:

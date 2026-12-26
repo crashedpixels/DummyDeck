@@ -1,6 +1,6 @@
 # DummyDeck: Project Status
 
-_Last updated: 2026-12-24 (v1.10.0)._ This file tracks what works, how it was checked, and what's next. DummyDeck was called "OpenDeck" up to v1.1; it was renamed because an established open-source project already uses that name.
+_Last updated: 2026-12-26 (v1.10.1)._ This file tracks what works, how it was checked, and what's next. DummyDeck was called "OpenDeck" up to v1.1; it was renamed because an established open-source project already uses that name.
 
 ## TL;DR
 

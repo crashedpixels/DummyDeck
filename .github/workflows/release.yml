@@ -84,9 +84,9 @@ jobs:
           chmod +x "$RUNNER_TEMP/appimagetool"
       - name: Build
         run: packaging/appimage/build.sh "$PY_DIR" "$RUNNER_TEMP/appimagetool" "$RUNNER_TEMP/runtime"
-      - name: Smoke test (bundled packages, server starts from a fresh settings folder)
+      - name: Smoke test (bundled Python, server starts from a fresh settings folder)
         run: |
-          dist/appimage-build/DummyDeck.AppDir/usr/python/bin/python3 -E -s -c "import pychromecast, tkinter, ssl; print('bundle ok')"
+          dist/appimage-build/DummyDeck.AppDir/usr/python/bin/python3 -E -s -c "import tkinter, ssl; print('bundle ok')"
           app=$(ls dist/DummyDeck-*-x86_64.AppImage)
           HOME="$RUNNER_TEMP/home" APPIMAGE_EXTRACT_AND_RUN=1 "$app" --server --port 8799 --discovery-port 0 > "$RUNNER_TEMP/server.log" 2>&1 &
           for _ in $(seq 40); do

@@ -10,7 +10,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Dict, List, Optional
+from typing import TYPE_CHECKING, Any, AsyncIterator, Dict, List, Optional
 
 from actions import USER_AGENT, ActionResult
 
@@ -18,6 +18,7 @@ if TYPE_CHECKING:  # pragma: no cover
     from . import IntegrationManager
 
 SECRET_MASK = "••••••••"
+EVENTS_QUIET_SECONDS = 20.0
 
 
 @dataclass
@@ -60,6 +61,14 @@ MODE_PARAM = Param("mode", "Mode", choices=["toggle", "on", "off"], default="tog
 
 class IntegrationError(Exception):
     pass
+
+
+class EventsRefused(Exception):
+    """The app answered, but not with events."""
+
+    def __init__(self, status: int) -> None:
+        super().__init__(f"HTTP {status}")
+        self.status = status
 
 
 class Integration:
@@ -292,6 +301,29 @@ class WsRequester:
             if not fut.done():
                 fut.set_exception(exc)
         self.pending.clear()
+
+
+async def events(host: str, port: int, path: str = "/api/events", headers: Optional[Dict[str, str]] = None) -> AsyncIterator[Dict[str, Any]]:
+    """What DummyController and DummyTuber say when something changes (server-sent events), so nothing has to ask.
+
+    Not http_json: its thread couldn't be interrupted, and would hold up DummyDeck closing.
+    """
+    reader, writer = await asyncio.wait_for(asyncio.open_connection(host, port), 5)
+    try:
+        lines = "".join(f"{k}: {v}\r\n" for k, v in {"Host": host, "Accept": "text/event-stream", **(headers or {})}.items())
+        writer.write(f"GET {path} HTTP/1.0\r\n{lines}\r\n".encode())
+        head = (await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), EVENTS_QUIET_SECONDS)).split(b"\r\n", 1)[0]
+        status = int(head.split()[1])
+        if status != 200:
+            raise EventsRefused(status)
+        while line := await asyncio.wait_for(reader.readline(), EVENTS_QUIET_SECONDS):  # it says something every 5 seconds
+            if line.startswith(b"data: "):
+                yield json.loads(line[6:])
+        raise ConnectionError("it closed the connection")
+    except (asyncio.IncompleteReadError, asyncio.LimitOverrunError, IndexError, ValueError) as exc:
+        raise ConnectionError("it sent an answer that makes no sense") from exc
+    finally:
+        writer.close()
 
 
 def http_json(

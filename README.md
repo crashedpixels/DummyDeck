@@ -30,7 +30,7 @@ To build it: `packaging/appimage/build.sh <portable-python-3.12-dir> <appimageto
 
 ## Quick Start (Desktop Server from source)
 
-Requires **Python 3.9+**. No `pip install` is needed (`pip install pychromecast` only for the Nest Hub). `python3 dummydeck_app.py` opens the same window as the AppImage.
+Requires **Python 3.10+** and nothing else: no `pip install`. `python3 dummydeck_app.py` opens the same window as the AppImage.
 
 ```bash
 cd desktop

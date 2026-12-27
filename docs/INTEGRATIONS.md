@@ -12,7 +12,7 @@ DummyDeck reconnects by itself whenever an app is closed and opened again.
 | VTube Studio | Trigger hotkey, expression on/off, load model, show/hide an item, visual effects preset, color the model, move, resize or rotate it | Expression active, model loaded, item shown, effects on |
 | Warudo | Run a blueprint | — |
 | DummyTuber | Expression (optionally for some seconds), clear, reaction, throw or drop emoji and chat emotes on the avatar, camera (face, upper body, full), motion, background, lighting, hold or release a parameter, run rule, avatar picture on the pad, hold your controller, change its look for a while, re-center, show/hide UI, post to Discord | Expression active, holding the controller |
-| DummyPSC | Battery level, lightbar color, flash the lightbar, rumble now, brightness, controller type (Sony/Xbox), rumble, motion sensors, turn off when idle, hide the real controller, turn the controller off | Battery low, that color or type is set, switch is on |
+| DummyController | Battery level, lightbar color, flash the lightbar, rumble now, brightness, controller type (Sony/Xbox), rumble, motion sensors, turn off when idle, hide the real controller, turn the controller off | Battery low, that color or type is set, switch is on |
 | DummyLauncher | Start a game from your library | The game is running, however it was started |
 | Steam | Start an installed game | The game is running, however it was started |
 | Twitch | Clip, marker, chat message, title, category (also the running game's), ad, delay the next ad, raid, shoutout, chat modes, polls, predictions, announcements, Shield Mode, on-air light | Live, ads running, chat mode or Shield Mode on |
@@ -39,7 +39,7 @@ Put a name in braces in a pad's label and it shows the current value, e.g. `Pad 
 
 | Write | Shows | From |
 |---|---|---|
-| `{battery}` | Controller battery, ⚡ while charging | DummyPSC |
+| `{battery}` | Controller battery, ⚡ while charging | DummyController |
 | `{game}` | Running game | DummyLauncher or Steam |
 | `{viewers}`, `{uptime}` | Viewers, time live (hours:minutes) | Twitch |
 | `{ad}` | Time until the next ad, then how long ads still run | Twitch |
@@ -62,7 +62,7 @@ At the top of **Integrations** you can have a pad pressed, or a page shown, by i
 - **Countdown:** press a pad when it ends, e.g. to switch from "Starting soon" to your main scene.
 - **Do Not Disturb** is switched on in DummyDeck.
 - **MIDI key or button, knob or slider**: press or move it, then click **Use the last one**. A knob sets the volume of all sound or of one app.
-- **Controller buttons**, through DummyPSC: hold PS, Create/Share, Options or the touchpad and press another button, or just press the mute button. The game gets those buttons too, and Steam has its own uses for the PS button, so Create or the touchpad may suit you better.
+- **Controller buttons**, through DummyController: hold PS, Create/Share, Options or the touchpad and press another button, or just press the mute button. The game gets those buttons too, and Steam has its own uses for the PS button, so Create or the touchpad may suit you better.
 
 The pads can be on any page. A rule that keeps setting itself off is paused after 8 presses in 20 seconds.
 
@@ -109,15 +109,15 @@ To set it up by hand: in DummyTuber, turn on **Stream integrations → Control A
 
 **Avatar pictures:** in the pad editor, **Avatar picture** takes a picture of your avatar as it looks now, e.g. with the expression the pad switches on. The action **Avatar picture on this pad** takes a new one on each press. As the last step of a sequence, put a delay of about 500 ms before it so the expression has time to show.
 
-**Hold your controller** puts a controller that moves with yours in the avatar's hands. DummyPSC must be running too.
+**Hold your controller** puts a controller that moves with yours in the avatar's hands. DummyController must be running too.
 
-## DummyPSC
-Open DummyController (DummyPSC, called psctrl up to 0.7) on this PC and leave it open or in the tray (from 0.4 on, it only runs while the app does; **Start at Login** is in its tray menu). Then enable the integration. The default port is 8741.
+## DummyController
+Open DummyController (called psctrl up to 0.7) on this PC and leave it open or in the tray (from 0.4 on, it only runs while the app does; **Start at Login** is in its tray menu). Then enable the integration. The default port is 8741.
 
 - **Hide real controller** lights up only if hiding works. If it's switched on but the light stays off, its window says why.
 
-- **Flash lightbar** puts the previous color back afterwards. Lightbar brightness and "off when idle" in DummyPSC still apply.
-- DummyPSC remembers the lightbar color and whether the real controller is hidden. The other settings last until its daemon restarts.
+- **Flash lightbar** puts the previous color back afterwards. Lightbar brightness and "off when idle" in DummyController still apply.
+- DummyController remembers the lightbar color and whether the real controller is hidden. The other settings last until its daemon restarts.
 
 ## DummyLauncher
 Open DummyLauncher once on this PC so DummyDeck can find it, then enable the integration. DummyLauncher doesn't have to stay open. If you move it, open it once more. Games keep running when DummyDeck stops.
@@ -248,15 +248,14 @@ All three are controlled over your home network, without an account. DummyDeck l
 ## Nest Hub (Google Cast displays)
 Shows the deck on a Google Nest Hub, Nest Hub Max or other Cast display, so it can sit on your desk in place of a phone. It works without the Android app.
 
-1. On the PC: `pip install pychromecast`, then restart DummyDeck. This is the only integration that needs an extra package.
-2. In Config Studio → Integrations → **Nest Hub**, type the display's name exactly as the Google Home app shows it (e.g. `Office display`), turn it on and press **Save & connect**. If you leave the name empty, the card lists the displays it can see.
-3. The deck appears on the display. DummyDeck re-casts it within 30 seconds if the display goes back to its clock or photo frame (turn off **Re-cast** to stop that).
-4. Optional pad: **Nest Hub → Cast deck** (toggle, on or off). It lights up while the deck is showing. **Mute the cast chime** silences the sound a display makes when casting starts.
+1. In Config Studio → Integrations → **Nest Hub**, type the display's name exactly as the Google Home app shows it (e.g. `Office display`), turn it on and press **Save & connect**. If you leave the name empty, the card lists the displays it can see.
+2. The deck appears on the display. DummyDeck casts it again after 30 seconds if the display goes back to its clock or photo frame (turn off **Re-cast** to stop that).
+3. Optional pad: **Nest Hub → Cast deck** (toggle, on or off). It lights up while the deck is showing. **Mute the cast chime** silences the sound a display makes when casting starts.
 
 Good to know:
 - **Touch:** taps on the deck press pads if your display passes touches through to cast pages. Google doesn't guarantee this for DashCast (the public "show a web page" Cast app DummyDeck uses), so **test it on your display**. If taps don't register, the display still works as a live status screen: page tabs, pads and their ON lights stay in sync.
 - **Security:** the display gets a deck-only **cast key**, never your PIN. The key can press pads but can't open Config Studio or change anything. `--reset-pin` replaces the PIN and the key; re-cast afterwards.
-- **Network:** the display must reach the PC on port 8790. If the deck doesn't load, allow that port in the PC's firewall, or set **This PC's address** when the PC has several network adapters (VPNs and virtual machines add them).
+- **Network:** the PC finds displays with mDNS (UDP port 5353) and talks to them on port 8009. The display must reach the PC on port 8790. If the deck doesn't load, allow that port in the PC's firewall, or set **This PC's address** when the PC has several network adapters (VPNs and virtual machines add them).
 - Turning the integration off, or quitting DummyDeck, takes the deck off the display.
 
 ---
@@ -276,7 +275,7 @@ Every integration is tested automatically against a simulated version of the app
 - **Medium:** Nanoleaf, Govee and LIFX. Built from their published interfaces and tested against simulated lights, not real ones.
 - **Medium:** Steam. Its library files and running games were simulated; it was not tried with Steam itself.
 - **Medium:** Do Not Disturb, temperatures and MIDI. Tested against simulated desktops, sensors and controllers, not real ones.
-- **Medium:** Nest Hub. DummyDeck's side is tested against a simulated display, and the cast page was checked in a browser at the Nest Hub's 1024×600 size with touch input. A real display, and whether its touch input reaches the page, still need checking.
+- **Medium:** Nest Hub. DummyDeck speaks Google Cast itself. That is tested against a simulated display and compared with Google's own message format, and the cast page was checked in a browser at the Nest Hub's 1024×600 size with touch input. A real display, and whether its touch input reaches the page, still need checking.
 - **Lower:** the official GoXLR App. The protocol is reverse-engineered by the community and not documented.
 
 If something doesn't work with your real app, the card's message and the server log (`--verbose`) show what was sent and why it failed.

@@ -1,3 +1,0 @@
-# Optional. The DummyDeck server runs on the Python 3 standard library alone.
-# Nest Hub / Google Cast displays (Config Studio > Integrations > Nest Hub).
-pychromecast>=14

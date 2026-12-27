@@ -7,7 +7,7 @@
 <meta name="claude:search" content="DummyDeck Config Studio: the desktop editor for a phone-based stream deck. Lay out pages of square buttons, give each an icon, color and action (OBS scenes, VTube Studio, Twitch, Discord, GoXLR), and connect streaming apps. Dark graphite interface with crash-test yellow accents; like Elgato Stream Deck software.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14.5' fill='%23111214' stroke='%23f2c21b' stroke-width='2'/%3E%3Cpath d='M16 2.5A13.5 13.5 0 0 1 29.5 16H16zM16 29.5A13.5 13.5 0 0 1 2.5 16H16z' fill='%23f2c21b'/%3E%3C/svg%3E">
 <style>
-:root{color-scheme:dark;--bg:#151c23;--panel:#24272c;--panel2:#31363b;--panel3:#3b4045;--line:#3b4045;--ink:#eff0f1;--muted:#bdc3c7;--faint:#8b949c;--y:#f2c21b;--y-ink:#1f1f26;--sel:rgba(242,194,27,.15);--ok:#8fbb57;--warn:#d9954f;--bad:#ec5f6c;--r:6px;font-family:"Noto Sans",Inter,system-ui,sans-serif}
+:root{color-scheme:dark;--bg:#151c23;--panel:#24272c;--panel2:#31363b;--panel3:#3b4045;--line:#3b4045;--ink:#eff0f1;--muted:#bdc3c7;--faint:#98a1a9;--y:#f2c21b;--y-ink:#1f1f26;--sel:rgba(242,194,27,.15);--ok:#8fbb57;--warn:#d9954f;--bad:#ec5f6c;--r:6px;font-family:"Noto Sans",Inter,system-ui,sans-serif}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font-size:15px;line-height:1.45;overflow-x:clip}
@@ -35,7 +35,7 @@ label.f{display:block;font-size:13px;color:var(--muted);margin:14px 0 6px;font-w
 input,select,textarea{width:100%;min-height:42px;background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:9px 12px;font-size:15px}
 input:hover,select:hover,textarea:hover{border-color:var(--faint)}
 textarea{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;resize:vertical;min-height:90px}
-select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%238b949c' stroke-width='1.8'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;padding-right:34px}
+select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%2398a1a9' stroke-width='1.8'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;padding-right:34px}
 input[type=checkbox]{width:20px;height:20px;min-height:0;accent-color:var(--y)}
 .hint{font-size:13px;color:var(--faint);margin-top:6px}
 #live-tokens:not([hidden]){display:flex;flex-wrap:wrap;gap:6px;align-items:center}
@@ -396,8 +396,8 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const SWATCHES = ["#ef4444", "#f97316", "#f2c21b", "#22c55e", "#14b8a6", "#3b82f6", "#6366f1", "#a855f7", "#ec4899", "#64748b"];
 const APP_LOOK = {
   obs: ["#302e31", "OBS"], vts: ["#e0527f", "VTS"], dummytuber: ["#f2c21b", "DT"], dummypsc: ["#0070d1", "PS"], dummylauncher: ["#1a9fff", "DL"], steam: ["#1b2838", "ST"], twitch: ["#9146ff", "TW"],
-  discord: ["#5865f2", "DC"], goxlr: ["#e2483d", "GX"], goxlr_app: ["#3b3f45", "GX"], streamerbot: ["#2f80ed", "SB"], nesthub: ["#4285f4", "NH"], homeassistant: ["#18bcf2", "HA"], music: ["#1db954", "♪"],
-  warudo: ["#7c3aed", "WA"], timer: ["#0d9488", "⏱"], pulsoid: ["#e11d48", "♥"], hyperate: ["#e11d48", "♥"], hue: ["#f59e0b", "HU"], keylight: ["#1f4bd8", "KL"], wled: ["#ff5a1f", "WL"], nanoleaf: ["#59a22f", "NL"], govee: ["#0095d9", "GV"], lifx: ["#7b3fe4", "LX"], pc: ["#64748b", "PC"], midi: ["#334155", "MI"],
+  discord: ["#5865f2", "DC"], goxlr: ["#e2483d", "GX"], goxlr_app: ["#3b3f45", "GX"], streamerbot: ["#2f80ed", "SB"], nesthub: ["#4285f4", "NH"], homeassistant: ["#18bcf2", "HA"], music: ["#1db954", "MU"],
+  warudo: ["#7c3aed", "WA"], timer: ["#0d9488", "TI"], pulsoid: ["#e11d48", "HR"], hyperate: ["#e11d48", "HR"], hue: ["#f59e0b", "HU"], keylight: ["#1f4bd8", "KL"], wled: ["#ff5a1f", "WL"], nanoleaf: ["#59a22f", "NL"], govee: ["#0095d9", "GV"], lifx: ["#7b3fe4", "LX"], pc: ["#64748b", "PC"], midi: ["#334155", "MI"],
 };
 const TYPE_INFO = {
   none: { label: "", ph: "", hint: "" },
@@ -591,7 +591,7 @@ function padInner(look) {
   if (look.image && look.image_mode !== "icon") {
     return `<img class="fill" src="${esc(imgUrl(look.image))}" alt="">` + (look.label ? `<span class="lb">${esc(look.label)}</span>` : "");
   }
-  const icon = look.image ? `<img class="ic-img" src="${esc(imgUrl(look.image))}" alt="">` : PadIcons.html(look.icon) || `<span class="ic">${esc(look.icon || "⬡")}</span>`;
+  const icon = look.image ? `<img class="ic-img" src="${esc(imgUrl(look.image))}" alt="">` : PadIcons.html(look.icon) || `<span class="ic">${esc(look.icon || "")}</span>`;
   return icon + `<span class="lb">${esc(look.label)}</span>`;
 }
 function padHTML(btn, key, selected) {
@@ -603,7 +603,7 @@ function padHTML(btn, key, selected) {
   return `<button class="pad${on ? " on" : ""}${fill ? " has-fill" : ""}${selected ? " sel" : ""}" data-k="${key}" style="--c:${esc(look.color)}">`
     + (on ? '<span class="onb">ON</span>' : "") + (tag ? `<span class="tag">${esc(tag)}</span>` : "")
     + (stepIndex !== null ? `<span class="stepb">${stepIndex + 1}/${btn.action.steps.length}</span>` : "")
-    + (btn.action.type === "folder" ? '<span class="fold">▸ folder</span>' : "")
+    + (btn.action.type === "folder" ? '<span class="fold">folder</span>' : "")
     + padInner(look) + "</button>";
 }
 function renderGrid() {

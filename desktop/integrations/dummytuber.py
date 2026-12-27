@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import contextlib
 from typing import Any, Dict, List, Optional
 
 from actions import ActionResult
 
-from .base import MODE_PARAM, Field, Integration, IntegrationError, Op, Param, http_json
+from .base import MODE_PARAM, EventsRefused, Field, Integration, IntegrationError, Op, Param, events, http_json
 
-POLL_SECONDS = 1.5
 PICTURE_SIZE = 320  # pixels, square
 SECONDS_PARAM = Param("seconds", "For how many seconds (empty: until changed)", kind="number", optional=True)
 OPTION_KEYS = ("expressions", "reactions", "motions", "backgrounds", "rules", "params", "lighting")  # lists in /api/state
@@ -69,21 +69,21 @@ class DummyTuberIntegration(Integration):
         return data
 
     async def session(self) -> None:
-        first = True
-        while True:
-            data = await self._call("GET", "/api/state")
-            if not data.get("ok", True):
-                raise IntegrationError(data.get("error", "DummyTuber returned an error"))
-            new = {k: data.get(k, []) for k in ("active", *OPTION_KEYS)}
-            new["looks"] = data.get("looks") or {}
-            new["controller"] = data.get("controller")  # None: from before it could hold one
-            if first:
-                self.set_status("connected")
-                first = False
-            if new != self.state:
-                self.state = new
-                self.changed()
-            await asyncio.sleep(POLL_SECONDS)
+        try:
+            async with contextlib.aclosing(events(str(self.settings["host"]), int(self.settings["port"]), headers=self._headers())) as said:
+                async for data in said:
+                    if not data.get("ok", True):
+                        raise IntegrationError(data.get("error", "DummyTuber returned an error"))
+                    self.state = {k: data.get(k, []) for k in ("active", *OPTION_KEYS)}
+                    self.state["looks"] = data.get("looks") or {}
+                    self.state["controller"] = data.get("controller")
+                    self.set_status("connected")
+                    self.changed()
+        except EventsRefused as exc:
+            raise IntegrationError({
+                401: "DummyTuber wants a token (set the same one in DummyDeck's Integrations)",
+                404: "This DummyTuber is too old. Update it.",
+            }.get(exc.status, f"DummyTuber refused ({exc})")) from exc
 
     def is_active(self, action: Dict[str, Any]) -> Optional[bool]:
         if action.get("op") == "expression" and self.state:
@@ -128,14 +128,6 @@ class DummyTuberIntegration(Integration):
             return ActionResult(False, f"DummyTuber: {data.get('error', 'failed')}")
         if op == "snapshot":
             return ActionResult(True, "Picture updated", image=base64.b64decode(data.get("png") or ""))
-        if op in {"expression", "clear_expressions", "rule", "controller", "look", "look_reset"}:
-            # These can change what pads show. Refresh right away so the button lights up without waiting for the poll.
-            try:
-                state = await self._call("GET", "/api/state")
-                self.state.update(active=state.get("active", []), controller=state.get("controller"), looks=state.get("looks") or {})
-                self.changed()
-            except Exception:
-                pass
         return ActionResult(True, data.get("message") or f"DummyTuber: {op}")
 
     async def options(self) -> Dict[str, List[str]]:

@@ -10,7 +10,7 @@
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <style>
-:root{color-scheme:dark;--bg:#151c23;--panel:#24272c;--panel2:#31363b;--line:#3b4045;--ink:#eff0f1;--muted:#bdc3c7;--faint:#8b949c;--y:#f2c21b;--y-ink:#1f1f26;--ok:#8fbb57;--warn:#d9954f;--bad:#ec5f6c;font-family:"Noto Sans",Inter,system-ui,sans-serif}
+:root{color-scheme:dark;--bg:#151c23;--panel:#24272c;--panel2:#31363b;--line:#3b4045;--ink:#eff0f1;--muted:#bdc3c7;--faint:#98a1a9;--y:#f2c21b;--y-ink:#1f1f26;--ok:#8fbb57;--warn:#d9954f;--bad:#ec5f6c;font-family:"Noto Sans",Inter,system-ui,sans-serif}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);overflow:hidden;-webkit-tap-highlight-color:transparent;user-select:none}
@@ -124,7 +124,7 @@ const castArgs = new URLSearchParams(location.hash.slice(1));
 const CAST = castArgs.get("cast") ? { key: castArgs.get("cast"), name: castArgs.get("name") || "Cast display" } : null;
 if (CAST) { history.replaceState(null, "", location.pathname); document.documentElement.classList.add("cast"); }
 const KEYS = ["1","2","3","4","5","6","7","8","9","0","q","w","e","r","t","y","u","i","o","p"];
-const APP_TAGS = { obs: "OBS", vts: "VTS", dummytuber: "DT", dummypsc: "PS", dummylauncher: "DL", steam: "ST", twitch: "TW", discord: "DC", goxlr: "GX", goxlr_app: "GX", streamerbot: "SB", nesthub: "NH", homeassistant: "HA", music: "♪", warudo: "WA", timer: "⏱", pulsoid: "♥", hyperate: "♥", hue: "HU", keylight: "KL", wled: "WL", nanoleaf: "NL", govee: "GV", lifx: "LX", pc: "PC" };
+const APP_TAGS = { obs: "OBS", vts: "VTS", dummytuber: "DT", dummypsc: "PS", dummylauncher: "DL", steam: "ST", twitch: "TW", discord: "DC", goxlr: "GX", goxlr_app: "GX", streamerbot: "SB", nesthub: "NH", homeassistant: "HA", music: "MU", warudo: "WA", timer: "TI", pulsoid: "HR", hyperate: "HR", hue: "HU", keylight: "KL", wled: "WL", nanoleaf: "NL", govee: "GV", lifx: "LX", pc: "PC" };
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const imgUrl = (id) => (DEMO ? DEMO.imageUrl(id) : `/images/${encodeURIComponent(id)}`);
@@ -225,7 +225,7 @@ function padHTML(btn, idx, pageId) {
   if (on) inner += '<span class="badge b-on">ON</span>';
   if (APP_TAGS[btn.action.type]) inner += `<span class="badge b-tag">${APP_TAGS[btn.action.type]}</span>`;
   if (n > 1) inner += `<span class="badge b-step">${(steps[key] || 0) % n + 1}/${n}</span>`;
-  if (btn.action.type === "folder") inner += '<span class="badge b-fold">▸</span>';
+  if (btn.action.type === "folder") inner += '<span class="badge b-fold"><svg width="10" height="10" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span>';
   if (idx < KEYS.length) inner += `<span class="badge b-key">${KEYS[idx].toUpperCase()}</span>`;
   return `<button class="pad${on ? " on" : ""}${fill ? " has-fill" : ""}${connected ? "" : " off"}" style="--c:${esc(look.color || "#475569")}" data-id="${esc(btn.id)}" aria-label="${esc(look.label || btn.label || "Pad")}${idx < KEYS.length ? " (key " + KEYS[idx].toUpperCase() + ")" : ""}">${inner}</button>`;
 }

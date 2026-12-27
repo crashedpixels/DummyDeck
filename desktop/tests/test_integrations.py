@@ -384,6 +384,32 @@ def http_fake(routes) -> "tuple[http.server.ThreadingHTTPServer, str]":
     return srv, f"http://127.0.0.1:{srv.server_address[1]}"
 
 
+class EventStream:
+    """GET /api/events of DummyController and DummyTuber: what answer() returns now, and again after it changed."""
+
+    def __init__(self, answer, *first: Any) -> None:
+        self.answer, self.first = answer, first
+
+    def __call__(self, h, body, q):
+        status, last = self.answer(h, body, q)
+        if status != 200:
+            return status, last
+        h.send_response(200)
+        h.send_header("Content-Type", "text/event-stream")
+        h.end_headers()
+        try:
+            for said in (last, *self.first):
+                h.wfile.write(b"data: " + json.dumps(said).encode() + b"\n\n")
+            last = json.dumps(last)
+            while True:
+                time.sleep(0.02)
+                now = json.dumps(self.answer(h, body, q)[1])
+                h.wfile.write(f"data: {now}\n\n".encode() if now != last else b": \n\n")
+                last = now
+        except OSError:
+            return None  # the listener left
+
+
 class DummyTuberTests(Base):
     async def test_state_actions_and_token(self) -> None:
         active: List[str] = []
@@ -411,7 +437,7 @@ class DummyTuberTests(Base):
                 held["controller"] = True
             return 200, {"ok": True, "message": f"did {body['type']}"}
 
-        srv, url = http_fake({("GET", "/api/state"): state, ("POST", "/api/action"): action})
+        srv, url = http_fake({("GET", "/api/events"): EventStream(state), ("POST", "/api/action"): action})
         self.servers.append(srv)
         port = srv.server_address[1]
 
@@ -425,7 +451,7 @@ class DummyTuberTests(Base):
         self.assertFalse(self.mgr.button_state(happy))
         res = await self.mgr.execute(happy)
         self.assertTrue(res.ok, res.message)
-        self.assertTrue(self.mgr.button_state(happy))  # refreshed immediately
+        await wait_until(lambda: self.mgr.button_state(happy))
         self.assertTrue(self.mgr.button_state(dict(happy, name="Happy")))  # DummyTuber ignores case, so do we
         self.assertFalse(self.mgr.button_state(dict(happy, name="sad")))
         await self.mgr.execute({"type": "dummytuber", "op": "reaction", "name": "bonk"})
@@ -440,13 +466,14 @@ class DummyTuberTests(Base):
         self.assertIsNone(self.mgr.button_state(hold))  # a DummyTuber that can't do it yet
         await self.mgr.execute(hold)
         self.assertEqual(calls[4], {"type": "controller", "mode": "toggle"})
-        self.assertTrue(self.mgr.button_state(hold))
+        await wait_until(lambda: self.mgr.button_state(hold))
         await self.mgr.execute({"type": "dummytuber", "op": "clear_expressions"})
-        self.assertFalse(self.mgr.button_state(happy))  # refreshed immediately
+        await wait_until(lambda: not self.mgr.button_state(happy))
         held["looks"] = {"skin": "alien green"}
         green = {"type": "dummytuber", "op": "look", "what": "skin", "to": "Alien green", "seconds": 60}
         await self.mgr.execute(green)
         self.assertEqual(calls[-1], {"type": "look", "what": "skin", "to": "Alien green", "seconds": 60.0})
+        await wait_until(lambda: self.mgr.button_state(green))
         self.assertEqual([self.mgr.button_state({**green, **more}) for more in ({}, {"to": "random"}, {"to": "blue"}, {"what": "size"})], [True, True, False, False])
 
 
@@ -466,14 +493,7 @@ class DummyPSCTests(Base):
             config.update(body)
             return status(h, body, q)
 
-        def combos(h, body, q):
-            if q.get("after") == "7":
-                return 200, {"seq": 8, "combos": ["ps+triangle"]}
-            if q.get("after"):
-                threading.Event().wait(1)
-            return 200, {"seq": int(q.get("after", 7)), "combos": []}
-
-        srv, _ = http_fake({("GET", "/api/status"): status, ("POST", "/api/config"): update, ("GET", "/api/combos"): combos,
+        srv, _ = http_fake({("GET", "/api/events"): EventStream(lambda h, b, q: (200, {"status": status(h, b, q)[1]}), {"combo": "ps+triangle"}), ("POST", "/api/config"): update,
                             ("POST", "/api/effect"): lambda h, b, q: (effects.append(b), (200, {"ok": True, "message": "Rumbling"}))[1]})
         self.servers.append(srv)
         pressed: List[str] = []
@@ -1920,91 +1940,59 @@ if __name__ == "__main__":
 
 # --------------------------------------------------------------------------- Nest Hub (Cast)
 
-import types  # noqa: E402
 from unittest import mock  # noqa: E402
 
+import castproto  # noqa: E402
+from fake_cast import BACKDROP, FakeDisplay  # noqa: E402
 from integrations import nesthub as nesthub_mod  # noqa: E402
 
 
-class FakeCast:
-    """Stands in for pychromecast.Chromecast: a display that runs one app at a time."""
-
-    def __init__(self, name: str) -> None:
-        self.name = name
-        self.app_id = None
-        self.status = types.SimpleNamespace(volume_level=0.6)
-        self.loaded: List[str] = []
-        self.volumes: List[float] = []
-        self.quits = 0
-        self.disconnected = False
-        self.handlers: List[Any] = []
-
-    def wait(self, timeout=None):
-        return None
-
-    def register_handler(self, h):
-        h.cast = self
-        self.handlers.append(h)
-
-    def set_volume(self, v):
-        self.volumes.append(v)
-        self.status.volume_level = v
-
-    def quit_app(self, timeout=None):
-        self.quits += 1
-        self.app_id = None
-
-    def disconnect(self, timeout=None):
-        self.disconnected = True
+CAST_PING = "000000540800120873656e6465722d301a0a72656365697665722d30222775726e3a782d636173743a636f6d2e676f6f676c652e636173742e74702e6865617274626561742800320f7b2274797065223a2250494e47227d"
+CAST_ANSWER = "0000840000000001000000030b5f676f6f676c6563617374045f746370056c6f63616c00000c000100000078001613476f6f676c652d4e6573742d4875622d616263c00cc02e001000010000007800120469643d310c666e3d42c3bc726f20487562c02e00210001000000780010000000001f49076162632d313233c01dc07400010001000000780004c0a80128"
 
 
-class FakeDashCast:
-    def __init__(self) -> None:
-        self.cast = None
+class CastProtocolTests(unittest.TestCase):
+    def test_messages(self) -> None:
+        raw = castproto.encode("sender-0", "receiver-0", castproto.HEARTBEAT, '{"type":"PING"}')
+        # As Google's own protobuf library writes it
+        self.assertEqual(raw.hex(), CAST_PING)
+        self.assertEqual(castproto.decode(raw[4:]), {2: "sender-0", 3: "receiver-0", 4: castproto.HEARTBEAT, 6: '{"type":"PING"}'})
+        long = "é" * 300
+        self.assertEqual(castproto.decode(castproto.encode("a", "b", "c", long)[4:])[6], long)
+        for broken in (b"\x0f", b"\x80", raw[4:9] + b"\xff"):
+            with self.assertRaises(castproto.CastError):
+                castproto.decode(broken)
 
-    def load_url(self, url, *, force=False, reload_seconds=0, callback_function=None):
-        assert force, "the deck refuses iframes, so DashCast must load it as the page"
-        self.cast.loaded.append(url)
-        self.cast.app_id = nesthub_mod.DASHCAST_APP_ID
-
-
-def fake_pychromecast(casts: List[FakeCast]):
-    stopped: List[Any] = []
-    pc = types.ModuleType("pychromecast")
-    pc.discovery = types.SimpleNamespace(stop_discovery=lambda b: stopped.append(b))
-    pc.get_chromecasts = lambda timeout=None: (list(casts), "browser-all")
-    pc.get_listed_chromecasts = lambda friendly_names=None, discovery_timeout=None: (
-        [c for c in casts if c.name in (friendly_names or [])],
-        "browser-listed",
-    )
-    controllers = types.ModuleType("pychromecast.controllers")
-    dashcast = types.ModuleType("pychromecast.controllers.dashcast")
-    dashcast.DashCastController = FakeDashCast
-    pc.stopped = stopped
-    return {"pychromecast": pc, "pychromecast.controllers": controllers, "pychromecast.controllers.dashcast": dashcast}
+    def test_answers_from_displays(self) -> None:
+        answer = bytes.fromhex(CAST_ANSWER)  # as the zeroconf library writes it
+        self.assertEqual(castproto.read_answer(answer, "10.0.0.9"), [castproto.Display("Büro Hub", "192.168.1.40", 8009)])
+        self.assertEqual(castproto.read_answer(castproto.question(), "10.0.0.9"), [])
+        for cut in range(len(answer)):
+            castproto.read_answer(answer[:cut], "10.0.0.9")  # must not raise
+        circle = answer[:12] + b"\xc0\x0c" + answer[14:]
+        self.assertEqual(castproto.read_answer(circle, "10.0.0.9"), [])
 
 
+@unittest.skipUnless(shutil.which("openssl"), "needs openssl to make a certificate")
 class NestHubTests(Base):
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
         self.mgr.deck_url = lambda name, host="": f"http://{host or '192.168.1.5'}:8790/deck#cast=KEY&name={name}"
-        self.hub = FakeCast("Office display")
-        self.casts = [self.hub, FakeCast("Kitchen display")]
-        self.modules = fake_pychromecast(self.casts)
-        patches = [
-            mock.patch.dict(sys.modules, self.modules),
-            mock.patch.object(nesthub_mod, "STATE_POLL_SECONDS", 0.02),
+        self.hub = FakeDisplay("Office display")
+        await self.hub.start()
+        self.servers.append(self.hub)
+
+        async def discover(name="", timeout=0):
+            return [castproto.Display("Kitchen display", "127.0.0.1", 9), self.hub.display()]
+
+        for p in (
+            mock.patch.object(castproto, "discover", discover),
+            mock.patch.object(nesthub_mod, "CHIME_SECONDS", 0.05),
             mock.patch.object(nesthub_mod.NestHubIntegration, "min_interval", 0),
-        ]
-        for p in patches:
+            mock.patch.object(nesthub_mod.NestHubIntegration, "retry_min", 0.05),
+        ):
             p.start()
             self.addCleanup(p.stop)
-
-    async def test_missing_package_says_how_to_install(self) -> None:
-        with mock.patch.dict(sys.modules, {"pychromecast": None}):
-            nh = await self.enable("nesthub", device="Office display")
-            await wait_until(lambda: nh.status == "error")
-        self.assertIn("pip install pychromecast", nh.status_message)
 
     async def test_lists_displays_when_name_empty_or_wrong(self) -> None:
         nh = await self.enable("nesthub")
@@ -2013,36 +2001,41 @@ class NestHubTests(Base):
         nh = await self.enable("nesthub", device="Lounge")
         await wait_until(lambda: nh.status == "error" and "Lounge" in nh.status_message)
         self.assertIn("'Lounge' not found. Found: Kitchen display, Office display", nh.status_message)
-        self.assertIn("browser-listed", self.modules["pychromecast"].stopped)
 
     async def test_auto_cast_toggle_and_light(self) -> None:
-        nh = await self.enable("nesthub", device="Office display")
-        await wait_until(lambda: nh.connected and nh.state.get("casting"))
-        self.assertEqual(self.hub.loaded, ["http://192.168.1.5:8790/deck#cast=KEY&name=Office display"])
+        nh = await self.enable("nesthub", device="office display")
+        await wait_until(lambda: nh.connected and nh.state.get("casting") and self.hub.loaded)
+        self.assertEqual(self.hub.loaded, ["http://192.168.1.5:8790/deck#cast=KEY&name=office display"])
         self.assertEqual(nh.status_message, "Showing the deck")
+        self.assertEqual(self.hub.pongs, 1)
         pad = {"type": "nesthub", "op": "cast", "mode": "toggle"}
         self.assertTrue(self.mgr.button_state(pad))
 
         res = await self.mgr.execute(pad)
         self.assertTrue(res.ok, res.message)
-        self.assertEqual(res.message, "Stopped casting to Office display")
-        self.assertEqual(self.hub.quits, 1)
+        self.assertEqual(res.message, "Stopped casting to office display")
+        self.assertEqual(self.hub.stops, 1)
         self.assertFalse(self.mgr.button_state(pad))
         await asyncio.sleep(0.1)
-        self.assertEqual(len(self.hub.loaded), 1, "the watchdog must not undo a deliberate stop")
+        self.assertEqual(len(self.hub.loaded), 1, "re-casting must not undo a deliberate stop")
 
         res = await self.mgr.execute(dict(pad, mode="on"))
-        self.assertEqual(res.message, "Casting the deck to Office display")
-        self.assertEqual(len(self.hub.loaded), 2)
+        self.assertEqual(res.message, "Casting the deck to office display")
+        await wait_until(lambda: len(self.hub.loaded) == 2)
         self.assertTrue(self.mgr.button_state(pad))
 
-    async def test_watchdog_recasts_and_address_override(self) -> None:
-        nh = await self.enable("nesthub", device="Office display", address="10.0.0.9", interval=0)
-        await wait_until(lambda: nh.state.get("casting"))
+    async def test_recasts_and_address_override(self) -> None:
+        nh = await self.enable("nesthub", device="Office display", address="10.0.0.9", interval=1)
+        await wait_until(lambda: self.hub.loaded)
         self.assertTrue(self.hub.loaded[0].startswith("http://10.0.0.9:8790/deck#"))
-        self.hub.app_id = "E8C28D3C"  # the display went back to its photo frame
-        await wait_until(lambda: len(self.hub.loaded) == 2)
-        await wait_until(lambda: nh.state.get("casting"))
+        self.hub.show(BACKDROP)
+        await wait_until(lambda: nh.state.get("casting") is False)
+        await asyncio.sleep(0.1)
+        self.assertEqual(len(self.hub.loaded), 1, "it waits a moment first")
+        await wait_until(lambda: len(self.hub.loaded) == 2 and nh.state.get("casting"))
+        self.hub.hang_up()  # it restarted, or the Wi-Fi went away
+        self.hub.app = dict(BACKDROP)
+        await wait_until(lambda: len(self.hub.loaded) == 3 and nh.connected)
 
     async def test_no_auto_cast_no_watch(self) -> None:
         nh = await self.enable("nesthub", device="Office display", auto_cast=False)
@@ -2050,24 +2043,30 @@ class NestHubTests(Base):
         await asyncio.sleep(0.1)
         self.assertEqual(self.hub.loaded, [])
         self.assertEqual(nh.status_message, "Connected, not casting")
-        nh = await self.enable("nesthub", auto_cast=True, watch=False)
-        await wait_until(lambda: nh.state.get("casting"))
-        self.hub.app_id = None
+        nh = await self.enable("nesthub", auto_cast=True, watch=False, interval=0)
+        await wait_until(lambda: self.hub.loaded)
+        self.hub.show(BACKDROP)
+        await wait_until(lambda: nh.state.get("casting") is False)
         await asyncio.sleep(0.1)
         self.assertEqual(len(self.hub.loaded), 1)
 
+    async def test_refusal_is_shown(self) -> None:
+        self.hub.refuse = True
+        nh = await self.enable("nesthub", device="Office display")
+        await wait_until(lambda: nh.status == "error")
+        self.assertIn("NOT_ALLOWED", nh.status_message)
+
     async def test_mute_chime_restores_volume(self) -> None:
-        with mock.patch.object(nesthub_mod.time, "sleep", lambda s: None):
-            nh = await self.enable("nesthub", device="Office display", mute_on_cast=True)
-            await wait_until(lambda: nh.state.get("casting"))
+        await self.enable("nesthub", device="Office display", mute_on_cast=True)
+        await wait_until(lambda: len(self.hub.volumes) == 2)
         self.assertEqual(self.hub.volumes, [0.0, 0.6])
 
     async def test_turning_off_takes_deck_off_display(self) -> None:
         nh = await self.enable("nesthub", device="Office display")
         await wait_until(lambda: nh.state.get("casting"))
         await self.mgr.update("nesthub", False, {})
-        self.assertEqual(self.hub.quits, 1)
-        self.assertTrue(self.hub.disconnected)
+        self.assertEqual(self.hub.stops, 1)
+        await wait_until(lambda: not self.hub.writers)
         self.assertEqual(nh.status, "disabled")
 
     async def test_checkbox_settings_parse_text(self) -> None:

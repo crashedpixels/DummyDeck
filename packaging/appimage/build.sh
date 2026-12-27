@@ -17,8 +17,6 @@ rm -rf "$BUILD"; mkdir -p "$APPDIR/usr/share/dummydeck"
 echo "== Python ($PY_SRC)"
 cp -a "$PY_SRC" "$APPDIR/usr/python"
 PY="$APPDIR/usr/python/bin/python3"
-rm -f "$APPDIR"/usr/python/lib/python3.12/EXTERNALLY-MANAGED  # uv's marker; this copy is ours to fill
-"$PY" -E -s -m pip install --quiet --disable-pip-version-check --no-warn-script-location "pychromecast>=14"
 # Trim what DummyDeck never uses (tests, IDLE, headers, static libraries, pip itself).
 L="$APPDIR/usr/python/lib/python3.12"
 rm -rf "$L/test" "$L/idlelib" "$L/ensurepip" "$L/lib2to3" "$L/turtledemo" "$L/tkinter/test" \
@@ -36,7 +34,7 @@ echo "== DummyDeck $VERSION"
 
 install -m 755 "$HERE/AppRun" "$APPDIR/AppRun"
 install -m 644 "$HERE/dummydeck.desktop" "$APPDIR/dummydeck.desktop"
-cp "$ROOT/desktop/static/icons/icon-512.png" "$APPDIR/dummydeck.png"
+cp "$HERE/dummydeck.png" "$APPDIR/dummydeck.png"
 ln -sf dummydeck.png "$APPDIR/.DirIcon"
 
 echo "== Packing"

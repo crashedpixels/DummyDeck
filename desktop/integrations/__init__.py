@@ -93,7 +93,7 @@ class IntegrationManager:
         self.deck_url = deck_url or (lambda name, host="": f"http://{host or '127.0.0.1'}:8790/deck")
         self.on_change = on_change
         self.on_game = on_game or (lambda key, started: None)  # DummyLauncher or Steam saw a game start or end
-        self.on_combo = on_combo or (lambda combo, app="", op="": None)  # a button combination in DummyPSC, or a MIDI key
+        self.on_combo = on_combo or (lambda combo, app="", op="": None)  # a button combination in DummyController, or a MIDI key
         self.on_knob = on_knob or (lambda control, percent: None)  # a MIDI knob or slider was moved
         self.registry = registry or REGISTRY
         self.instances: Dict[str, Integration] = {

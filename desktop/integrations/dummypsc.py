@@ -1,18 +1,16 @@
-"""DummyPSC (DummyController): the PlayStation controller daemon's local HTTP API, default port 8741."""
+"""DummyController (its repository is DummyPSC): the PlayStation controller daemon's local HTTP API, default port 8741."""
 
 from __future__ import annotations
 
 import asyncio
-import json
+import contextlib
 import re
 from typing import Any, Dict, Optional
 
 from actions import ActionResult
 
-from .base import MODE_PARAM, Field, Integration, IntegrationError, Op, Param, http_json, mode_target
+from .base import MODE_PARAM, EventsRefused, Field, Integration, IntegrationError, Op, Param, events, http_json, mode_target
 
-POLL_SECONDS = 2.0
-COMBO_WAIT_SECONDS = 25  # how long it holds the answer until a combination is pressed
 FLASH_MAX_SECONDS = 60.0
 
 # op -> (its setting, whether "on" means the setting is true, name in messages)
@@ -84,45 +82,16 @@ class DummyPSCIntegration(Integration):
             self.changed()
 
     async def session(self) -> None:
-        self._apply(await self._call("GET", "/api/status"))
-        self.set_status("connected")
-        combos = asyncio.get_running_loop().create_task(self._watch_combos())
         try:
-            while True:
-                await asyncio.sleep(POLL_SECONDS)
-                self._apply(await self._call("GET", "/api/status"))
-        finally:
-            combos.cancel()
-
-    async def _watch_combos(self) -> None:
-        """It answers the moment a combination such as PS + Triangle is pressed."""
-        after: Optional[int] = None
-        while True:
-            try:
-                data = await self._wait_for_combos(after)
-                after = int(data["seq"])
-                for combo in data["combos"]:
-                    self.manager.on_combo(str(combo))
-            except IntegrationError:
-                self.log.info("this DummyController is too old to report button combinations")
-                return
-            except (OSError, asyncio.TimeoutError, ValueError, KeyError) as exc:
-                self.log.debug("button combinations: %s", exc)
-                await asyncio.sleep(POLL_SECONDS)
-
-    async def _wait_for_combos(self, after: Optional[int]) -> Dict[str, Any]:
-        # Not http_json: its thread couldn't be interrupted, and would hold up DummyDeck closing.
-        host = str(self.settings["host"])
-        reader, writer = await asyncio.wait_for(asyncio.open_connection(host, int(self.settings["port"])), 5)
-        try:
-            path = "/api/combos" + ("" if after is None else f"?after={after}")
-            writer.write(f"GET {path} HTTP/1.0\r\nHost: {host}\r\n\r\n".encode("ascii"))
-            head, _, body = (await asyncio.wait_for(reader.read(-1), COMBO_WAIT_SECONDS + 5)).partition(b"\r\n\r\n")
-        finally:
-            writer.close()
-        if b" 404 " in head.split(b"\r\n", 1)[0]:
-            raise IntegrationError("no button combinations")
-        return json.loads(body)
+            async with contextlib.aclosing(events(str(self.settings["host"]), int(self.settings["port"]))) as said:
+                async for event in said:
+                    if "combo" in event:
+                        self.manager.on_combo(str(event["combo"]))
+                    if "status" in event:
+                        self._apply(event["status"])
+                        self.set_status("connected")
+        except EventsRefused as exc:
+            raise IntegrationError("This DummyController is too old. Update it." if exc.status == 404 else f"DummyController refused ({exc})") from exc
 
     def live_value(self, token: str) -> Optional[str]:
         level = self.state.get("battery")

@@ -24,7 +24,7 @@ Integrations are set up in Config Studio → Integrations. The setup guide is [`
 | VTube Studio | Public API, port 8001 | Hotkey, expression, model, item, effects, color, movement | ✅ except color and movement | High |
 | Warudo | WebSocket, port 19190 | Run a blueprint | — | Lower (community-documented, simulated only) |
 | DummyTuber | Control API, port 18765 | Expression, clear, reaction, throw, camera, motion, background, lighting, parameters, rule, center, UI, Discord post | ✅ expressions | High (end to end with the real app) |
-| DummyPSC | DummyController HTTP API, port 8741 | Battery, lightbar color, flash and brightness, controller type, rumble, motion sensors, idle power-off, hide, power off | ✅ | High (end to end with its simulated controller) |
+| DummyController | Its HTTP API, port 8741 | Battery, lightbar color, flash and brightness, controller type, rumble, motion sensors, idle power-off, hide, power off | ✅ | High (end to end with its simulated controller) |
 | DummyLauncher | `library.json` and its command line | Start a game; rules for when a game starts or ends | ✅ | Medium (no real game started yet) |
 | Twitch | Helix + device sign-in | Clip, marker, chat, title, category, ad, raid, shoutout, chat modes, on-air light | ✅ live and chat modes | High |
 | Discord | Local RPC (IPC) | Mute, deafen, PTT mode, mic and output volume, join or leave voice, in-call light | ✅ also for calls on other devices | Medium (tester gating) |
@@ -41,7 +41,7 @@ Integrations are set up in Config Studio → Integrations. The setup guide is [`
 | Timer | Built in | Countdown, add time | ✅ | High |
 | This PC | logind, power profiles and screen saver over D-Bus (Linux) | Lock, sleep, keep the screen on, Do Not Disturb, temperatures, power profile | ✅ | Medium (real D-Bus, simulated services) |
 | MIDI controllers | ALSA raw MIDI (Linux) | Keys press pads, knobs set volumes | ✅ | Medium (simulated controller) |
-| Nest Hub (Cast displays) | Google Cast + DashCast (pychromecast) | Shows the deck on the display; Cast deck on/off | ✅ casting | Medium (touch pass-through unverified) |
+| Nest Hub (Cast displays) | Google Cast + DashCast (own client, `castproto.py`) | Shows the deck on the display; Cast deck on/off | ✅ casting | Medium (touch pass-through unverified) |
 
 ---
 

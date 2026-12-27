@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DummyDeck Config Studio</title>
-<meta name="claude:search" content="DummyDeck Config Studio: the desktop editor for a phone-based stream deck. Lay out pages of square buttons, give each an icon, colour and action (OBS scenes, VTube Studio, Twitch, Discord, GoXLR), and connect streaming apps. Dark graphite interface with crash-test yellow accents; like Elgato Stream Deck software.">
+<meta name="claude:search" content="DummyDeck Config Studio: the desktop editor for a phone-based stream deck. Lay out pages of square buttons, give each an icon, color and action (OBS scenes, VTube Studio, Twitch, Discord, GoXLR), and connect streaming apps. Dark graphite interface with crash-test yellow accents; like Elgato Stream Deck software.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14.5' fill='%23111214' stroke='%23f2c21b' stroke-width='2'/%3E%3Cpath d='M16 2.5A13.5 13.5 0 0 1 29.5 16H16zM16 29.5A13.5 13.5 0 0 1 2.5 16H16z' fill='%23f2c21b'/%3E%3C/svg%3E">
 <style>
 :root{color-scheme:dark;--bg:#151c23;--panel:#24272c;--panel2:#31363b;--panel3:#3b4045;--line:#3b4045;--ink:#eff0f1;--muted:#bdc3c7;--faint:#8b949c;--y:#f2c21b;--y-ink:#1f1f26;--sel:rgba(242,194,27,.15);--ok:#8fbb57;--warn:#d9954f;--bad:#ec5f6c;--r:6px;font-family:"Noto Sans",Inter,system-ui,sans-serif}
@@ -16,7 +16,7 @@ svg{flex:none}
 .line,.nav svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 [hidden]{display:none!important}
 a{color:var(--y)}
-code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.85em;background:var(--panel3);padding:1px 5px;border-radius:5px}
+code{color:var(--ink);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.85em;background:var(--panel3);padding:1px 5px;border-radius:5px}
 
 /* buttons & fields */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:0 14px;border-radius:4px;border:1px solid var(--line);background:var(--panel2);cursor:pointer;font-weight:600;font-size:14px;white-space:nowrap;transition:background .15s,border-color .15s,transform .06s}
@@ -38,7 +38,7 @@ textarea{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;
 select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%238b949c' stroke-width='1.8'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;padding-right:34px}
 input[type=checkbox]{width:20px;height:20px;min-height:0;accent-color:var(--y)}
 .hint{font-size:13px;color:var(--faint);margin-top:6px}
-#live-tokens{line-height:2.9}
+#live-tokens:not([hidden]){display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 #triggers h3{margin:0;font-size:15px;font-weight:600}
 #triggers .idesc{margin-top:4px}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
@@ -56,7 +56,7 @@ input[type=checkbox]{width:20px;height:20px;min-height:0;accent-color:var(--y)}
 .nav.on svg{color:var(--y)}
 .nav svg{width:18px;height:18px}
 .nav span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.nav em{font-style:normal;font-size:12px;color:var(--faint)}
+.nav em{font-style:normal;font-size:12px;color:var(--muted)}
 .foot{margin-top:auto;padding:12px 10px 0;border-top:1px solid var(--line);display:grid;gap:8px;font-size:13px;color:var(--muted)}
 .foot>div,.foot>button{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .foot b{color:var(--ink);font-weight:600;overflow-wrap:anywhere;text-align:right}
@@ -94,15 +94,15 @@ input[type=checkbox]{width:20px;height:20px;min-height:0;accent-color:var(--y)}
 .pad .ic{font-size:clamp(20px,3vw,32px);line-height:1;color:color-mix(in srgb,var(--c) 78%,#fff)}
 .pad .line{width:clamp(24px,3vw,36px);height:clamp(24px,3vw,36px);color:color-mix(in srgb,var(--c) 78%,#fff)}
 .pad .lb{font-weight:600;font-size:clamp(11px,1.05vw,13px);line-height:1.2;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
-.pad .tag{position:absolute;top:7px;right:9px;font-size:10px;font-weight:600;color:var(--faint)}
+.pad .tag{position:absolute;top:6px;right:9px;font-size:11px;font-weight:600;color:var(--muted)}
 .pad .fill{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .pad.has-fill{padding:0;overflow:hidden;justify-content:flex-end}
 .pad.has-fill .tag{color:#fff;background:rgba(0,0,0,.55);padding:1px 5px;border-radius:3px}
 .pad.has-fill .lb{position:relative;width:100%;padding:16px 6px 7px;background:linear-gradient(transparent,rgba(0,0,0,.8))}
 .pad .ic-img{width:clamp(26px,3.6vw,44px);height:clamp(26px,3.6vw,44px);object-fit:contain}
-.pad .stepb{position:absolute;bottom:6px;right:8px;font-size:10px;font-weight:800;background:var(--panel3);border-radius:3px;padding:1px 5px;z-index:1}
+.pad .stepb{position:absolute;bottom:6px;right:8px;font-size:11px;font-weight:700;background:var(--panel3);border-radius:3px;padding:1px 5px;z-index:1}
 .pad .tag,.pad .onb{z-index:1}
-.pad .fold{position:absolute;bottom:6px;left:8px;font-size:10px;font-weight:800;opacity:.8;z-index:1}
+.pad .fold{position:absolute;bottom:6px;left:8px;font-size:11px;font-weight:700;opacity:.8;z-index:1}
 .chips{display:flex;border-bottom:1px solid var(--line);margin:14px 0 4px}
 .chips button{padding:9px 14px;margin-bottom:-1px;border:0;border-bottom:3px solid transparent;background:none;color:var(--muted);font-size:14px;cursor:pointer}
 .chips button:hover{color:var(--ink)}
@@ -269,7 +269,7 @@ details.more[open] summary::before{transform:rotate(45deg)}
   <aside class="insp" id="insp"><div class="insp-body">
     <div class="empty-state" id="insp-empty">
       <svg width="44" height="44"><use href="#i-tap"/></svg>
-      <div><b style="color:var(--ink)">Pick a pad</b><br>Click any pad to set its icon, colour and action. Empty pads become new buttons.</div>
+      <div><b style="color:var(--ink)">Pick a pad</b><br>Click any pad to set its icon, color and action. Empty pads become new buttons.</div>
     </div>
     <div id="insp-form" hidden>
       <button class="back" id="step-back" hidden><svg width="14" height="14"><use href="#i-left"/></svg>Back to the pad</button>
@@ -287,7 +287,7 @@ details.more[open] summary::before{transform:rotate(45deg)}
         </div>
         <div class="icons" id="icons"></div>
         <div class="hint" id="live-tokens"></div>
-        <label class="f">Colour</label>
+        <label class="f">Color</label>
         <div class="swatches" id="swatches"></div>
         <label class="f">Image</label>
         <div class="imgrow">
@@ -381,7 +381,7 @@ details.more[open] summary::before{transform:rotate(45deg)}
   <form class="dialog" id="dialog">
     <h2 id="dlg-title"></h2>
     <p id="dlg-body"></p>
-    <input id="dlg-input" hidden style="margin-top:14px" maxlength="40">
+    <input id="dlg-input" aria-labelledby="dlg-title" hidden style="margin-top:14px" maxlength="40">
     <div class="row"><button type="button" class="btn ghost" id="dlg-cancel">Cancel</button><button type="submit" class="btn y" id="dlg-ok">OK</button></div>
   </form>
 </div>
@@ -683,9 +683,9 @@ function renderIcons() {
   $("icons").querySelectorAll("button").forEach((b) => b.classList.toggle("on", !!now && PadIcons.html(b.dataset.e) === PadIcons.html(now)));
 }
 function renderSwatches(color, inheritable) {
-  $("swatches").innerHTML = (inheritable ? `<button class="sw inherit${color ? "" : " on"}" data-c="" title="Same as the pad" aria-label="Same colour as the pad"></button>` : "")
-    + SWATCHES.map((c) => `<button class="sw${c === color ? " on" : ""}" style="background:${c}" data-c="${c}" aria-label="Colour ${c}"></button>`).join("")
-    + `<input type="color" class="sw-custom" id="f-color" value="${esc(color || "#f2c21b")}" aria-label="Custom colour">`;
+  $("swatches").innerHTML = (inheritable ? `<button class="sw inherit${color ? "" : " on"}" data-c="" title="Same as the pad" aria-label="Same color as the pad"></button>` : "")
+    + SWATCHES.map((c) => `<button class="sw${c === color ? " on" : ""}" style="background:${c}" data-c="${c}" aria-label="Color ${c}"></button>`).join("")
+    + `<input type="color" class="sw-custom" id="f-color" value="${esc(color || "#f2c21b")}" aria-label="Custom color">`;
   $("swatches").querySelectorAll(".sw").forEach((b) => (b.onclick = () => { pickedColor = b.dataset.c; update(); renderSwatches(b.dataset.c, inheritable); }));
   $("f-color").oninput = () => { pickedColor = $("f-color").value; update(); };
 }
@@ -715,10 +715,15 @@ function renderImageRow(btn, target) {
   const mode = (btn && btn.image_mode) || "fill";
   $("img-mode").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.mode === mode));
 }
+/** Black or white, whichever reads better on this color. */
+const inkOn = (hex) => {
+  const [r, g, b] = [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255) ** 2.2);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.18 ? "#111417" : "#fff";
+};
 function renderLiveTokens() {
   const tokens = integrations.filter((i) => i.enabled).flatMap((i) => Object.entries(i.live || {}));
   $("live-tokens").hidden = !tokens.length;
-  $("live-tokens").innerHTML = "Live text for the label: " + tokens.map(([t, what]) => `<button class="chip-btn" data-t="${esc(t)}" title="${esc(what)}">{${esc(t)}}</button>`).join(" ");
+  $("live-tokens").innerHTML = '<span style="width:100%">Live text for the label</span>' + tokens.map(([t, what]) => `<button class="chip-btn" data-t="${esc(t)}" title="${esc(what)}">{${esc(t)}}</button>`).join(" ");
   $("live-tokens").querySelectorAll("button").forEach((b) => (b.onclick = () => {
     const f = $("f-label"), old = selected(false) ? f.value.trimEnd() : "";
     f.value = `${old}${old ? " " : ""}{${b.dataset.t}}`.slice(0, 40); update(); f.focus();
@@ -1152,7 +1157,7 @@ function card(i) {
     return `<label class="f" for="${id}">${esc(f.label)}</label><input id="${id}" data-field="${esc(f.key)}" type="${type}" value="${esc(val)}"${f.secret && val ? ' placeholder="(saved)"' : ""}>`
       + (f.help ? `<div class="hint">${esc(f.help)}</div>` : "");
   }).join("");
-  c.innerHTML = `<div class="ihead"><div class="logo" style="background:${bg};${bg === "#f2c21b" ? "color:#1b1600" : ""}">${esc(mono)}</div>
+  c.innerHTML = `<div class="ihead"><div class="logo" style="background:${bg};color:${inkOn(bg)}">${esc(mono)}</div>
       <div class="t"><h3>${esc(i.title)}</h3><div class="status"></div></div>
       <label class="toggle" title="Enabled"><input type="checkbox" data-enabled ${i.enabled ? "checked" : ""} aria-label="Enable ${esc(i.title)}"><i></i></label></div>
     <p class="idesc">${esc(i.description)}</p>

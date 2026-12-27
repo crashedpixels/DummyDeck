@@ -230,7 +230,7 @@ class IntegrationManager:
             except Exception:
                 log.exception("state change handler failed")
 
-        loop.create_task(_run())
+        self._notify_task = loop.create_task(_run())  # kept, or Python may drop it before it runs
 
     def describe(self) -> List[Dict[str, Any]]:
         return [inst.describe() for inst in self.instances.values()]

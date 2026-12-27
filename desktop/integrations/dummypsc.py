@@ -104,7 +104,7 @@ class DummyPSCIntegration(Integration):
                 for combo in data["combos"]:
                     self.manager.on_combo(str(combo))
             except IntegrationError:
-                self.log.info("this DummyPSC is too old to report button combinations")
+                self.log.info("this DummyController is too old to report button combinations")
                 return
             except (OSError, asyncio.TimeoutError, ValueError, KeyError) as exc:
                 self.log.debug("button combinations: %s", exc)

@@ -742,7 +742,6 @@ class CastKeyTests(ServerTestCase):
         self.assertEqual(srv.load_or_create_config(path)["cast_key"], first["cast_key"])
         self.assertNotEqual(srv.load_or_create_config(path, reset_pin=True)["cast_key"], first["cast_key"])
 
-    @unittest.skipIf(sys.platform == "win32", "Windows has no such permissions")
     def test_only_this_user_can_read_the_settings(self) -> None:
         path = Path(self.tmp.name) / "config.json"
         mode = lambda: path.stat().st_mode & 0o777  # noqa: E731
@@ -756,6 +755,79 @@ class CastKeyTests(ServerTestCase):
         srv.write_private(path, {**config, "server_name": "Desk"})
         self.assertEqual(mode(), 0o600)
         self.assertEqual(srv.load_or_create_config(path)["server_name"], "Desk")
+
+
+class PairingAndBackupTests(ServerTestCase):
+    AUTH = {"X-DummyDeck-Pin": PIN, "Content-Type": "application/json"}
+
+    async def test_pairing_codes(self) -> None:
+        self.assertEqual((await self.http("GET", "/api/pair"))[0], 401)
+        status, reply = await self.http("GET", "/api/pair", self.AUTH)
+        self.assertEqual(status, 200)
+        self.assertTrue(reply["codes"][0]["url"].endswith(f"/pair#pin={PIN}"))
+        self.assertTrue(reply["codes"][0]["svg"].startswith("<svg"))
+        self.assertEqual((await self.http("GET", "/pair"))[0], 200)
+
+    async def load(self, data) -> "tuple[int, dict]":
+        return await self.http("POST", "/api/backup", self.AUTH, json.dumps(data).encode())
+
+    async def test_backup_there_and_back(self) -> None:
+        png = b"\x89PNG\r\n\x1a\n" + b"x" * 40
+        image = self.app.save_image(png)
+        self.app.save_image(png + b"unused")
+        pages = [{"id": "p", "name": "P", "rows": 1, "cols": 1, "buttons": [
+            {"id": "a", "row": 0, "col": 0, "image": image, "action": {"type": "discord", "op": "mute"}}]}]
+        self.app.store.replace_all(pages)
+        self.app.config["triggers"] = [{"when": {"type": "discord", "op": "mute"}, "start": {"page": "p"}, "stop": None}]
+        await self.app.integrations.update("discord", False, {"client_id": "77", "client_secret": "topsecret"})
+        self.app.integrations.instances["discord"].settings["access_token"] = "tokentoken"
+        self.assertEqual((await self.http("GET", "/api/backup"))[0], 401)
+        status, saved = await self.http("GET", "/api/backup", self.AUTH)
+        self.assertEqual((status, list(saved["images"])), (200, [image]))
+        for secret in ("topsecret", "tokentoken", PIN):
+            self.assertNotIn(secret, json.dumps(saved))
+
+        before = self.app.store.profiles
+        self.app.store.replace_all([{"id": "q", "name": "Q", "rows": 1, "cols": 1, "buttons": []}])
+        self.app.config["triggers"] = []
+        (self.app.images_dir / image).unlink()
+        await self.app.integrations.update("discord", False, {"client_id": "other"})
+        self.assertEqual(await self.load(saved), (200, {"ok": True}))
+        self.assertEqual(self.app.store.profiles, before)
+        self.assertEqual((self.app.images_dir / image).read_bytes(), png)
+        self.assertEqual(len(self.app.config["triggers"]), 1)
+        settings = self.app.integrations.instances["discord"].settings
+        self.assertEqual((settings["client_id"], settings["client_secret"]), ("77", "topsecret"))
+
+    async def test_a_bad_backup_changes_nothing(self) -> None:
+        before = json.dumps(self.app.store.profiles)
+        good = {"app": "DummyDeck", "pages": [{"id": "z", "rows": 1, "cols": 1}]}
+        for bad in ([], {"app": "Other"}, {"app": "DummyDeck"}, {**good, "images": {"a": "%%"}}, {**good, "images": {"a": "aGk="}}, {**good, "images": [1]},
+                    {**good, "game_rules": [1]}, {**good, "triggers": 5}, {**good, "apps": {"obs": 1}}, {**good, "apps": {"obs": {"settings": {"port": "x"}}}}):
+            self.assertEqual((await self.load(bad))[0], 400, bad)
+        self.assertEqual(json.dumps(self.app.store.profiles), before)
+        self.assertEqual((await self.load({**good, "apps": {"gone": {"enabled": True}}}))[0], 200)
+
+    async def test_only_a_backup_with_the_pin_may_be_large(self) -> None:
+        big = {"Content-Length": str(3 * 1024 * 1024), "Content-Type": "application/json"}
+        self.assertEqual((await self.http("POST", "/api/backup", big))[0], 413)
+        self.assertEqual((await self.http("POST", "/api/test", {**big, "X-DummyDeck-Pin": PIN}))[0], 413)
+
+
+class QrTests(unittest.TestCase):
+    def test_known_code(self) -> None:
+        """Compared once with two QR readers. A change here has to be checked with one again."""
+        import hashlib
+
+        import qr
+
+        found = {}
+        for text in ("A", "http://192.168.1.42:8790/pair#pin=123456", "x" * 106):
+            rows = qr.matrix(text)
+            found[len(rows)] = hashlib.sha256("".join("01"[v] for row in rows for v in row).encode()).hexdigest()[:12]
+        self.assertEqual(found, {21: "2092585037e9", 29: "e83185e74e02", 41: "7c10b09ae528"})
+        with self.assertRaises(ValueError):
+            qr.matrix("x" * 107)
 
 
 class DataDirTests(unittest.TestCase):

@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pair with DummyDeck</title>
+<link rel="icon" href="icons/icon-192.png">
+<style>
+:root{color-scheme:dark;--bg:#15191f;--panel:#242830;--line:#3b4045;--ink:#eff0f1;--muted:#bdc3c7;--y:#f2c21b}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{width:min(400px,100%);padding:28px 24px;background:var(--panel);border:1px solid var(--line);border-radius:6px;text-align:center}
+h1{font-size:24px;margin:12px 0 4px}
+p{margin:0 0 20px;color:var(--muted)}
+a.b{display:block;margin-top:12px;padding:13px;border-radius:4px;border:1px solid var(--line);color:var(--ink);text-decoration:none;font-weight:600}
+a.y{background:var(--y);border-color:var(--y);color:#1f1f26}
+small{display:block;margin-top:18px;color:var(--muted)} small a{color:var(--y)}
+</style>
+</head>
+<body>
+<main>
+  <svg width="56" height="56" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14.5" fill="#111214" stroke="#f2c21b" stroke-width="2"/><path d="M16 2.5A13.5 13.5 0 0 1 29.5 16H16zM16 29.5A13.5 13.5 0 0 1 2.5 16H16z" fill="#f2c21b"/></svg>
+  <h1 id="name">DummyDeck</h1>
+  <p id="about">Use this device as a deck for your PC.</p>
+  <a class="b y" id="app" hidden>Open in the DummyDeck app</a>
+  <a class="b" id="web" href="/deck">Use the deck in this browser</a>
+  <small id="get" hidden>No app yet? <a href="https://github.com/crashedpixels/DummyDeck/releases/latest">Download it</a>, then scan the code again.</small>
+</main>
+<script>
+// The address is /pair#pin=123456. The PIN never leaves this device until you choose how to connect.
+const pin = new URLSearchParams(location.hash.slice(1)).get("pin") || "";
+history.replaceState(null, "", location.pathname);
+const $ = (id) => document.getElementById(id);
+if (/^\d{6}$/.test(pin)) {
+  $("web").onclick = () => { try { localStorage.setItem("dummydeck_pin", pin); } catch (_) {} };
+  if (/Android/i.test(navigator.userAgent)) {
+    $("app").href = `intent://pair?host=${encodeURIComponent(location.hostname)}&port=${location.port || 80}&pin=${pin}#Intent;scheme=dummydeck;package=org.dummydeck.app;end`;
+    $("app").hidden = $("get").hidden = false;
+  } else $("web").classList.add("y");
+} else $("about").textContent = "Scan the code again, or open the deck and enter the PIN yourself.";
+fetch("/api/info").then((r) => r.json()).then((i) => { $("name").textContent = i.server_name; }).catch(() => {});
+</script>
+</body>
+</html>

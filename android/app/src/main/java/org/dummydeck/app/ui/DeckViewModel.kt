@@ -21,6 +21,7 @@ import org.dummydeck.app.model.LayoutMode
 import org.dummydeck.app.model.LayoutPrefs
 import org.dummydeck.app.model.LiveInfo
 import org.dummydeck.app.model.PadSize
+import org.dummydeck.app.model.PairLink
 import org.dummydeck.app.model.DiscoveredServer
 import androidx.compose.ui.graphics.ImageBitmap
 import org.dummydeck.app.network.DeckSocketClient
@@ -73,6 +74,9 @@ class DeckViewModel(application: Application) : AndroidViewModel(application), D
     private val _layoutPrefs = MutableStateFlow(loadLayout())
     val layoutPrefs: StateFlow<LayoutPrefs> = _layoutPrefs.asStateFlow()
 
+    private val _pairLink = MutableStateFlow<PairLink?>(null)
+    val pairLink: StateFlow<PairLink?> = _pairLink.asStateFlow()
+
     val savedHost: String get() = prefs.getString("host", "") ?: ""
     val savedPort: String get() = prefs.getString("port", "8790") ?: "8790"
     val savedPin: String get() = prefs.getString("pin", "") ?: ""
@@ -106,6 +110,12 @@ class DeckViewModel(application: Application) : AndroidViewModel(application), D
             _discoveredServers.value = ServerDiscovery.discover()
             _isScanning.value = false
         }
+    }
+
+    /** A pairing code was scanned: show the connect screen with it filled in. */
+    fun offer(link: PairLink) {
+        disconnect()
+        _pairLink.value = link
     }
 
     fun connect(host: String, port: Int, pin: String) {

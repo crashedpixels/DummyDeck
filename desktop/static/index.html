@@ -202,6 +202,11 @@ details.more[open] summary::before{transform:rotate(45deg)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 @media(max-width:1080px){.deck{grid-template-columns:minmax(0,1fr)}.insp{position:static;height:auto;border-left:0;border-top:1px solid var(--line)}.savebar{position:sticky;bottom:0}}
 @media(max-width:760px){#shell{display:block}#top{position:static;width:auto;height:auto;border-right:0;border-bottom:1px solid var(--line)}#tabs{display:flex;flex-wrap:wrap}#tabs .nav{width:auto}#tabs .nav em{display:none}.foot{margin-top:12px}.edit,.ints{padding:18px 16px 40px}}
+dialog.sheet{width:min(400px,calc(100vw - 32px));padding:24px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px}
+dialog.sheet::backdrop{background:rgba(0,0,0,.6)}
+dialog.sheet h2{margin:0 0 6px}dialog.sheet p{margin:0 0 16px;color:var(--muted)}dialog.sheet .small{font-size:13px;margin-top:14px}
+dialog.sheet .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+#pair-code svg{display:block;width:min(260px,100%);margin:0 auto 12px;border-radius:6px}
 </style>
 </head>
 <body>
@@ -237,11 +242,13 @@ details.more[open] summary::before{transform:rotate(45deg)}
     <div id="tabs"></div>
     <div class="cap">Setup</div>
     <button class="nav" id="nav-int"><svg viewBox="0 0 24 24"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/></svg><span>Integrations</span><em id="nav-count"></em></button>
+    <button class="nav" id="nav-backup"><svg viewBox="0 0 24 24"><path d="M12 4v11M7.5 11l4.5 4.5 4.5-4.5M4 20h16"/></svg><span>Backup</span></button>
   </nav>
   <div class="foot">
     <div id="phones-chip" style="justify-content:flex-start"><span class="dot" id="phones-dot"></span><span><span id="phones-count">0</span> <span id="phones-word">devices</span> connected</span></div>
     <div title="Address for the phone app"><span>Address</span><b id="ws-url">…</b></div>
     <button class="pin" id="pin-chip" hidden title="Pairing PIN (click to copy)">PIN <b id="pair-pin">------</b></button>
+    <button class="btn y" id="pair-btn" style="justify-content:center"><svg width="16" height="16"><use href="#i-phone"/></svg>Connect a device</button>
     <a class="btn" id="open-deck" href="/deck" target="_blank" rel="noopener" title="Use the deck in this browser: no phone needed" style="color:inherit;text-decoration:none"><svg width="16" height="16"><use href="#i-phone"/></svg>Open deck here</a>
     <button class="btn ghost" id="lock-btn" hidden title="Forget the PIN in this browser" style="justify-content:center"><svg width="16" height="16"><use href="#i-lock"/></svg>Lock</button>
   </div>
@@ -385,6 +392,22 @@ details.more[open] summary::before{transform:rotate(45deg)}
     <div class="row"><button type="button" class="btn ghost" id="dlg-cancel">Cancel</button><button type="submit" class="btn y" id="dlg-ok">OK</button></div>
   </form>
 </div>
+
+<dialog class="sheet" id="pair-sheet" aria-labelledby="pair-title">
+  <h2 id="pair-title">Connect a phone or tablet</h2>
+  <p>Scan this with the device's camera. It has to be on the same network as this PC.</p>
+  <div id="pair-code"></div>
+  <select id="pair-ip" aria-label="Address of this PC"></select>
+  <p class="small">The code includes your PIN, so don't show it on stream. If the page doesn't open, allow TCP port <b id="pair-port"></b> through this PC's firewall.</p>
+  <form method="dialog" class="row"><button class="btn">Close</button></form>
+</dialog>
+<dialog class="sheet" id="backup-sheet" aria-labelledby="backup-title">
+  <h2 id="backup-title">Backup</h2>
+  <p>Your pages, pictures, rules and app settings as one file. Passwords, sign-ins and the PIN aren't in it, so on a new PC you sign in to your apps again.</p>
+  <div class="row"><button class="btn y" id="backup-save">Save to a file</button><button class="btn" id="backup-load">Load from a file</button></div>
+  <input type="file" id="backup-file" accept="application/json,.json" hidden>
+  <form method="dialog" class="row"><button class="btn ghost">Close</button></form>
+</dialog>
 
 <script src="icons.js"></script>
 <script>
@@ -534,6 +557,47 @@ async function enter() {
   try { states = (await api("GET", "/api/button-states")).states || {}; renderGrid(); } catch (_) {}
   connectLive();
 }
+
+// ---------------------------------------------------------------- pairing and backup
+$("pair-btn").onclick = async () => {
+  let codes;
+  try { codes = (await api("GET", "/api/pair")).codes; } catch (err) { toast(err.message, "err"); return; }
+  const draw = () => { $("pair-code").innerHTML = codes[$("pair-ip").value].svg; };
+  $("pair-ip").innerHTML = codes.map((c, i) => `<option value="${i}">${esc(c.ip)}</option>`).join("");
+  $("pair-ip").hidden = codes.length < 2;
+  $("pair-ip").onchange = draw;
+  $("pair-port").textContent = info.port;
+  draw();
+  $("pair-sheet").showModal();
+};
+$("nav-backup").onclick = () => $("backup-sheet").showModal();
+$("backup-save").onclick = async () => {
+  if (dirty) { toast("Save your changes first. The backup only has what's saved.", "err"); return; }
+  try {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([JSON.stringify(await api("GET", "/api/backup"), null, 1)], { type: "application/json" }));
+    link.download = `DummyDeck-backup-${new Date().toLocaleDateString("sv")}.json`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+    $("backup-sheet").close();
+  } catch (err) { toast(err.message, "err"); }
+};
+$("backup-load").onclick = () => $("backup-file").click();
+$("backup-file").onchange = async () => {
+  const file = $("backup-file").files[0];
+  $("backup-file").value = "";
+  if (!file) return;
+  let data;
+  try { data = JSON.parse(await file.text()); } catch (_) { toast("That isn't a DummyDeck backup", "err"); return; }
+  $("backup-sheet").close();
+  if (!(await ask({ title: "Replace your deck?", body: "All pages, rules and app settings here are replaced by the ones in the file. Your passwords and sign-ins stay.", ok: "Replace", danger: true }))) return;
+  try {
+    saving = true;
+    await api("POST", "/api/backup", data);
+    await enter();
+    toast("Backup loaded", "ok");
+  } catch (err) { toast(err.message, "err"); } finally { saving = false; }
+};
 
 // ---------------------------------------------------------------- views
 function show(view) {

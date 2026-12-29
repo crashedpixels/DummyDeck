@@ -1733,7 +1733,6 @@ class GoXLRTests(Base):
 # --------------------------------------------------------------------------- Discord
 
 
-@unittest.skipIf(sys.platform == "win32", "uses a Unix socket")
 class DiscordTests(Base):
     async def test_authorize_and_voice_controls(self) -> None:
         tmp = tempfile.mkdtemp()

@@ -15,8 +15,7 @@ earlier version. The workflow reads the key from a repository secret:
 
 The workflow checks that every APK it builds has the certificate fingerprint in
 `EXPECTED_CERT_SHA256`, so a wrong key fails the build instead of shipping an APK that can't update.
-Without the secret, the release still gets the AppImage; add the secret and use **Re-run failed jobs**
-on that run to add the APK.
+Without the secret, nothing is published; add it and use **Re-run failed jobs** on that run.
 
 Keep a copy of the keystore somewhere safe. If it's lost, every user has to uninstall the app once
 to move to a new key.
@@ -37,6 +36,10 @@ to move to a new key.
    the workflow fills it in; a description you write yourself is kept.
 
 The workflow refuses a tag that doesn't match the version in the code.
+
+The files are added once both are built, so a release made on GitHub's page has none for the first few minutes.
+If they don't appear, a build failed: open the run under **Actions** and use **Re-run failed jobs**. Failed
+downloads are tried again by themselves, up to three times in all.
 
 To try the build without releasing: **Actions → Release → Run workflow** with **release_tag** left empty. The files are kept as the run's artifacts.
 

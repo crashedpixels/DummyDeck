@@ -1,6 +1,6 @@
 # DummyDeck: Project Status
 
-_Last updated: 2026-12-29 (v1.12.1)._ This file tracks what works, how it was checked, and what's next. DummyDeck was called "OpenDeck" up to v1.1; it was renamed because an established open-source project already uses that name.
+_Last updated: 2026-12-29 (v1.13.0)._ This file tracks what works, how it was checked, and what's next. DummyDeck was called "OpenDeck" up to v1.1; it was renamed because an established open-source project already uses that name.
 
 ## TL;DR
 
@@ -146,12 +146,12 @@ Integrations are set up in Config Studio → Integrations. The setup guide is [`
 - No TLS: LAN or VPN only.
 - Discord: each user creates their own Discord app and is a tester on it; voice changes revert when DummyDeck disconnects.
 - GoXLR App (official): only profile and routing; it can't run while Elgato's Stream Deck software is open.
-- Music and volume pads work on Linux only.
+- The PC side runs on Linux only, by choice.
 - Integration settings (passwords, tokens) are stored in plain text in `config.json`, which only your own user account can read.
 
 ## Roadmap (next steps to choose from)
 1. **Try with the real apps and a real phone,** and fix whatever turns up.
 2. **Buttons:** long-press and hold-to-repeat.
 3. **More integrations:** Voicemeeter.
-4. **App:** immersive full-screen deck, QR-code pairing, several saved servers.
-5. **Desktop:** autostart, a visual multi-step editor, import and export, and encrypting `config.json` secrets with the OS keychain.
+4. **App:** immersive full-screen deck, several saved servers.
+5. **Desktop:** autostart, a visual multi-step editor, and encrypting `config.json` secrets with the OS keychain.

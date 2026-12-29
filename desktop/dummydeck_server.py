@@ -25,6 +25,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, Set
 
+import backup
+import qr
 from actions import ActionExecutor, ActionResult
 from discovery import DISCOVERY_PORT, start_discovery_responder
 from integrations import REGISTRY, IntegrationManager
@@ -34,7 +36,7 @@ from wsproto import accept_key as ws_accept_key
 from wsproto import encode_frame as ws_encode_frame
 from wsproto import read_frame as ws_read_frame
 
-SERVER_VERSION = "1.12.1"
+SERVER_VERSION = "1.13.0"
 
 
 log = logging.getLogger("dummydeck.server")
@@ -769,6 +771,10 @@ class DummyDeckServer:
         frag = f"cast={quote(str(self.config.get('cast_key', '')))}&name={quote(device_name)}"
         return f"http://{host}:{self.port}/deck#{frag}"
 
+    def pair_links(self) -> List[Dict[str, str]]:
+        """What the pairing QR codes say, one for each address of this PC. The PIN is in the #fragment, which browsers don't send."""
+        return [{"ip": ip, "url": f"http://{ip}:{self.port}/pair#pin={self.pin}"} for ip in get_lan_ips()]
+
     @staticmethod
     def supplied_pin(headers: Dict[str, str]) -> str:
         pin = (headers.get("x-dummydeck-pin") or headers.get("x-opendeck-pin") or "").strip()
@@ -830,11 +836,12 @@ class DummyDeckServer:
             await self._send_http_json(writer, 400, {"error": "Bad Content-Length"}, close=True)
             return
         if content_len > 0:
-            if content_len > 2 * 1024 * 1024:
+            restoring = path == "/api/backup" and self.pin_matches(self.supplied_pin(headers))
+            if content_len > (backup.MAX_BYTES if restoring else 2 * 1024 * 1024):
                 await self._send_http_json(writer, 413, {"error": "Payload too large"}, close=True)
                 return
             try:
-                body = await asyncio.wait_for(reader.readexactly(content_len), timeout=10)
+                body = await asyncio.wait_for(reader.readexactly(content_len), timeout=60 if restoring else 10)
             except (asyncio.TimeoutError, asyncio.IncompleteReadError):
                 writer.close()
                 return
@@ -1131,6 +1138,29 @@ class DummyDeckServer:
                     await self._send_http_json(writer, 400, {"error": str(exc)})
                 return
 
+            if path == "/api/pair" and method == "GET":
+                codes = [{**link, "svg": qr.svg(link["url"])} for link in self.pair_links()]
+                await self._send_http_json(writer, 200, {"codes": codes})
+                return
+
+            if path == "/api/backup" and method == "GET":
+                await self._send_http_json(writer, 200, backup.export(self))
+                return
+
+            if path == "/api/backup" and method == "POST":
+                try:
+                    await backup.restore(self, json.loads(body.decode("utf-8")))
+                except (ValueError, TypeError, KeyError, AttributeError, UnicodeDecodeError) as exc:
+                    await self._send_http_json(writer, 400, {"error": str(exc) or "That backup is damaged"})
+                    return
+                self._trigger_states.clear()
+                await self.broadcast_profiles_updated()
+                await self.push_button_states()
+                await self.push_button_steps()
+                await self.push_live()
+                await self._send_http_json(writer, 200, {"ok": True})
+                return
+
             if path == "/api/test" and method == "POST":
                 try:
                     data = json.loads(body.decode("utf-8"))
@@ -1222,7 +1252,7 @@ class DummyDeckServer:
                 return
 
             if method == "GET":
-                rel = {"/": "index.html", "/deck": "deck.html"}.get(path, path.lstrip("/"))
+                rel = {"/": "index.html", "/deck": "deck.html", "/pair": "pair.html"}.get(path, path.lstrip("/"))
                 target = (self.static_dir / rel).resolve()
                 if not target.is_relative_to(self.static_dir.resolve()) or not target.is_file():
                     await self._send_http_json(writer, 404, {"error": "Not found"})
@@ -1391,7 +1421,7 @@ async def run_server(args: argparse.Namespace) -> None:
     print(f"  Config Studio : http://localhost:{args.port}")
     print(f"  Browser deck  : http://localhost:{args.port}/deck  (no phone needed)")
     for ip in lan_ips:
-        print(f"  Android WS    : ws://{ip}:{args.port}/ws")
+        print(f"  Phones        : {ip}:{args.port}")
     print(f"  Pairing PIN   : {app.pin}")
     print("=" * 54 + "\n")
 

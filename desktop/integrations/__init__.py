@@ -116,9 +116,10 @@ class IntegrationManager:
             data[name] = dict(inst.settings, enabled=inst.enabled)
         self._save(data)
 
-    async def update(self, name: str, enabled: Optional[bool], settings: Dict[str, Any]) -> Integration:
-        inst = self._get(name)
-        fields = {f.key: f for f in inst.fields}
+    def check_settings(self, name: str, settings: Dict[str, Any]) -> Dict[str, Any]:
+        """The settings this app knows, as the right kind of value. An app that's unknown here has none."""
+        inst = self.instances.get(name)
+        fields = {f.key: f for f in inst.fields} if inst else {}
         clean: Dict[str, Any] = {}
         for key, value in (settings or {}).items():
             f = fields.get(key)
@@ -137,6 +138,11 @@ class IntegrationManager:
             else:
                 value = str(value).strip()
             clean[key] = value
+        return clean
+
+    async def update(self, name: str, enabled: Optional[bool], settings: Dict[str, Any]) -> Integration:
+        inst = self._get(name)
+        clean = self.check_settings(name, settings)
         await inst.stop()
         inst.settings.update(clean)
         if enabled is not None:

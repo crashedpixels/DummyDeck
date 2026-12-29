@@ -1,22 +1,37 @@
 package org.dummydeck.app
 
+import android.content.Intent
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.lifecycle.viewmodel.compose.viewModel
 import org.dummydeck.app.model.ConnectionState
+import org.dummydeck.app.model.PairLink
 import org.dummydeck.app.ui.DeckViewModel
 import org.dummydeck.app.ui.screens.ConnectScreen
 import org.dummydeck.app.ui.screens.DeckScreen
 import org.dummydeck.app.ui.theme.DummyDeckTheme
 
 class MainActivity : ComponentActivity() {
+    private val vm: DeckViewModel by viewModels()
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        readPairLink(intent)
+    }
+
+    private fun readPairLink(intent: Intent?) {
+        val uri = intent?.data ?: return
+        if (uri.scheme != "dummydeck" || uri.isOpaque) return
+        PairLink.of(uri.getQueryParameter("host"), uri.getQueryParameter("port"), uri.getQueryParameter("pin"))?.let(vm::offer)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // Android 15 forces edge-to-edge; opt in on every version so layouts behave the same.
         enableEdgeToEdge(
@@ -24,8 +39,8 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         )
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) readPairLink(intent)
         setContent {
-            val vm: DeckViewModel = viewModel()
             val connState by vm.connectionState.collectAsState()
             val servers by vm.discoveredServers.collectAsState()
             val isScanning by vm.isScanning.collectAsState()
@@ -38,6 +53,7 @@ class MainActivity : ComponentActivity() {
             val buttonSteps by vm.buttonSteps.collectAsState()
             val padImages by vm.padImages.collectAsState()
             val canGoBack by vm.canGoBack.collectAsState()
+            val pairLink by vm.pairLink.collectAsState()
 
             val onDeck = connState is ConnectionState.Connected || connState is ConnectionState.Reconnecting
 
@@ -74,9 +90,10 @@ class MainActivity : ComponentActivity() {
                     }
                     else -> {
                         ConnectScreen(
-                            initialHost = vm.savedHost,
-                            initialPort = vm.savedPort,
-                            initialPin = vm.savedPin,
+                            initialHost = pairLink?.host ?: vm.savedHost,
+                            initialPort = pairLink?.port?.toString() ?: vm.savedPort,
+                            initialPin = pairLink?.pin ?: vm.savedPin,
+                            scanned = pairLink != null,
                             connectionState = state,
                             discoveredServers = servers,
                             isScanning = isScanning,

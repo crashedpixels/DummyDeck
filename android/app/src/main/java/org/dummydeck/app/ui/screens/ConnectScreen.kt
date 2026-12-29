@@ -70,11 +70,12 @@ fun ConnectScreen(
     discoveredServers: List<DiscoveredServer>,
     isScanning: Boolean,
     onScan: () -> Unit,
-    onConnect: (host: String, port: Int, pin: String) -> Unit
+    onConnect: (host: String, port: Int, pin: String) -> Unit,
+    scanned: Boolean = false
 ) {
-    var host by remember { mutableStateOf(initialHost) }
-    var port by remember { mutableStateOf(initialPort.ifBlank { "8790" }) }
-    var pin by remember { mutableStateOf(initialPin) }
+    var host by remember(initialHost) { mutableStateOf(initialHost) }
+    var port by remember(initialPort) { mutableStateOf(initialPort.ifBlank { "8790" }) }
+    var pin by remember(initialPin) { mutableStateOf(initialPin) }
 
     val connecting = connectionState is ConnectionState.Connecting
     val canConnect = host.isNotBlank() && pin.length == 6 && !connecting
@@ -159,7 +160,7 @@ fun ConnectScreen(
             }
             if (!isScanning && discoveredServers.isEmpty()) {
                 Text(
-                    text = "Nothing found yet. Check that dummydeck_server.py is running on a PC on the same Wi-Fi and " +
+                    text = "Nothing found yet. Check that DummyDeck is running on a PC on the same Wi-Fi and " +
                         "that its firewall allows UDP 42069, or type the PC's address below.",
                     style = MaterialTheme.typography.bodySmall,
                     color = DeckMuted
@@ -200,6 +201,9 @@ fun ConnectScreen(
                 )
             }
 
+            if (scanned && connectionState is ConnectionState.Disconnected) {
+                Text("Code scanned. Press Connect to pair with $initialHost.", color = DeckYellow, style = MaterialTheme.typography.bodyMedium)
+            }
             if (connectionState is ConnectionState.Error) {
                 Text(connectionState.message, color = DeckError, style = MaterialTheme.typography.bodySmall)
             }
@@ -218,7 +222,7 @@ fun ConnectScreen(
             }
 
             Text(
-                text = "The PIN is shown in the terminal where the server runs, and in Config Studio on that PC.",
+                text = "Easiest: scan the QR code in the DummyDeck window on your PC with this phone's camera. The PIN is shown there too.",
                 style = MaterialTheme.typography.bodySmall,
                 color = DeckMuted
             )

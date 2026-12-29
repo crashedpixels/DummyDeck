@@ -16,8 +16,8 @@ Get the Linux AppImage and the Android APK from the **[Releases page](https://gi
 Download `DummyDeck-<version>-x86_64.AppImage` from Releases, make it executable and run it:
 
 ```bash
-chmod +x DummyDeck-1.12.1-x86_64.AppImage
-./DummyDeck-1.12.1-x86_64.AppImage
+chmod +x DummyDeck-1.13.0-x86_64.AppImage
+./DummyDeck-1.13.0-x86_64.AppImage
 ```
 
 Nothing else to install: it carries its own Python and the Nest Hub support. A small **DummyDeck window** shows the pairing PIN, the address phones use and what's connected, with buttons for Config Studio and the browser deck. Closing it stops DummyDeck. The first start opens Config Studio in your browser.
@@ -80,7 +80,9 @@ cd android
 ./gradlew installDebug           # install on a connected device
 ```
 
-In the app, enter the PIN, then tap your PC under **Found on your network**, or type its IP and press **Connect**. If Wi-Fi drops or the server restarts, the deck stays on screen and reconnects by itself.
+The quickest way to connect is the QR code in the DummyDeck window, or under **Connect a device** in Config Studio. Scan it with the phone's camera, choose **Open in the DummyDeck app** and press **Connect**. The code includes your PIN, so don't show it on stream.
+
+Without the code: in the app, enter the PIN, then tap your PC under **Found on your network**, or type its IP and press **Connect**. If Wi-Fi drops or the server restarts, the deck stays on screen and reconnects by itself.
 
 **Layout per device:** the gear button on the deck opens **Layout on this device**, so a tablet can show more pads than a phone:
 - **As designed:** exactly the page's rows and columns from Config Studio. This is the default.
@@ -127,6 +129,7 @@ DummyDeck only controls apps through their integrations: it doesn't press keys, 
 
 - Every API call and every phone connection needs the 6-digit **pairing PIN**. The API takes it as `X-DummyDeck-Pin` or `Authorization: Bearer <pin>`. Requests from the PC itself need it too.
 - **Other websites can't control your deck.** Cross-origin browser requests are refused, JSON is required, and an unknown `Host` header is rejected, which blocks DNS rebinding. The PIN is only shown to Config Studio opened on the PC itself.
+- **Backups hold no secrets.** **Backup** in Config Studio saves pages, pictures, rules and app settings to a file, and loads them again. The PIN, passwords, tokens and sign-ins aren't in it.
 - **PIN guessing is rate limited** per IP address. After 5 wrong PINs, the IP is locked out for 30 s, doubling up to 15 min.
 - Pads can only do what the integrations offer, plus opening web pages. DummyDeck never runs commands or presses keys.
 - DummyDeck is meant for a trusted **local network**. There's no TLS. Don't expose port 8790 to the internet; use a VPN (WireGuard or Tailscale) for remote use.

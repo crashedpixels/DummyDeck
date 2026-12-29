@@ -23,7 +23,6 @@ import asyncio
 import json
 import os
 import struct
-import sys
 import uuid
 from typing import Any, Dict, List, Optional
 
@@ -39,8 +38,6 @@ SCOPES = ["rpc", "rpc.voice.read", "rpc.voice.write"]
 
 
 def ipc_paths() -> List[str]:
-    if sys.platform == "win32":
-        return [rf"\\?\pipe\discord-ipc-{i}" for i in range(10)]
     bases = [os.environ.get(k) for k in ("XDG_RUNTIME_DIR", "TMPDIR", "TMP", "TEMP")] + ["/tmp"]
     subdirs = ["", "app/com.discordapp.Discord", "snap.discord", ".flatpak/com.discordapp.Discord/xdg-run"]
     seen, paths = set(), []
@@ -57,13 +54,6 @@ def ipc_paths() -> List[str]:
 
 
 async def open_ipc(path: str):
-    if sys.platform == "win32":  # pragma: no cover - Windows only
-        loop = asyncio.get_running_loop()
-        reader = asyncio.StreamReader()
-        protocol = asyncio.StreamReaderProtocol(reader)
-        transport, _ = await loop.create_pipe_connection(lambda: protocol, path)  # type: ignore[attr-defined]
-        writer = asyncio.StreamWriter(transport, protocol, reader, loop)
-        return reader, writer
     return await asyncio.open_unix_connection(path)
 
 
@@ -150,7 +140,7 @@ class DiscordIntegration(Integration):
     async def _connect(self) -> None:
         last: Optional[Exception] = None
         for path in self.paths():
-            if sys.platform != "win32" and not os.path.exists(path):
+            if not os.path.exists(path):
                 continue
             try:
                 self.reader, self.writer = await open_ipc(path)

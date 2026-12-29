@@ -101,6 +101,7 @@
     await new Promise((r) => setTimeout(r, 120));
     if (path === "/api/profiles" && method === "GET") return { profiles: clone(profiles) };
     if (path === "/api/profiles" && method === "PUT") { profiles = clone(body.profiles); pushStates(); return { ok: true, profiles: clone(profiles) }; }
+    if (path === "/api/pair" || path === "/api/backup") throw new Error("Not in this demo");
     if (path === "/api/button-states") { last = states(); return { states: clone(last) }; }
     if (path === "/api/test") {
       const r = run(body.action || {});

@@ -27,6 +27,8 @@ import webbrowser
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+import qr
+
 HERE = Path(__file__).resolve().parent
 SERVER = HERE / "dummydeck_server.py"
 ICON = HERE / "static" / "icons" / "icon-192.png"
@@ -73,7 +75,7 @@ def server_command(args: List[str]) -> List[str]:
 
 
 def _die_with_parent() -> None:
-    """Linux: have the kernel stop the server if the launcher dies without closing it (killed, logout)."""
+    """Have the kernel stop the server if the launcher dies without closing it (killed, logout)."""
     try:
         import ctypes
 
@@ -152,6 +154,9 @@ class Launcher:
         self._label(card, "PAIRING PIN", 9, MUTED, bold=True).pack(anchor="w")
         self.pin = self._label(card, "······", 26, YELLOW, bold=True)
         self.pin.pack(anchor="w")
+        self.code = tk.Canvas(card, width=0, height=0, bg="#fff", highlightthickness=0)
+        self.code_url = ""
+        self.scan = self._label(card, "", 9, MUTED)
         self._label(card, "Phones, tablets and other PCs connect to", 9, MUTED).pack(anchor="w", pady=(10, 0))
         self.addr = self._label(card, "…", 11, INK, justify="left")
         self.addr.pack(anchor="w")
@@ -205,7 +210,7 @@ class Launcher:
         log = open(self.log_path, "w", encoding="utf-8")
         self.proc = subprocess.Popen(
             server_command(self.args), stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, cwd=str(self.data),
-            preexec_fn=_die_with_parent if sys.platform.startswith("linux") else None,
+            preexec_fn=_die_with_parent,
         )
         log.close()
         self.root.after(300, self.poll)
@@ -245,12 +250,36 @@ class Launcher:
         self.pin.config(text=str(info.get("pin", "······")))
         ips = [ip for ip in info.get("lan_ips", []) if not ip.startswith("127.")]
         self.addr.config(text="\n".join(f"{ip}:{self.port}" for ip in ips) or f"localhost:{self.port} (no network found)")
+        self.draw_code(f"http://{ips[0]}:{self.port}/pair#pin={info['pin']}" if ips and info.get("pin") else "")
         clients = info.get("connected_clients") or []
         if clients:
             names = ", ".join(c.get("device_name", "?") for c in clients)
             self.devices.config(text=f"{len(clients)} connected: {names}", fg=MUTED)
         else:
             self.devices.config(text="No devices connected yet", fg=MUTED)
+
+
+    def draw_code(self, url: str) -> None:
+        """The pairing QR code, below the PIN."""
+        if url == self.code_url:
+            return
+        self.code_url = url
+        self.code.delete("all")
+        if not url:
+            self.code.pack_forget()
+            self.scan.pack_forget()
+            return
+        rows, dot, edge = qr.matrix(url), 4, 12
+        side = len(rows) * dot + 2 * edge
+        self.code.config(width=side, height=side)
+        for r, row in enumerate(rows):
+            for c, dark in enumerate(row):
+                if dark:
+                    x, y = edge + c * dot, edge + r * dot
+                    self.code.create_rectangle(x, y, x + dot, y + dot, fill="#000", width=0)
+        self.scan.config(text="Scan with your phone's camera to connect")
+        self.scan.pack(anchor="w", pady=(10, 4), after=self.pin)
+        self.code.pack(anchor="w", after=self.scan)
 
 
 def main(argv: List[str]) -> None:

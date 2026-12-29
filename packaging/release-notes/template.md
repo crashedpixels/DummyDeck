@@ -8,6 +8,6 @@
 
 **Linux:** `chmod +x DummyDeck-{{VERSION}}-x86_64.AppImage`, then run it. A window shows the pairing PIN and the address phones connect to; closing it stops DummyDeck. Settings live in `~/.local/share/dummydeck`. If it fails with a FUSE error, run it with `--appimage-extract-and-run`.
 
-**Android:** open the APK on the device and allow installs from your browser or file manager when asked. This is a test build (debug-signed).
+**Android:** open the APK on the device and allow installs from your browser or file manager when asked.
 
 **No phone?** Open `http://localhost:8790/deck` on the PC, or the same address on any browser in your network.

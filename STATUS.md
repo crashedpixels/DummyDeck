@@ -1,20 +1,20 @@
 # DummyDeck: Project Status
 
-_Last updated: 2026-12-27 (v1.12.0)._ This file tracks what works, how it was checked, and what's next. DummyDeck was called "OpenDeck" up to v1.1; it was renamed because an established open-source project already uses that name.
+_Last updated: 2026-12-29 (after v1.12.0)._ This file tracks what works, how it was checked, and what's next. DummyDeck was called "OpenDeck" up to v1.1; it was renamed because an established open-source project already uses that name.
 
 ## TL;DR
 
 | Part | State |
 |---|---|
-| Desktop server | ✅ Works. Secure pairing, per-phone pages, a portable action engine, and **8 app integrations with live button state**. 64 automated tests. |
+| Desktop server | ✅ Works. Secure pairing, per-phone pages, a portable action engine, and **app integrations with live button state** (see the table below). 105 automated tests. |
 | Config Studio | ✅ Edits pages and pads, with an **Integrations** screen (settings, status, sign-in) and app actions whose dropdowns are filled from the live app. Works on the PC and from other devices (PIN). |
 | Android app | ✅ Builds from the command line. Pairs with the real server, auto-reconnects, fits portrait and landscape, and shows the **ON** light for app-linked buttons. |
 | DummyTuber | ✅ DummyTuber (`main`) sends the PIN and adds native buttons with state. Tested end to end against the real DummyDeck server. |
-| Not yet verified | Real phone, Windows and macOS key sending, the real third-party apps. See "Verification gaps". |
+| Not yet verified | Real phone, most of the real third-party apps. See "Verification gaps". |
 
 ---
 
-## Integrations (v1.2)
+## Integrations
 
 Integrations are set up in Config Studio → Integrations. The setup guide is [`docs/INTEGRATIONS.md`](docs/INTEGRATIONS.md).
 
@@ -49,16 +49,15 @@ Integrations are set up in Config Studio → Integrations. The setup guide is [`
 
 | Check | Result |
 |---|---|
-| `python3 -m unittest discover -s desktop/tests` | **65 passed:** protocol, security, actions and validation (51), plus 13 integration tests. Each integration test runs against a simulated app speaking that app's real protocol: OBS and Streamer.bot password challenges, VTube Studio's Allow token flow, Twitch device sign-in with token refresh, Discord IPC framing and sign-in, GoXLR Utility JSON-Patch updates, and the GoXLR App's connection. There's also an end-to-end test where a phone receives `button_states` when an OBS scene changes. |
+| `python3 -m unittest discover -s desktop/tests` | **105 passed:** protocol, security, actions and validation, and the integrations. Each integration test runs against a simulated app speaking that app's real protocol: OBS and Streamer.bot password challenges, VTube Studio's Allow token flow, Twitch device sign-in with token refresh, Discord IPC framing and sign-in, GoXLR Utility JSON-Patch updates, and the GoXLR App's connection. There's also an end-to-end test where a phone receives `button_states` when an OBS scene changes. |
 | Config Studio in headless Chromium | Connected the simulated OBS from the Integrations screen (wrong password: clear error; right one: connected). Built scene buttons from OBS's live scene list. The ON light moved between buttons as the scene changed. No JavaScript errors. |
 | DummyTuber ↔ DummyDeck end to end | DummyTuber's real `integrations_main.js` (Electron stubbed) against the real DummyDeck server. A wrong PIN was refused with a clear message, and the right PIN was saved. The DummyTuber integration was switched on with the Control API's token. Native buttons pressed through DummyDeck reached DummyTuber, and the active expression lit up. |
 | `./gradlew assembleDebug` + JVM tests | The APK builds. `ServerIntegrationTest` (the app's real OkHttp client against the real server: pair, press, page switch, server restart, wrong PIN) and `DeckModelsTest` (parsing, including `button_states`) pass. |
 
 ### Verification gaps
-- **Real apps:** none of the 8 integrations has been tried against the real OBS, VTube Studio, Twitch, Discord, GoXLR or Streamer.bot yet. Expect small fixes on first contact, most likely for the official GoXLR App and Discord's tester rules.
+- **Real apps:** the integrations are tested against simulated services, not against the real OBS, VTube Studio, Twitch, Discord, GoXLR or Streamer.bot. Expect small fixes on first contact, most likely for the official GoXLR App and Discord's tester rules.
 - **Android rendering tests** now run and produce screenshots (v1.3). Maven Central's rate limit was worked around by fetching Robolectric's runtime from Google's official Maven Central mirror.
 - **No real phone or emulator** run yet: insets, haptics and Wi-Fi discovery.
-- **Windows and macOS key sending:** only the key mappings are tested.
 
 ---
 
@@ -148,12 +147,11 @@ Integrations are set up in Config Studio → Integrations. The setup guide is [`
 - Discord: each user creates their own Discord app and is a tester on it; voice changes revert when DummyDeck disconnects.
 - GoXLR App (official): only profile and routing; it can't run while Elgato's Stream Deck software is open.
 - Music and volume pads work on Linux only.
-- Integration settings (passwords, tokens) are stored in plain text in `desktop/config.json`.
+- Integration settings (passwords, tokens) are stored in plain text in `config.json`, which only your own user account can read.
 
 ## Roadmap (next steps to choose from)
 1. **Try with the real apps and a real phone,** and fix whatever turns up.
 2. **Buttons:** long-press and hold-to-repeat.
-3. **More integrations:** Voicemeeter, Spotify "now playing", Home Assistant helper, Elgato lights.
-4. **App:** immersive full-screen deck, QR-code pairing, several saved servers, tablet layout.
-5. **Desktop:** tray app with autostart, packaged builds, a visual multi-step editor, import and export, and encrypting `config.json` secrets with the OS keychain.
-6. **Project:** CI running both test suites.
+3. **More integrations:** Voicemeeter.
+4. **App:** immersive full-screen deck, QR-code pairing, several saved servers.
+5. **Desktop:** autostart, a visual multi-step editor, import and export, and encrypting `config.json` secrets with the OS keychain.

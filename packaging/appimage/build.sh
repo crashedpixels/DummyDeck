@@ -5,7 +5,7 @@
 #
 # <portable-python-dir>: a relocatable CPython 3.12 for x86_64 Linux with Tk, e.g. from
 #   python-build-standalone (`uv python install 3.12` puts one under ~/.local/share/uv/python).
-# <appimagetool>: https://github.com/AppImage/appimagetool/releases (continuous, x86_64).
+# <appimagetool>: https://github.com/AppImage/appimagetool/releases (x86_64; the release workflow uses 1.9.1).
 # [runtime-file]: optional AppImage type2 runtime, so appimagetool needs no download.
 set -euo pipefail
 PY_SRC=$(readlink -f "$1"); TOOL=$(readlink -f "$2"); RUNTIME=${3:+$(readlink -f "$3")}

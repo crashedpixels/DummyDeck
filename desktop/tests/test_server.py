@@ -742,6 +742,21 @@ class CastKeyTests(ServerTestCase):
         self.assertEqual(srv.load_or_create_config(path)["cast_key"], first["cast_key"])
         self.assertNotEqual(srv.load_or_create_config(path, reset_pin=True)["cast_key"], first["cast_key"])
 
+    @unittest.skipIf(sys.platform == "win32", "Windows has no such permissions")
+    def test_only_this_user_can_read_the_settings(self) -> None:
+        path = Path(self.tmp.name) / "config.json"
+        mode = lambda: path.stat().st_mode & 0o777  # noqa: E731
+        config = srv.load_or_create_config(path)
+        self.assertEqual(mode(), 0o600)
+        path.chmod(0o644)  # as versions up to 1.12.0 left it
+        self.assertEqual(srv.load_or_create_config(path), config)
+        self.assertEqual(mode(), 0o600)
+        path.with_suffix(".tmp").write_text("left by a crash")
+        path.with_suffix(".tmp").chmod(0o644)
+        srv.write_private(path, {**config, "server_name": "Desk"})
+        self.assertEqual(mode(), 0o600)
+        self.assertEqual(srv.load_or_create_config(path)["server_name"], "Desk")
+
 
 class DataDirTests(unittest.TestCase):
     """--data-dir (used by the AppImage) keeps settings out of the app folder and seeds the sample deck."""

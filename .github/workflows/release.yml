@@ -79,8 +79,12 @@ jobs:
           echo "PY_DIR=$dir" >> "$GITHUB_ENV"
       - name: appimagetool and runtime
         run: |
-          curl -fsSL -o "$RUNNER_TEMP/appimagetool" https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
-          curl -fsSL -o "$RUNNER_TEMP/runtime" https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/appimagetool" https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/runtime" https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
+          sha256sum --check <<EOF
+          ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  $RUNNER_TEMP/appimagetool
+          2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d  $RUNNER_TEMP/runtime
+          EOF
           chmod +x "$RUNNER_TEMP/appimagetool"
       - name: Build
         run: packaging/appimage/build.sh "$PY_DIR" "$RUNNER_TEMP/appimagetool" "$RUNNER_TEMP/runtime"
@@ -146,14 +150,14 @@ jobs:
         # Pass the key explicitly: runners keep Android's settings outside ~/.android, so the default
         # debug keystore location can't be relied on (the build would make a fresh key).
         run: >-
-          ./gradlew --no-daemon testDebugUnitTest assembleDebug
+          ./gradlew --no-daemon testDebugUnitTest assembleRelease
           -Pandroid.injected.signing.store.file="$SIGNING_KEYSTORE"
           -Pandroid.injected.signing.store.password=android
           -Pandroid.injected.signing.key.alias=androiddebugkey
           -Pandroid.injected.signing.key.password=android
       - name: Check the signature and name the APK
         run: |
-          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          apk=android/app/build/outputs/apk/release/app-release.apk
           # Prefer the build-tools the Android Gradle plugin builds with (34.0.0), else the newest installed.
           apksigner="$ANDROID_HOME/build-tools/34.0.0/apksigner"
           [ -x "$apksigner" ] || apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)

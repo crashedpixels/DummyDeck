@@ -118,9 +118,22 @@ def get_lan_ips() -> List[str]:
     return ips or ["127.0.0.1"]
 
 
+def write_private(path: Path, config: Dict[str, Any]) -> None:
+    """Save the settings so that only this user can read them: they hold the PIN, passwords and sign-ins."""
+    tmp = path.with_suffix(".tmp")
+    tmp.unlink(missing_ok=True)  # one left by a crash would keep its own permissions
+    with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as f:
+        json.dump(config, f, indent=2)
+    os.replace(tmp, path)
+
+
 def load_or_create_config(path: Path, reset_pin: bool = False) -> Dict[str, Any]:
     config: Dict[str, Any] = {}
     if path.exists():
+        try:
+            path.chmod(0o600)  # up to 1.12.0 other users of the PC could read it
+        except OSError as exc:
+            log.warning("Other users of this PC may be able to read %s: %s", path, exc)
         try:
             config = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
@@ -140,7 +153,7 @@ def load_or_create_config(path: Path, reset_pin: bool = False) -> Dict[str, Any]
 
     if changed:
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(config, indent=2), encoding="utf-8")
+        write_private(path, config)
     return config
 
 
@@ -1351,9 +1364,7 @@ async def run_server(args: argparse.Namespace) -> None:
     store = ProfileStore(profiles_path)
 
     def save_config(cfg: Dict[str, Any]) -> None:
-        tmp = config_path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
-        os.replace(tmp, config_path)
+        write_private(config_path, cfg)
 
     app = DummyDeckServer(
         host=args.host,

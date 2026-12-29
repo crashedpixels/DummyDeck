@@ -76,7 +76,7 @@ It also has desktop extras:
 
 ```bash
 cd android
-./gradlew assembleDebug          # APK in app/build/outputs/apk/debug/
+./gradlew assembleDebug          # APK in app/build/outputs/apk/debug/ (releases use assembleRelease, see packaging/RELEASING.md)
 ./gradlew installDebug           # install on a connected device
 ```
 

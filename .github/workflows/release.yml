@@ -118,6 +118,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+          cache: gradle # from the last run on main, so there's less to download
       # GitHub's Ubuntu runners come with the Android SDK (ANDROID_HOME, licences accepted);
       # the Android Gradle plugin downloads any missing platform or build-tools itself.
       - name: Android SDK
@@ -149,12 +150,23 @@ jobs:
         working-directory: android
         # Pass the key explicitly: runners keep Android's settings outside ~/.android, so the default
         # debug keystore location can't be relied on (the build would make a fresh key).
-        run: >-
-          ./gradlew --no-daemon testDebugUnitTest assembleRelease
-          -Pandroid.injected.signing.store.file="$SIGNING_KEYSTORE"
-          -Pandroid.injected.signing.store.password=android
-          -Pandroid.injected.signing.key.alias=androiddebugkey
-          -Pandroid.injected.signing.key.password=android
+        # Maven Central sometimes turns runners away (error 429). Only failed downloads are tried again.
+        run: |
+          set -o pipefail
+          log="$RUNNER_TEMP/gradle.log"
+          for wait in 60 180 0; do
+            if ./gradlew --no-daemon testDebugUnitTest assembleRelease \
+              -Pandroid.injected.signing.store.file="$SIGNING_KEYSTORE" \
+              -Pandroid.injected.signing.store.password=android \
+              -Pandroid.injected.signing.key.alias=androiddebugkey \
+              -Pandroid.injected.signing.key.password=android 2>&1 | tee "$log"; then exit 0; fi
+            grep -qE "Could not (GET|HEAD|download) |MavenArtifactFetcher" "$log" || exit 1
+            [ "$wait" = 0 ] && break
+            echo "::warning::A download failed. Trying again in $wait seconds."
+            sleep "$wait"
+          done
+          echo "::error::Downloads kept failing. Use \"Re-run failed jobs\" later: the release gets its files then."
+          exit 1
       - name: Check the signature and name the APK
         run: |
           apk=android/app/build/outputs/apk/release/app-release.apk
@@ -182,9 +194,8 @@ jobs:
   release:
     name: Publish release
     needs: [check, appimage, apk]
-    # Publish even if only the AppImage built (e.g. the signing secret is missing); re-running the
-    # APK job later adds the APK to the same release.
-    if: always() && needs.check.outputs.version != '' && needs.appimage.result == 'success'
+    # Only runs once both files are built, so a release never has just one of them. After a failure,
+    # "Re-run failed jobs" builds what's missing and then publishes.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
